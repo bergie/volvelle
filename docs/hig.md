@@ -247,28 +247,30 @@ Interactive Volvelle ROMs **must** embed a standard Varvara metadata block point
 
 ### 8.1 Standard & Volvelle Manifest Structure
 
-The manifest begins with a `0x00` version byte followed by null-terminated UTF-8/ASCII lines:
+The manifest begins with a `0x00` version byte followed by four
+null-terminated strings (this is the shape `platform/web/js/rom-meta.js`
+parses and `launcher.rom` consumes):
 
-1. **Identity Header:**
-* Line 1: Display Title (e.g., `Dial & SMS`)
-* Line 2: One-line Summary (e.g., `Cellular voice and SMS spool client`)
-* Line 3: Version & Author (e.g., `100K by Bergie`)
-* Line 4: License (`EUPL-1.2` or `CC0-1.0`)
+1. **Identity Strings:**
+* Line 1: Display Title (e.g., `Calculator`)
+* Line 2: Author (e.g., `bergie`)
+* Line 3: Date, ISO `YYYY-MM-DD` (e.g., `2026-11-29`)
+* Line 4: One-line Summary (e.g., `Thermal tape calculator`)
 
+2. **Tagged Short Fields** (a count byte, then `tag` + 2-byte address pairs):
+* `0x56` — Varvara degree (`0x50` = 80K)
+* `0x57` — Volvelle platform degree (`0x64` = 100K)
+* `0x83` — `24×24` `1bpp` app icon address, tile layout per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`. If omitted, `launcher.rom` renders a default ROM glyph.
 
-2. **Control & Softkey Bindings:**
-* Lines declaring flat `Alt+<key>` mnemonics and numbered `[1..4]` softkey labels (e.g., `1:Call`, `2:SMS`, `Alt+B:Toggle Cell`).
-* The host `Esc` command bar reads these entries to render contextual softkey hints automatically.
+3. **Control & Softkey Bindings (planned extension):**
+* Lines declaring flat `Alt+<key>` mnemonics and numbered `[1..4]` softkey labels (e.g., `1:Call`, `2:SMS`, `Alt+B:Toggle Cell`), so the host `Esc` command bar can render contextual softkey hints automatically.
+* **Not yet parsed** by `rom-meta.js`; ROMs declaring them must not rely on host rendering until this lands.
 
-
-3. **1-Bit App Glyph:**
-* Optional embedded `16×16` `1bpp` icon (`icn`) rendered beside the ROM title in `launcher.rom`. If omitted, `launcher.rom` renders a default ROM glyph.
-
-
-4. **Volvelle Routing Hints (Optional `Key: Value` Lines):**
+4. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
 * `Layout: responsive | compact-only` — indicates whether the ROM adapts to split-pane desktop viewports.
 * `Plumb: <scheme-or-mime>` — registers automatic `/sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`).
 * `Capabilities: <dacar-scopes>` — declares required `/sys/` and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
+* Same caveat: not yet parsed; a future revision may also add a machine-readable `License:` field.
 
 
 
