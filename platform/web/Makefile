@@ -15,51 +15,33 @@ ROM_NAMES := smoke
 ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
 
-.PHONY: all clean check
+.PHONY: all clean check serve
 
 all: $(UXNASM_JS) $(ROMS) $(ROM_INDEX)
 
 check: all
-  
-node test/smoke.test.mjs
+	node test/smoke.test.mjs
 
 clean:
-  
-rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(wildcard $(ROM_DIR)/*/*.rom.sym)
-
-$(UXNASM_JS): $(VENDOR_UXNASM)
-  
-@mkdir -p $(BUILD_DIR)
-  
-$(EMCC) $(VENDOR_UXNASM) -O2 -fno-strict-aliasing \
-  
-  
--sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=Uxnasm \
-  
-  
--sWASM_ASYNC_COMPILATION=0 -sINVOKE_RUN=0 -sNODERAWFS=1 -sENVIRONMENT=node \
-  
-  
--sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=2MB \
-  
-  
--sEXPORTED_RUNTIME_METHODS=callMain \
-  
-  
--o $(BUILD_DIR)/uxnasm.mjs
-  
-mv $(BUILD_DIR)/uxnasm.mjs $(UXNASM_JS)
-  
-mv $(BUILD_DIR)/uxnasm.wasm $(UXNASM_WASM)
-
-$(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
-  
-node tools/assemble.mjs $< $@
-
-$(ROM_INDEX): $(ROMS) tools/rom-index.mjs
-  
-node tools/rom-index.mjs $(ROM_NAMES) > $@
+	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(wildcard $(ROM_DIR)/*/*.rom.sym)
 
 serve:
-  
-python3 -m http.server 8000
+	python3 -m http.server 8000
+
+$(UXNASM_JS): $(VENDOR_UXNASM)
+	@mkdir -p $(BUILD_DIR)
+	$(EMCC) $(VENDOR_UXNASM) -O2 -fno-strict-aliasing \
+		-sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=Uxnasm \
+		-sWASM_ASYNC_COMPILATION=0 -sINVOKE_RUN=0 \
+		-sNODERAWFS=1 -sENVIRONMENT=node \
+		-sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=2MB \
+		-sEXPORTED_RUNTIME_METHODS=callMain \
+		-o $(BUILD_DIR)/uxnasm.mjs
+	mv $(BUILD_DIR)/uxnasm.mjs $(UXNASM_JS)
+	mv $(BUILD_DIR)/uxnasm.wasm $(UXNASM_WASM)
+
+$(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
+	node tools/assemble.mjs $< $@
+
+$(ROM_INDEX): $(ROMS) tools/rom-index.mjs
+	node tools/rom-index.mjs $(ROM_NAMES) > $@
