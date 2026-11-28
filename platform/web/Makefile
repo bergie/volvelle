@@ -12,22 +12,45 @@ VENDOR_UXNASM := vendor/uxnasm/uxnasm.c
 UXNASM_JS := $(BUILD_DIR)/uxnasm.js
 UXNASM_WASM := $(BUILD_DIR)/uxnasm.wasm
 ROM_NAMES := smoke launcher
-ROM_BINS := nebu calendar turye win7
+# built-in apps: ROMs vendored from their own repositories (see sync-apps)
+ROM_BINS := edit calculator ui-gallery
 ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_BIN_FILES := $(foreach name,$(ROM_BINS),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
 
-# single-ROM PWA per bundled app (everything in the index except the launcher)
-APP_IDS := smoke nebu calendar turye win7
+# where the vendored app ROMs come from (sibling repos of the volvelle repo,
+# relative to platform/web; override APP_ROOT if your checkout differs)
+APP_ROOT ?= ../../..
+APP_SOURCES := edit=$(APP_ROOT)/edit/rom/edit.rom calculator=$(APP_ROOT)/calculator/bin/calculator.rom ui-gallery=$(APP_ROOT)/dist/ui-gallery.rom
+
+# single-ROM PWA per built-in app (everything in the index except the launcher)
+APP_IDS := $(ROM_BINS)
 APP_STAMP := apps/.stamp
 
-.PHONY: all clean check serve
+.PHONY: all clean check serve sync-apps
 
 all: $(UXNASM_JS) $(ROMS) $(ROM_BIN_FILES) $(ROM_INDEX) $(APP_STAMP)
 
 check: all
 	node test/smoke.test.mjs
 	node test/browser.test.mjs
+
+# refresh the vendored app ROMs from their source repositories and rebuild
+# the index and app PWAs; run this after releasing a new app version
+sync-apps:
+	@for entry in $(APP_SOURCES); do \
+		id=$${entry%%=*}; src=$${entry#*=}; \
+		if [ -f "$${src}" ]; then \
+			mkdir -p $(ROM_DIR)/$${id}; \
+			cp "$${src}" $(ROM_DIR)/$${id}/$${id}.rom; \
+			echo "synced $${id} from $${src}"; \
+		else \
+			echo "warning: $${src} not found (is the $${id} repo checked out?)"; \
+		fi; \
+	done
+	node tools/rom-index.mjs $(ROM_NAMES) $(ROM_BINS) > $(ROM_INDEX)
+	node tools/app-pwa.mjs
+	rm -f $(APP_STAMP)
 
 # regenerate the single-ROM app PWAs when any ROM or its metadata changes
 $(APP_STAMP): $(ROM_INDEX) tools/app-pwa.mjs js/rom-meta.js
@@ -60,8 +83,8 @@ ROM_LIBS := $(wildcard $(ROM_DIR)/*/lib/*.tal)
 $(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(ROM_LIBS) $(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(dir $<) && node $(CURDIR)/tools/assemble.mjs $(notdir $<) $(notdir $@)
 
-$(ROM_INDEX): $(ROMS) $(ROM_BIN_FILES) tools/rom-index.mjs
-	node tools/rom-index.mjs $(ROM_NAMES) $(ROM_BINS) > $@
+$(ROM_INDEX): $(ROM_BIN_FILES) tools/rom-index.mjs
+	node tools/rom-index.mjs launcher $(ROM_BINS) > $@
 
 # the launcher embeds the Atkinson Mono atlas as a local fragment (the lint
 # harness resolves ~includes relative to the ROM directory only)

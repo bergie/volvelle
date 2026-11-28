@@ -1,8 +1,8 @@
 {
 	"id": "./",
-	"name": "Turye",
-	"short_name": "Turye",
-	"description": "A Font Editor",
+	"name": "Volvelle Gallery",
+	"short_name": "Volvelle Gallery",
+	"description": "Widget gallery showcasing the Volvelle UI framework",
 	"start_url": "./index.html",
 	"scope": "./",
 	"display": "standalone",

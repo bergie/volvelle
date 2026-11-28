@@ -50,6 +50,9 @@ export class Volvelle {
 
   start(rom) {
     this.romActive = true
+    // ROMs written against uxnemu expect a default window (512x320) when they
+    // do not request a size; size the screen before reset so read-back works
+    if (!this.screen.width) this.screen.resize(512, 320, this.screen.zoom)
     this.uxn.load(rom).eval(0x100)
   }
 

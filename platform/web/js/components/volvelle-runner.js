@@ -49,6 +49,17 @@ export class VolvelleRunner extends HTMLElement {
     // flush file writes to OPFS when the page is hidden or closed
     this.flush = () => { if (this.persistable && this.opfs) this.opfs.persist(env.fs) }
     document.addEventListener('visibilitychange', this.flush)
+
+    // Host intercept: Alt+Esc returns to the shell unconditionally, per the
+    // launcher spec's softkey row — bare Esc stays available to the ROM.
+    this.homeKey = (event) => {
+      if (event.altKey && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        this.halted()
+      }
+    }
+    document.addEventListener('keydown', this.homeKey, true)
   }
 
   buildDom() {
@@ -125,6 +136,7 @@ export class VolvelleRunner extends HTMLElement {
     clearInterval(this.timer)
     this.resizeObserver?.disconnect()
     document.removeEventListener('visibilitychange', this.flush)
+    document.removeEventListener('keydown', this.homeKey, true)
     this.emu?.controller?.dispose()
     if (this.persistable && this.envFs) this.opfs.persist(this.envFs)
     this.emu = null

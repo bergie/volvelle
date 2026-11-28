@@ -1,8 +1,8 @@
 {
 	"id": "./",
-	"name": "Calendar",
-	"short_name": "Calendar",
-	"description": "CSV Events Planner",
+	"name": "Edit",
+	"short_name": "Edit",
+	"description": "Modal text editor for Volvelle",
 	"start_url": "./index.html",
 	"scope": "./",
 	"display": "standalone",

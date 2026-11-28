@@ -36,15 +36,18 @@ export class VolvelleApp extends HTMLElement {
     this.launchRom('launcher')
   }
 
-  // Fetch the bundled ROM from the host and install it under the shared
-  // `apps/<id>/` layout, so the File device sees the same working directory
-  // as in the full shell. Self-heals partial installs like installBundled.
+  // Fetch the bundled ROM and install it under the shared `apps/<id>/` layout,
+  // so the File device sees the same working directory as in the full shell.
+  // Self-heals partial installs like installBundled. The ROM location comes
+  // from the `rom-src` attribute (generated single-ROM pages), defaulting to
+  // the platform's bundled-ROM layout.
   async installSingle() {
     const id = this.romId
     const path = `apps/${id}/${id}.rom`
+    const romSrc = this.getAttribute('rom-src') ?? `../../roms/${id}/${id}.rom`
     let bytes
     try {
-      bytes = new Uint8Array(await (await fetch(new URL(`../../roms/${id}/${id}.rom`, document.baseURI))).arrayBuffer())
+      bytes = new Uint8Array(await (await fetch(new URL(romSrc, document.baseURI))).arrayBuffer())
     } catch {
       this.showRomMissing()
       return

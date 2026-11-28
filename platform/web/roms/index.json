@@ -1,34 +1,24 @@
 {
 	"roms": [
 		{
-			"id": "smoke",
-			"name": "Smoke",
-			"description": "Volvelle utility"
-		},
-		{
 			"id": "launcher",
 			"name": "Volvelle",
-			"description": "Volvelle utility"
+			"description": "Volvelle system launcher"
 		},
 		{
-			"id": "nebu",
-			"name": "Nebu",
-			"description": "Volvelle utility"
+			"id": "edit",
+			"name": "Edit",
+			"description": "Modal text editor for Volvelle"
 		},
 		{
-			"id": "calendar",
-			"name": "Calendar",
-			"description": "Volvelle utility"
+			"id": "calculator",
+			"name": "Calculator",
+			"description": "Thermal tape calculator"
 		},
 		{
-			"id": "turye",
-			"name": "Turye",
-			"description": "Volvelle utility"
-		},
-		{
-			"id": "win7",
-			"name": "Win7",
-			"description": "Volvelle utility"
+			"id": "ui-gallery",
+			"name": "Volvelle Gallery",
+			"description": "Widget gallery showcasing the Volvelle UI framework"
 		}
 	]
 }

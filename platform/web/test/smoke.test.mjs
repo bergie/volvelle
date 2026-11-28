@@ -233,16 +233,19 @@ async function testLauncherRom() {
 // The generated apps/<id>/ PWA dirs must agree with the ROM metadata they
 // were generated from: manifest name/description and the extracted 24x24 icon.
 async function testAppPwas() {
-  const { parseMetadata } = await import(join(webDir, 'js/rom-meta.js'))
-  const ids = ['smoke', 'nebu', 'calendar', 'turye', 'win7']
+  const { parseMetadata, displayName, describe } = await import(join(webDir, 'js/rom-meta.js'))
+  const ids = ['edit', 'calculator', 'ui-gallery']
+  const index = JSON.parse(await readFile(join(webDir, 'roms/index.json'), 'utf8'))
+  check('index lists exactly the built-in apps', JSON.stringify(index.roms.map((r) => r.id)) === JSON.stringify(['launcher', ...ids]))
   for (const id of ids) {
     const rom = new Uint8Array(await readFile(join(webDir, `roms/${id}/${id}.rom`)))
     const meta = parseMetadata(rom)
     const manifest = JSON.parse(await readFile(join(webDir, `apps/${id}/manifest.webmanifest`), 'utf8'))
-    check(`${id} app manifest name matches ROM metadata`, manifest.name === meta.name.split('\n')[0].trim())
+    check(`${id} app manifest name matches ROM metadata`, manifest.name === displayName(meta))
+    check(`${id} app manifest description matches ROM metadata`, manifest.description === (describe(meta) || 'Volvelle app'))
     check(`${id} app manifest is standalone with its own scope`, manifest.display === 'standalone' && manifest.scope === './')
     const page = await readFile(join(webDir, `apps/${id}/index.html`), 'utf8')
-    check(`${id} app page binds the single-ROM element`, page.includes(`<volvelle-app rom="${id}">`))
+    check(`${id} app page binds the single-ROM element`, page.includes(`<volvelle-app rom="${id}" rom-src=`))
     const sw = await readFile(join(webDir, `apps/${id}/sw.js`), 'utf8')
     check(`${id} app service worker precaches its ROM`, sw.includes(`'../../roms/${id}/${id}.rom'`))
     const icon = await readFile(join(webDir, `apps/${id}/icon.svg`), 'utf8')
@@ -275,6 +278,10 @@ async function testAppPwas() {
       const countRects = (s) => (s.match(/<rect /g) ?? []).length
       // maskable = the icon rects plus one full-bleed background rect
       check(`${id} maskable icon keeps the same pixels`, countRects(maskable) === countRects(icon) + 1)
+    } else {
+      // no metadata icon: the generator falls back to a monogram tile
+      const letter = manifest.name[0].toUpperCase()
+      check(`${id} icon falls back to a monogram tile`, icon.includes(`>${letter}</text>`))
     }
   }
 }

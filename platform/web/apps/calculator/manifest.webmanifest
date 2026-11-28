@@ -1,8 +1,8 @@
 {
 	"id": "./",
-	"name": "Win7",
-	"short_name": "Win7",
-	"description": "A windowing interface",
+	"name": "Calculator",
+	"short_name": "Calculator",
+	"description": "Thermal tape calculator",
 	"start_url": "./index.html",
 	"scope": "./",
 	"display": "standalone",

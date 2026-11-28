@@ -39,3 +39,18 @@ export function parseMetadata(rom) {
     fields
   }
 }
+
+// Display name: the first line of the metadata name string.
+export function displayName(meta) {
+  return (meta?.name ?? '').split('\n')[0].trim() || 'ROM'
+}
+
+// Human description for app listings: ROMs that declare the Volvelle platform
+// degree (0x57) carry a separate description string; others (Hundred Rabbits
+// style) pack a subtitle into the name block's second line.
+export function describe(meta) {
+  if (meta?.fields?.[0x57] != null && meta.description) {
+    return meta.description.split('\n')[0].trim()
+  }
+  return (meta?.name ?? '').split('\n')[1]?.trim() || ''
+}

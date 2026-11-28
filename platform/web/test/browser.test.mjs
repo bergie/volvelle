@@ -83,7 +83,7 @@ try {
   })
   check('launcher ROM renders (non-blank screen)', lit > 500)
 
-  // keyboard: Enter launches the selected app (smoke), keys reach the ROM
+  // keyboard: Enter launches the first app (edit); keys reach the ROM
   await canvas.focus()
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
@@ -91,55 +91,68 @@ try {
     const app = window.__volvelle()
     return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
   })
-  check('Enter launches the smoke ROM', afterLaunch.workdir === 'apps/smoke' && afterLaunch.romActive === true)
+  check('Enter launches the edit ROM', afterLaunch.workdir === 'apps/edit' && afterLaunch.romActive === true)
 
-  // the smoke ROM responds to keys: markers land on the bottom row
-  await page.keyboard.press('a')
-  await page.keyboard.press('k')
-  await page.waitForTimeout(200)
-  const probe = await canvas.evaluate((c) => {
-    const ctx = c.getContext('2d')
-    const px = ctx.getImageData(0, c.height - 8, c.width, 8).data
+  // keys reach the ROM: typing changes the screen (edit may swallow the
+  // first keypress while entering its editing mode)
+  const snapshot = await canvas.evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join(','))
+  await canvas.focus()
+  await page.keyboard.type('hello volvelle')
+  await page.waitForTimeout(500)
+  const afterKeys = await canvas.evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join(','))
+  check('keys reach the ROM (screen changes on typing)', snapshot !== afterKeys)
+
+  // Alt+Esc is the host intercept back to the launcher (bare Esc belongs to apps)
+  await page.keyboard.press('Alt+Escape')
+  await page.waitForTimeout(300)
+  const afterHome = await page.evaluate(() => {
+    const app = window.__volvelle()
+    return { workdir: app.runner?.workdir }
+  })
+  check('Alt+Esc returns to the launcher', afterHome.workdir === 'apps/launcher')
+
+  check('no page errors', errors.length === 0)
+  if (errors.length) console.error(errors.join('\n'))
+
+  // --- single-ROM app PWA: boots one ROM directly, no launcher involved ---
+  await page.goto(`http://localhost:${port}/apps/calculator/index.html`, { waitUntil: 'domcontentloaded' })
+  await canvas.waitFor({ timeout: 5000 })
+  await page.waitForTimeout(500)
+  const single = await page.evaluate(() => {
+    const app = window.__volvelle()
+    return { romId: app.romId, workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
+  })
+  check('single-ROM app binds to the calculator ROM', single.romId === 'calculator')
+  check('single-ROM app boots without the launcher', single.workdir === 'apps/calculator' && single.romActive === true)
+
+  // the calculator renders and responds to keys
+  const calcLit = await canvas.evaluate((c) => {
+    const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
     let lit = 0
     for (let i = 0; i < px.length; i += 4) {
       if (px[i] > 64 || px[i + 1] > 64 || px[i + 2] > 64) lit++
     }
     return lit
   })
-  check('keys reach the ROM (markers on the bottom row)', probe > 0)
-
-  // Esc returns to the launcher
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(300)
-  const afterEsc = await page.evaluate(() => {
-    const app = window.__volvelle()
-    return { workdir: app.runner?.workdir }
-  })
-  check('Esc returns to the launcher', afterEsc.workdir === 'apps/launcher')
-
-  check('no page errors', errors.length === 0)
-  if (errors.length) console.error(errors.join('\n'))
-
-  // --- single-ROM app PWA: boots one ROM directly, no launcher involved ---
-  await page.goto(`http://localhost:${port}/apps/smoke/index.html`, { waitUntil: 'domcontentloaded' })
-  await canvas.waitFor({ timeout: 5000 })
-  await page.waitForTimeout(300)
-  const single = await page.evaluate(() => {
-    const app = window.__volvelle()
-    return { romId: app.romId, workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
-  })
-  check('single-ROM app binds to the smoke ROM', single.romId === 'smoke')
-  check('single-ROM app boots without the launcher', single.workdir === 'apps/smoke' && single.romActive === true)
-
-  // Esc restarts the ROM instead of returning to a launcher
+  check('single-ROM app renders (non-blank screen)', calcLit > 500)
+  const calcSnapshot = await canvas.evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join(','))
   await canvas.focus()
-  await page.keyboard.press('Escape')
+  await page.keyboard.type('5')
   await page.waitForTimeout(300)
+  const calcAfterKey = await canvas.evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.join(','))
+  check('keys reach the single-ROM app', calcSnapshot !== calcAfterKey)
+
+  // a halting ROM restarts instead of returning to a launcher (simulate the
+  // ROM ending via System/state, like calculator would after a halt opcode)
+  await page.evaluate(() => {
+    window.__volvelle().runner.emu.deo(0x0f, 0x01)
+  })
+  await page.waitForTimeout(700)
   const singleAfterEsc = await page.evaluate(() => {
     const app = window.__volvelle()
     return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
   })
-  check('single-ROM app restarts its ROM on exit', singleAfterEsc.workdir === 'apps/smoke' && singleAfterEsc.romActive === true)
+  check('single-ROM app restarts its ROM on exit', singleAfterEsc.workdir === 'apps/calculator' && singleAfterEsc.romActive === true)
 
   await browser.close()
 } finally {
