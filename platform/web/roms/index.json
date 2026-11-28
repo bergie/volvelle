@@ -9,6 +9,26 @@
 			"id": "launcher",
 			"name": "Volvelle",
 			"description": "Volvelle utility"
+		},
+		{
+			"id": "nebu",
+			"name": "Nebu",
+			"description": "Volvelle utility"
+		},
+		{
+			"id": "calendar",
+			"name": "Calendar",
+			"description": "Volvelle utility"
+		},
+		{
+			"id": "turye",
+			"name": "Turye",
+			"description": "Volvelle utility"
+		},
+		{
+			"id": "win7",
+			"name": "Win7",
+			"description": "Volvelle utility"
 		}
 	]
 }

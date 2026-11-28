@@ -71,6 +71,18 @@ try {
   check('launcher ROM is running', state.romActive === true)
   check('launcher workdir is apps/launcher', state.workdir === 'apps/launcher')
 
+  // the launcher ROM must actually render: header bar + list glyphs
+  const lit = await canvas.evaluate((c) => {
+    const ctx = c.getContext('2d')
+    const px = ctx.getImageData(0, 0, c.width, c.height).data
+    let lit = 0
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] > 64 || px[i + 1] > 64 || px[i + 2] > 64) lit++
+    }
+    return lit
+  })
+  check('launcher ROM renders (non-blank screen)', lit > 500)
+
   // keyboard: Enter launches the selected app (smoke), keys reach the ROM
   await canvas.focus()
   await page.keyboard.press('Enter')

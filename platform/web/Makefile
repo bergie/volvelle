@@ -12,12 +12,14 @@ VENDOR_UXNASM := vendor/uxnasm/uxnasm.c
 UXNASM_JS := $(BUILD_DIR)/uxnasm.js
 UXNASM_WASM := $(BUILD_DIR)/uxnasm.wasm
 ROM_NAMES := smoke launcher
+ROM_BINS := nebu calendar turye win7
 ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
+ROM_BIN_FILES := $(foreach name,$(ROM_BINS),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
 
 .PHONY: all clean check serve
 
-all: $(UXNASM_JS) $(ROMS) $(ROM_INDEX)
+all: $(UXNASM_JS) $(ROMS) $(ROM_BIN_FILES) $(ROM_INDEX)
 
 check: all
 	node test/smoke.test.mjs
@@ -48,5 +50,12 @@ ROM_LIBS := $(wildcard $(ROM_DIR)/*/lib/*.tal)
 $(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(ROM_LIBS) $(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(dir $<) && node $(CURDIR)/tools/assemble.mjs $(notdir $<) $(notdir $@)
 
-$(ROM_INDEX): $(ROMS) tools/rom-index.mjs
-	node tools/rom-index.mjs $(ROM_NAMES) > $@
+$(ROM_INDEX): $(ROMS) $(ROM_BIN_FILES) tools/rom-index.mjs
+	node tools/rom-index.mjs $(ROM_NAMES) $(ROM_BINS) > $@
+
+# the launcher embeds the Atkinson Mono atlas as a local fragment (the lint
+# harness resolves ~includes relative to the ROM directory only)
+$(ROM_DIR)/launcher/font-atkinson-mono-8x16.tal: ../../vendor/volvelle-fonts/atkinson-mono-8x16.tal
+	cp $< $@
+
+$(ROM_DIR)/launcher/launcher.rom: $(ROM_DIR)/launcher/font-atkinson-mono-8x16.tal

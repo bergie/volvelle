@@ -79,12 +79,16 @@
 @marker ( -- )
 	3c 7e ff ff ff ff 7e 3c
 
+@appicon
+~appicon.tal
+
 @meta
 	00
 	"Smoke 00
 	"bergie 00
 	"2025-11-28 00
 	"Smoke 20 "ROM 20 "verifying 20 "the 20 "Volvelle 20 "browser 20 "host 00
-	02
+	03
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
+	83 =appicon ( 24x24 2-tone icon )
