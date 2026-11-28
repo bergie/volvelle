@@ -6,11 +6,7 @@ import './components/volvelle-launcher.js'
 import './components/volvelle-runner.js'
 
 if ('serviceWorker' in navigator) {
-  
-navigator.serviceWorker.register('sw.js').catch((err) => {
-  
-  
-console.warn('volvelle: service worker unavailable', err)
-  
-})
+  navigator.serviceWorker.register('sw.js').catch((err) => {
+    console.warn('volvelle: service worker unavailable', err)
+  })
 }
