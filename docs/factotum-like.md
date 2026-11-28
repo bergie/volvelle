@@ -1,0 +1,229 @@
+Varvara Factotum & Multi-Principal Capability Specification (FACTOTUM_SPEC.md)
+ * Version: 1.0.0-draft
+ * Status: Working Specification
+ * License: CC0 1.0 Universal (Public Domain Dedication)
+1. Overview & Design Goals
+This specification defines /sys/factotum, a Plan 9-inspired cryptographic agent and capability-enforcement interface for Varvara/Uxn host runtimes (including embedded microcontrollers such as the ESP32-S3, POSIX/desktop hosts, and browser hosts).
+Uxn virtual machines provide 64 KiB of main memory and a 16-bit stack architecture. Implementing elliptic-curve cryptography, key derivation, and capability verification inside Uxntal bytecode is slow, memory-intensive, and error-prone. /sys/factotum removes all private key material and cryptographic primitives from Uxn ROMs by exposing a synthetic filesystem interface over Varvara's standard File device (0xa0).
+Core Principles
+ * Zero Secret Exposure: Private keys, symmetric secrets, and passwords reside exclusively in isolated host memory (or hardware secure elements) and are never readable by Uxn ROMs.
+ * Three-Party Provenance: Every cryptographic operation is evaluated at the intersection of three distinct principals: the User (resource owner), the Device (hardware host), and the Software (identified by ROM bytecode hash and optional cryptographic Author signature).
+ * Author-Declared Least Privilege: Signed ROM releases declare the maximum capability envelope required by their design. Effective runtime authority is strictly the intersection of User Policy, Author Manifest, and Device Context.
+ * Idiomatic Plan 9 & Varvara I/O: Sessions are allocated via a clone file into per-session ctl (ASCII line-oriented control/status) and data (raw binary payload) pairs, eliminating hex/Base64 parsing and file-descriptor tracking in 16-bit Uxntal.
+2. Multi-Principal Provenance & Trust Model
+When a host launcher loads a .rom binary, it establishes a Provenance Record before mounting /sys/factotum into the ROM's sandboxed namespace.
+2.1 Principals
+ * User (user): The human operator's root Ed25519/X25519 Reticulum identity hash (32-byte hex).
+ * Device (device): The physical or virtual host's Ed25519 identity hash (stored in hardware NVS, TPM, or host keystore).
+ * ROM Bytecode (rom_sha256): The SHA-256 digest of the raw .rom image loaded into Uxn main memory (bytes 0x0100 through EOF).
+ * Author (author): Optional Ed25519 public key (32-byte hex) identifying the software publisher, verified via a detached or embedded rngit release manifest.
+2.2 Signed vs. Anonymous ROMs
+Signed ROM Releases
+A signed ROM release accompanies the .rom binary with an author-signed manifest (e.g., <name>.rom.sig or an rngit release tag) formatted in Plan 9 ndb attribute-value syntax:
+rom_sha256=4b825dc642cb6eb9a060e54bf8d69288fbee49041234567890abcdef12345678
+app=lxmf
+version=0.4.2
+author=8f3a1c9b2e4d7011aabbccddeeff00112233445566778899aabbccddeeff0011
+needs=ed25519:sign?scope=lxmf lxmf-paper:seal lxmf-paper:unseal
+sig=91e4...<128-hex-char-ed25519-signature>
+
+ * sig is computed over the canonical UTF-8 bytes of all preceding lines in the manifest.
+ * If sig verifies against author and rom_sha256 matches the loaded binary, the host attests both author=<pubkey> and app=<name>, and caps the ROM's maximum possible permissions to the needs list.
+ * If signature verification fails, the host MUST refuse execution or downgrade the ROM to Anonymous with an explicit warning.
+Anonymous / Unsigned ROMs
+If no valid release signature is present:
+ * The host sets author=none, app=unknown, and pins provenance strictly to rom_sha256=<hash>.
+ * Anonymous ROMs have no author-declared manifest; every capability request is evaluated directly against User Policy and defaults to requiring interactive user confirmation (needconfirm) or denial.
+2.3 Capability Intersection & Dacar Integration
+The host binds an attenuated @reticulum/dacar capability token to the ROM's /sys/factotum mount. For any session request, factotum computes the effective capability set:
+ * A ROM may optionally pass a narrower Dacar token via cap=<token> during session setup to attenuate its own privileges further (e.g., scoping a commit signature to a single repository), but can never escalate beyond its launcher-bound intersection.
+ * When minting or signing tokens destined for remote smart-hosts (such as UUCP/RNCP batch jobs), factotum embeds the three-party provenance chain (user, device, author, rom_sha256) into the Dacar caveats so remote nodes can enforce provenance-aware authorization.
+3. Virtual Filesystem Namespace (/sys/factotum)
+All paths under /sys/factotum are synthetic files served by the host runtime via Varvara's File device (0xa0).
+/sys/factotum/
+├── ctl              # Read-only ndb listing of public keys & capabilities visible to this ROM
+├── clone            # Read-only session allocator; returns 2-hex-digit session ID (e.g., "00\n")
+├── 00/              # Dynamically allocated session directory
+│   ├── ctl          # ASCII line-oriented commands & status responses
+│   └── data         # Raw binary input/output payload buffer
+└── 01/
+    ├── ctl
+    └── data
+
+(Note: Administrative files needkey and confirm are mounted exclusively inside the privileged system shell namespace and MUST NOT be exposed to unprivileged application ROMs.)
+3.1 /sys/factotum/ctl (Public Key Discovery)
+Reading /sys/factotum/ctl returns zero or more lines in ndb format describing keys and capabilities available to the calling ROM's provenance. Secret attributes (prefixed with ! internally) are stripped.
+proto=ed25519 role=sign user=bergie dest=8f3a1c9b2e4d7011 scope=lxmf
+proto=lxmf-paper role=seal user=bergie
+proto=lxmf-paper role=unseal user=bergie
+proto=dacar role=cap scope=rngit:notes expires=1798761600
+
+An empty read indicates that the ROM has no cryptographic capabilities granted.
+3.2 /sys/factotum/clone (Session Allocation)
+Reading /sys/factotum/clone allocates a free session slot (00 through ff, maximum 256 concurrent sessions per ROM) in the INIT state and returns a 3-byte ASCII response consisting of two lowercase hex digits followed by \n (e.g., 00\n).
+ * If no slots are available, reading clone returns err busy\n (or sets File/success to 0x0000).
+ * Hosts MUST automatically close and reclaim all session slots belonging to a ROM when that ROM terminates or resets.
+3.3 /sys/factotum/<id>/ctl (Session Control & Status)
+ctl accepts ASCII command lines terminated by \n (0x0a) and returns ASCII status lines terminated by \n.
+Commands Written to ctl
+ * start proto=<name> role=<role> [key=value ...]\n
+   Initializes the cryptographic protocol and validates Dacar capabilities. Resets any prior state in the session.
+ * reset\n
+   Clears internal input/output buffers while preserving the negotiated start parameters and capability check.
+ * close\n
+   Zeroizes session buffers and frees the <id> slot immediately.
+Status Responses Read from ctl
+Every status response begins with a deterministic single-character ASCII prefix so Uxntal ROMs can branch on byte 0 without string tokenization:
+| Byte 0 | Prefix | Meaning | Example |
+|---|---|---|---|
+| 0x6f ('o') | ok | Session ready or operation succeeded; optional key=val metadata follows | ok\n or ok src=4d12e8... sig=valid\n |
+| 0x65 ('e') | err | Operation failed or capability denied; reason code follows | err cap-denied\n or err bad-sig\n |
+| 0x6e ('n') | needconfirm / needkey | Blocked awaiting interactive user confirmation or key unlock in system shell | needconfirm\n |
+Standard err reason codes:
+ * err cap-denied — Requested proto, role, or scope is outside the ROM's effective Dacar capability intersection.
+ * err bad-proto — Unknown proto or unsupported role.
+ * err bad-param — Missing or malformed key=value attribute.
+ * err bad-length — Input written to data did not match expected byte length.
+ * err bad-sig — Cryptographic signature or MAC verification failed.
+ * err user-denied — User explicitly rejected an interactive confirm prompt.
+ * err state — data read/write attempted before start succeeded.
+3.4 /sys/factotum/<id>/data (Raw Binary Payload)
+data carries raw, unencoded binary bytes directly between Uxn memory and host cryptographic routines.
+ * Write phase: The ROM writes input bytes to /sys/factotum/<id>/data using one or more File/write calls. For streaming hash-and-sign operations, consecutive File/write calls append to the internal digest state until data is read.
+ * Transition & Read phase: Performing File/read on /sys/factotum/<id>/data finalizes the cryptographic operation and streams the raw binary result into Uxn RAM (returning File/success = 0x0000 at EOF).
+ * Error handling on data: If finalization fails (e.g., invalid signature during unseal or verify), File/read on data returns 0 bytes (File/success = 0x0000), and reading ctl yields the exact err <reason>\n line.
+4. Standard Protocol Modules (proto)
+All compliant factotum hosts MUST implement the following four protocol modules.
+4.1 proto=ed25519 (Digital Signatures)
+Role: sign
+ * start attributes: proto=ed25519 role=sign user=<id_or_alias> [scope=<scope>] [mode=digest|stream] [cap=<token>]
+   * mode=digest (default): data expects an exact 32-byte SHA-256 digest.
+   * mode=stream: data accepts arbitrary-length raw bytes streamed across one or more File/write calls; the host computes SHA-256 internally before signing.
+ * data input: 32 bytes (mode=digest) or N bytes (mode=stream).
+ * data output: 64-byte raw Ed25519 signature.
+ * ctl status after read: ok\n or err <reason>\n.
+Role: verify
+ * start attributes: proto=ed25519 role=verify pub=<64-hex-pubkey> [mode=digest|stream]
+ * data input: 64-byte raw Ed25519 signature followed immediately by the 32-byte SHA-256 digest (mode=digest) or N message bytes (mode=stream).
+ * data output: 0 bytes.
+ * ctl status after read: ok\n if valid, err bad-sig\n if invalid.
+4.2 proto=dacar (Capability Delegation & Verification)
+Role: attenuate
+Derives a narrower @reticulum/dacar capability token from an existing capability held by the session.
+ * start attributes: proto=dacar role=attenuate [cap=<parent_token>] [scope=<subscope>] [expires=<unix_ts>] [audience=<dest_hex>]
+ * data input: Optional additional ndb caveat lines (0 or more bytes).
+ * data output: Raw binary (MsgPack) attenuated Dacar capability token.
+ * ctl status after read: ok\n or err cap-denied\n.
+Role: verify
+Verifies a received Dacar capability chain against trusted root keys and the current host clock.
+ * start attributes: proto=dacar role=verify [scope=<required_scope>]
+ * data input: Raw binary Dacar capability token.
+ * data output: 0 bytes.
+ * ctl status after read: ok issuer=<hex> subject=<hex> scope=<scope>\n or err <reason>\n.
+4.3 proto=lxmf-paper (LXMF Paper Message Sealing & Unsealing)
+Implements LXMF paper message cryptography (single-use ephemeral X25519 ECDH key agreement, HKDF-SHA256 key derivation, and Fernet AES-128-CBC + HMAC-SHA256 authenticated encryption, wrapped with Ed25519 sender signature).
+Role: seal
+ * start attributes: proto=lxmf-paper role=seal dest=<32-hex-dest-hash> user=<id_or_alias> [format=uri|raw]
+   * format=uri (default): Outputs ASCII lxm://<base64url> string suitable for QR rendering or text export.
+   * format=raw: Outputs raw binary encrypted LXMF paper packet bytes.
+   * The host resolves dest to its X25519 public encryption key via Reticulum's known-destinations store or /contacts/peers.ndb.
+ * data input: Canonical LXMF payload bytes (timestamp + MsgPack [title, content, fields]).
+ * data output: Sealed lxm://... ASCII bytes (format=uri) or raw packet bytes (format=raw).
+ * ctl status after read: ok dest=<32-hex>\n or err unknown-dest\n.
+Role: unseal
+ * start attributes: proto=lxmf-paper role=unseal user=<id_or_alias>
+ * data input: Either an ASCII lxm://... URI (whitespace trimmed) or raw binary LXMF paper packet bytes (auto-detected by checking for the lxm:// prefix).
+ * data output: Decrypted canonical LXMF payload bytes.
+ * ctl status after read: ok src=<32-hex-source-hash> sig=valid\n (or sig=unknown if sender's signing key is not cached, or err bad-sig\n / err decrypt-failed\n).
+4.4 proto=kosync (KOReader Sync Authentication)
+Provides credential-free authentication headers for KOReader / Calibre-Web reading progress synchronization without exposing user passwords or MD5 auth tokens to reader ROMs.
+Role: auth
+ * start attributes: proto=kosync role=auth dom=<hostname> user=<id_or_alias>
+ * data input: 0 bytes.
+ * data output: 0 bytes.
+ * ctl status after read: ok user=<kosync_username> key=<32-hex-md5-auth-token>\n (or err cap-denied\n).
+5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
+5.1 Host Policy Configuration (/etc/factotum/policy.ndb)
+Hosts configure per-user authorization rules using ndb records evaluated top-to-bottom (first matching rule applies):
+# Self-authored signed ROMs: unattended access to declared manifest needs
+author=8f3a1c9b2e4d7011aabbccddeeff00112233445566778899aabbccddeeff0011
+	action=allow confirm=no
+
+# Trusted community author: allow reader/editor apps, deny messaging keys
+author=3c91f0a4b7d211889900aabbccddeeff11223344556677889900aabbccddeeff
+	app=reader proto=kosync action=allow confirm=no
+	action=deny
+
+# Anonymous / unsigned ROMs: require physical confirmation per session
+author=none
+	proto=ed25519 role=sign action=allow confirm=yes
+	action=deny
+
+5.2 Interactive Confirmation Flow
+When a rule specifies confirm=yes (or a key carries a confirm attribute):
+ * start transitions the session to NEED_CONFIRM and immediately returns needconfirm\n when ctl is read.
+ * The host runtime notifies the privileged system shell via /sys/factotum/confirm, rendering a modal prompt displaying:
+   * ROM filename and rom_sha256 prefix
+   * Author status (Signed: <alias> or UNSIGNED / ANONYMOUS)
+   * Requested operation (proto, role, scope)
+ * Subsequent reads of /sys/factotum/<id>/ctl continue returning needconfirm\n until the user approves (ok\n) or rejects (err user-denied\n) via physical input.
+6. Uxntal Reference Pattern
+The following minimal Uxntal sequence demonstrates allocating a session, signing a 32-byte SHA-256 digest in mode=digest, and checking byte 0 of ctl:
+|10 @Console &vector $2 &read $1 &pad $5 &write $1 &error $1
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+( 1. Allocate session via /sys/factotum/clone )
+;clone-path .File/name DEO2
+#0003 .File/length DEO2
+;sid-buf .File/read DEO2          ( sid-buf now holds e.g. "00\n" )
+
+( Copy 2-byte session ID into ctl-path and data-path templates )
+;sid-buf LDA2 ;ctl-path #000e ADD2 STA2
+;sid-buf LDA2 ;data-path #000e ADD2 STA2
+
+( 2. Write start command to /sys/factotum/<id>/ctl )
+;ctl-path .File/name DEO2
+;start-cmd-end ;start-cmd SUB2 .File/length DEO2
+;start-cmd .File/write DEO2
+
+( 3. Check ctl response byte 0 == 'o' [0x6f] )
+#0040 .File/length DEO2
+;status-buf .File/read DEO2
+;status-buf LDA #6f NEQ ,&denied JCN
+
+( 4. Write 32-byte digest to /sys/factotum/<id>/data )
+;data-path .File/name DEO2
+#0020 .File/length DEO2
+;digest-buf .File/write DEO2
+
+( 5. Read 64-byte Ed25519 signature from /sys/factotum/<id>/data )
+#0040 .File/length DEO2
+;sig-buf .File/read DEO2
+.File/success DEI2 #0040 NEQ2 ,&denied JCN
+
+( 6. Close session )
+;ctl-path .File/name DEO2
+#0006 .File/length DEO2
+;close-cmd .File/write DEO2
+BRK
+
+&denied
+	( Handle err / needconfirm in status-buf )
+	BRK
+
+@clone-path "/sys/factotum/clone $1
+@ctl-path   "/sys/factotum/00/ctl $1
+@data-path  "/sys/factotum/00/data $1
+@start-cmd  "start 20 "proto=ed25519 20 "role=sign 20 "user=bergie 0a
+@start-cmd-end
+@close-cmd  "close 0a
+@sid-buf    $4
+@status-buf $40
+@digest-buf $20
+@sig-buf    $40
+
+7. Security Considerations
+ * Path Traversal Prevention: Hosts MUST reject session IDs containing ., /, or characters outside [0-9a-f] and ensure /sys/factotum/<id>/ cannot escape the session table.
+ * Memory Zeroization: Hosts MUST zeroize data buffers, ephemeral X25519 scalars, and derived symmetric keys immediately upon close, reset, or ROM termination.
+ * Replay & Cross-Protocol Confusion: proto=ed25519 keys scoped to lxmf MUST NOT be usable to sign rngit commits or Dacar tokens unless explicitly permitted by both User Policy and the ROM's signed Author Manifest.
+ * Embedded Resource Constraints: On microcontroller targets (e.g., ESP32-S3), hosts MAY cap concurrent sessions per ROM (minimum 4 slots) and maximum streaming data buffer size (minimum 4,096 bytes) while still supporting mode=stream incremental hashing for arbitrarily large files.

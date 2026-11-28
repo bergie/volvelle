@@ -1,0 +1,186 @@
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+# Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`)
+
+*Status: Volvelle UI & ROM convention (`100K`). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in `varvara.md`. Host graphs, RRCP spools, and Factotum contracts are defined in `uxn-utility.md` (`100K`).*
+
+## 1. Purpose and design targets
+
+These guidelines describe how to write Varvara ROMs that:
+
+1. **Operate standalone-first** over plain-text files and Maildirs in any stock Varvara emulator (`uxnemu`, `uxn11`), while progressively enhancing when a Volvelle host (`spool/`, `factotum/`) is present.
+2. Fit and remain fully usable on a **320x240** screen with a **pure hardware keyboard** and **no trackball or pointer** (the LilyGO T-Deck Max).
+3. **Progressively enhance** across smartphones (touch + optional keyboard) and laptops/desktops (tiled multi-column layouts + pointer) using the exact same ROM binary.
+4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and **Plan 9 Acme** (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
+
+### Kelvin versioning (`100K`)
+
+- Specifications, the Volvelle platform (`100K` = `0064`), and utility bundles count down in integer Kelvin degrees toward **`0K`** (frozen forever, zero breaking changes).
+- Declare Varvara `80K` in metadata field `56` (`0050`) and the target Volvelle platform degree in metadata field `57` (`0064`).
+
+## 2. Core principles
+
+- **320x240 is the floor, not the default.** Design the compact pure-keyboard layout first, then scale up.
+- **Content grows, pixels do not.** On bigger screens show more rows, columns, or tiled panes. Never scale sprites or fonts inside the ROM; integer pixel zoom is the host emulator's job.
+- **Keyboard complete, pointer optional.** Every action MUST be reachable from the keyboard without a mouse or touchscreen. Touch/mouse affordances appear progressively only after real pointer input is observed.
+- **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
+- **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
+- **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
+
+## 3. Screen size and progressive enhancement
+
+### 3.1 Grid
+
+At 320x240 with an 8x8 cell grid you have **40 x 30** cells (or **40 x 20** rows with an 8x12 font). Plan compact layouts in exact cell coordinates so chrome, tag lines, and lists align cleanly across tiers.
+
+### 3.2 Requesting and reading the size
+
+1. At reset, optionally request a preferred size by writing `Screen/width` and `Screen/height`.
+2. **Read both ports back.** The host may honour, clamp, or ignore the request.
+3. Lay out from the values read back, never from the values requested. If smaller than a hard minimum, render a clear `"Screen too small"` notice.
+
+### 3.3 Detecting resize
+
+Cache the last-seen `Screen/width` and `Screen/height`. In the screen vector, compare the current ports to the cache; if either changed, recompute pane geometry and set a full-screen dirty flag.
+
+### 3.4 Layout tiers: T-Deck Max $\rightarrow$ Smartphone $\rightarrow$ Laptop
+
+Adapt at runtime from `Screen/width`, `Screen/height`, and observed `Mouse` events:
+
+| Tier | Target & Condition | Inspiration & Behaviour |
+| --- | --- | --- |
+| **Compact** | **T-Deck Max** (`width <= 400` and `height <= 320`, e.g., `320x240`) | **PalmOS style:** Single full-screen pane at a time; Row 0 inverted header (`App/Account ▾` + `[ STATUS ]`); Row 1 per-view editable Acme tag line; no permanent footer or window borders; transient `?` shortcut overlay; 100% keyboard-driven (no trackball, no pointer affordances). |
+| **Regular** | **Smartphone** (`400 < width < 640`, or portrait `height > width`) | **Psion EPOC style:** In portrait, keeps single-pane stack navigation with more visible rows and an optional bottom softkey bar (`New  Reply  Sync  Menu`) once touch input is detected. In landscape (`width >= 480`), splits into two panes (list + preview/detail). |
+| **Large** | **Laptop / Desktop** (`width >= 640` and `height >= 480`) | **Plan 9 Acme style:** Multi-column tiled layout (account/folder tree + list + reader/editor open simultaneously); each pane carries its own editable/executable 1-row Acme tag line and 1-cell scrollbar track; full pointer + keyboard support. |
+
+### 3.5 Scaling up
+
+When extra space appears, apply it in this order:
+1. Show more content (more list rows, wider line measure, side-by-side tiled panes).
+2. Add secondary context (previews, timestamps, connection/spool details).
+3. Reveal pointer/touch softkeys or clickable tag targets (only after real `Mouse/state` input is observed).
+4. Add padding and margins last.
+
+## 4. Interaction grammar & universal clipboard
+
+### 4.1 Universal keyboard bindings
+
+Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home) and characters in `Controller/key`. Because hardware keyboards vary (and T-Deck Max has no trackball), every action must be reachable via plain keys or simple Ctrl chords:
+
+| Action | Binding | Behaviour |
+| --- | --- | --- |
+| Move selection / cursor | `Up` / `Down` / `Left` / `Right` (`J` / `K` when not editing text) | Moves list cursor or text caret; scrolls viewport smoothly. |
+| Activate / open | `Enter` | Opens selected item, toggles checkbox, or executes active Acme tag command. |
+| Back / dismiss | `Esc` | Closes modal overlay, exits tag-line edit mode, or pops view stack. |
+| Cycle focus / switch account | `Tab` / `Shift+Tab` | Cycles focus between panes/fields; `Alt+1..9` or header trigger switches accounts (`internet` / `winlink`). |
+| Jump to Acme tag line | `:` (outside text inputs) or `Ctrl+T` | Moves focus to the active view's editable Acme tag line so verbs can be selected or arguments typed. |
+| Shortcut overlay | `?` (outside text inputs) or `Ctrl+/` | Draws a centered 1px-bordered Psion/Palm shortcut reference modal; `Esc` or `?` dismisses and restores screen. |
+| Copy / Cut / Paste | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Reads/writes `.snarf` across text fields, readers, list rows, and tag lines (§4.3). |
+
+### 4.2 Per-view user-editable Acme tag lines
+
+Inspired by **Plan 9 Acme**, every view renders a 1-row editable command bar directly below the top status bar (Row 1 in Compact/Regular, or top of each pane in Large):
+
+- **Structure:** `<read-only-context> | <editable-verbs-and-args>`
+  - Example (Mail Inbox): `internet/inbox | Sync  Compose  Filter  Snarf  Del`
+  - Example (LXMF Thread): `4d12a8.. | Send  PaperSeal  SyncProp  Snarf`
+  - Example (Weather): `Kawau 48h | ReqGrib 72h  Baro  Snarf`
+- **Keyboard execution:** Pressing `:` (or `Ctrl+T`) focuses the editable right side of the tag line. Moving the cursor onto a verb (or selecting a multi-word phrase like `ReqGrib 96h`) and pressing `Enter` executes that verb against the current view/selection, then returns focus to the content pane. Typing appends arguments directly (e.g., `Filter from:mark` + `Enter`).
+- **Pointer execution (Regular/Large):** Tapping or middle-clicking any word in the tag line executes that verb immediately.
+- **Persistence:** Each view initializes its tag line from ROM defaults; users may edit/customize each view's tag line, and changes persist per view in `prefs.tsv` when saved.
+- **Overflow:** On 40-column screens, long tag lines scroll horizontally with a `>` overflow glyph at column 39.
+
+### 4.3 Universal plaintext clipboard (`.snarf`)
+
+Every utility MUST support universal plain-text copy and paste via the `.snarf` file in the working directory:
+
+- **Format:** Raw UTF-8 / printable ASCII plain text with no headers, no `--end--` terminator, and no trailing NUL bytes, ensuring compatibility with stock Varvara ROMs (*Left*, *Nebu*, *Notepad*).
+- **Bounds:** Cap clipboard buffers at **4096 bytes**. If `.snarf` exceeds 4096 bytes on paste, read the first 4096 bytes and show a transient `[ SNARF TRUNCATED 4K ]` status badge.
+- **Context-aware copy (`Ctrl+C` or `Snarf` tag verb):**
+  - In a **text input / editor**: copies the active selection (or current line if no selection is active).
+  - In a **read-only reader**: copies the active selection (or the entire visible message/record body if nothing is selected).
+  - In a **list / table view**: copies the primary value of the highlighted row (e.g., destination hash, message ID, URL, or line text).
+- **Feedback:** On successful write to `.snarf`, briefly show `[ SNARFED ]` in the right side of Row 0 until the next key/timer tick.
+
+## 5. Typography, themes, and visual style
+
+### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
+
+Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `vendor/volvelle-fonts/` and included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space:
+
+| Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
+| --- | --- | --- | --- | --- |
+| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x12` (40x20) or `8x8` (40x30) | `8x12` or `8x16` | `8x16` (1:1 or host 2x zoom) |
+| **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `12px` (`16px` line height) | `16px` (`20px` line height) | `16px` (`20px` line height) |
+| **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16px` (1-line display banners only) | `16px` or `24px` | `24px` or `32px` |
+
+- **Proportional wrapping:** When rendering `Atkinson Hyperlegible Next`, calculate line wraps by summing each glyph's width byte from the `.uf2` 256-byte width table against the pane's pixel width—never assume fixed 8px character widths for proportional prose.
+- **Grid alignment:** Keep line heights in multiples of 8px or 12px so headers, tag lines, and list rows align cleanly across fonts.
+
+### 5.2 Color, themes, and two-tone legibility
+
+- Load `.theme` (6 bytes encoding 4 RGB colors) at reset; fall back to built-in defaults when absent.
+- **Two-tone legibility (MUST):** Monochrome and e-paper hosts map colors `0` & `2` to background and `1` & `3` to foreground. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
+- **Selection:** Show active row/token selection by **video inversion**, never by color `2` or `3`.
+
+### 5.3 Shared UI primitives (`rom/lib/ui.tal` & `rom/lib/snarf.tal`)
+
+Utilities assemble their UI from small, zero-allocation Uxntal primitives using static structs:
+- `ui-header ( title* status* -- )`: Renders Row 0 inverted bar with Palm-style view/account trigger on the left and status badge (`[ LINK ]`, `[ STANDALONE ]`, `[ SNARFED ]`) on the right.
+- `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Row 1 Acme tag line (`prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
+- `ui-list ( list-struct* -- )`: Virtualized scrolling list over `.tsv` or directory buffers with inverted selection bar and 1-column right-edge scrollbar track.
+- `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with `.uf2` width-table wrapping and `.snarf` clipboard hooks.
+- `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
+- `snarf-write ( addr* len* -- ok )` / `snarf-read ( buf* max* -- actual* )`: Bounded `.snarf` I/O helpers.
+
+## 6. Battery & e-paper display discipline
+
+- **Dirty-region redraws:** Keep granular dirty flags (`DIRTY_HEADER`, `DIRTY_TAG`, `DIRTY_ROW`, `DIRTY_BODY`, `DIRTY_MODAL`) and return immediately from the screen vector when `00`. Moving a list cursor MUST redraw only the previously selected row and the newly selected row to avoid full-screen e-paper flashes.
+- **Zero idle polling:** Poll `spool/in/` at most once per second while active, immediately after sending a `spool/out/` job, and on keypresses.
+
+## 7. Ecosystem conventions
+
+### 7.1 Metadata
+
+Register metadata as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes:
+
+```uxntal
+|0100
+
+@on-reset ( -> )
+	;meta #06 DEO2
+	( ...screen, font, theme, and vector setup... )
+	BRK
+
+@meta 00
+	"Mail 0a "Multi-account 20 "Maildir 20 "& 20 "Winlink 0a "100K 00
+	03
+	56 0050  ( Varvara 80K )
+	57 0064  ( Volvelle platform 100K )
+	83 =appicon ( 24x24 2-tone icon )
+```
+
+### 7.2 Plain-text storage & single-writer Maildir rules
+
+- Store user data as plain-text files or Maildir collections inside the ROM's working directory (`<root>/<account-id>/` for multi-account utilities).
+- Terminate variable-length records with `--end--`; skip incomplete files on read.
+- Never rewrite a shared mutable index concurrently with the host: use append/create-only message files (`spool/out/`, `spool/in/`, `new/`, `cur/`), copy-then-delete moves, and host-owned atomic `.tsv` tables.
+
+## 8. Authoring and tooling discipline
+
+- **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
+- **Declare Forth-style stack signatures** `( before -- after )` on every routine.
+- **Generate `.uf2` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
+- **Verify non-UI logic headless via TAP** (`ok` / `not ok` to Console `0x18`, exit via `0x0f`) under `uxncli`.
+
+## 9. Testing checklist
+
+- [ ] `320x240` Compact tier: 100% keyboard-driven, no mouse, no trackball assumed, dirty-row redraws verified
+- [ ] Regular tier (smartphone portrait & landscape, touch softkeys) and Large tier (laptop tiled Acme columns + pointer)
+- [ ] Resizing while running recomputes layout cleanly
+- [ ] Monochrome / two-tone legibility with and without `.theme`
+- [ ] Per-view Acme tag line editing, argument entry, and token execution via keyboard (`:` + `Enter`) and pointer
+- [ ] Universal `.snarf` copy/cut/paste (`Ctrl+C`/`X`/`V` and `Snarf` tag verb) works in inputs, readers, and lists up to 4096 bytes
+- [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
+- [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
+- [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`)
+- [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests
