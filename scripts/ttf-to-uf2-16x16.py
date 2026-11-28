@@ -55,7 +55,7 @@ def ttf_to_uf2(ttf_path: str, out_path: str, pixel_height: int = 15) -> None:
     if out_path.endswith(".uf2"):
         tal_path = out_path[:-4] + ".tal"
         data = bytes(widths) + bytes(glyph_data)
-        lines = [f"( {src.rsplit('/', 1)[-1]} 16x16 uf2 - do not edit; regenerate with tools/ttf-to-uf2-16x16.py )", ""]
+        lines = [f"( {src.rsplit('/', 1)[-1]} 16x16 uf2 - do not edit; regenerate with scripts/ttf-to-uf2-16x16.py )", ""]
         for i in range(0, len(data), 16):
             lines.append(" " + " ".join(f"{b:02x}" for b in data[i:i+16]))
         open(tal_path, "w").write("\n".join(lines) + "\n")

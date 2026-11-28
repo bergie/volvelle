@@ -15,11 +15,15 @@ from PIL import Image, ImageDraw, ImageFont
 FIRST_CODE = 0x20
 LAST_CODE = 0x7E
 
+# A solid 8x16 tile appended after the glyphs, used by lib/ui.tal's
+# draw/fill-cell to paint rects via batched sprites (glyph index 95).
+SOLID_TILE = bytes([0xff] * 16)
+
 
 def write_tal(data: bytes, out_path: str, comment: str) -> None:
     """Emit raw bytes as a .tal hex-data include (for assemblers like
     drifblim that cannot include binary files via ~)."""
-    lines = [f"( {comment} - do not edit; regenerate with tools/ttf-to-atlas8x16.py )", ""]
+    lines = [f"( {comment} - do not edit; regenerate with scripts/ttf-to-atlas8x16.py )", ""]
     for i in range(0, len(data), 16):
         lines.append(" " + " ".join(f"{b:02x}" for b in data[i:i+16]))
     open(out_path, "w").write("\n".join(lines) + "\n")
@@ -36,7 +40,7 @@ def ttf_to_atlas(ttf_path: str, out_path: str, em: int = 12, threshold: int = 12
         print(f"warning: line height {total} leaves {16 - total} blank rows below baseline area")
 
     count = LAST_CODE - FIRST_CODE + 1
-    atlas = bytearray(count * 16)
+    atlas = bytearray(count * 16) + SOLID_TILE
 
     for code in range(FIRST_CODE, LAST_CODE + 1):
         canvas = Image.new("L", (8, 16), 0)
@@ -54,7 +58,7 @@ def ttf_to_atlas(ttf_path: str, out_path: str, em: int = 12, threshold: int = 12
     with open(out_path, "wb") as f:
         f.write(atlas)
 
-    print(f"Wrote {out_path}: {count} glyphs x 16 bytes = {len(atlas)} bytes (em={em}, baseline row={ascent}, threshold={threshold})")
+    print(f"Wrote {out_path}: {count} glyphs + solid tile = {len(atlas)} bytes (em={em}, baseline row={ascent}, threshold={threshold})")
     if out_path.endswith(".uf2"):
         tal_path = out_path[:-4] + ".tal"
         write_tal(atlas, tal_path, "Atkinson Hyperlegible 8x16 1bpp glyph atlas")
