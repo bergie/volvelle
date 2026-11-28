@@ -23,6 +23,9 @@ ROM_INDEX := $(ROM_DIR)/index.json
 APP_ROOT ?= ../../..
 APP_SOURCES := edit=$(APP_ROOT)/edit/rom/edit.rom calculator=$(APP_ROOT)/calculator/bin/calculator.rom ui-gallery=$(APP_ROOT)/dist/ui-gallery.rom
 
+# built-in apps developed in this repository live under apps/ at the repo root
+REPO_ROOT := ../..
+
 # single-ROM PWA per built-in app (everything in the index except the launcher)
 APP_IDS := $(ROM_BINS)
 APP_STAMP := apps/.stamp
@@ -86,9 +89,12 @@ $(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(ROM_LIBS) $(UXNASM_JS) $(UXNASM_WASM) tools
 $(ROM_INDEX): $(ROM_BIN_FILES) tools/rom-index.mjs
 	node tools/rom-index.mjs launcher $(ROM_BINS) > $@
 
-# the launcher embeds the Atkinson Mono atlas as a local fragment (the lint
-# harness resolves ~includes relative to the ROM directory only)
-$(ROM_DIR)/launcher/font-atkinson-mono-8x16.tal: ../../vendor/volvelle-fonts/atkinson-mono-8x16.tal
-	cp $< $@
-
-$(ROM_DIR)/launcher/launcher.rom: $(ROM_DIR)/launcher/font-atkinson-mono-8x16.tal
+# built-in app sources live in the repo-level apps/ directory; the web
+# platform vendors their built ROMs under roms/ like the synced app ROMs.
+# Assembling runs in the app's own directory so both the vendored uxnasm
+# (cwd-relative ~includes) and the pi-uxn lint harness resolve them.
+$(ROM_DIR)/launcher/launcher.rom: \
+		$(REPO_ROOT)/apps/launcher/launcher.tal \
+		$(wildcard $(REPO_ROOT)/apps/launcher/lib/*.tal) \
+		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
+	cd $(REPO_ROOT)/apps/launcher && node $(CURDIR)/tools/assemble.mjs launcher.tal $(CURDIR)/$(ROM_DIR)/launcher/launcher.rom

@@ -8,6 +8,7 @@
 
 import { VolvelleFs } from '../volvelle-fs.js'
 import { OpfsRoot } from '../opfs-fs.js'
+import { parseMetadata, displayName } from '../rom-meta.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
@@ -63,7 +64,10 @@ export class VolvelleApp extends HTMLElement {
 
   // Install bundled ROMs, overwriting stored copies whose size differs from
   // the served one (self-heals empty or partially-written installs), then
-  // regenerate the launcher's app list.
+  // regenerate the launcher's app list. Alongside the plain `apps.txt` id
+  // list, the launcher's `apps.meta` manifest carries the display names and
+  // made-for-Volvelle flags extracted from each ROM's embedded metadata
+  // (the 0x57 platform degree tag marks first-class Volvelle apps).
   async installBundled() {
     let index
     try {
@@ -71,6 +75,7 @@ export class VolvelleApp extends HTMLElement {
     } catch {
       return
     }
+    const bundled = []
     for (const rom of index.roms ?? []) {
       const path = `apps/${rom.id}/${rom.id}.rom`
       const bytes = new Uint8Array(await (await fetch(`roms/${rom.id}/${rom.id}.rom`)).arrayBuffer())
@@ -79,8 +84,16 @@ export class VolvelleApp extends HTMLElement {
       if (stored && stored.length === bytes.length) continue
       this.fs.write(path, bytes)
     }
-    const apps = (index.roms ?? []).filter((r) => r.id !== 'launcher')
-    this.fs.write('apps/launcher/apps.txt', new TextEncoder().encode(apps.map((a) => a.id + '\n').join('')))
+    for (const rom of index.roms ?? []) {
+      if (rom.id === 'launcher') continue
+      const bytes = this.fs.read(`apps/${rom.id}/${rom.id}.rom`)
+      if (!bytes) continue
+      const meta = parseMetadata(bytes)
+      const made = meta?.fields?.[0x57] != null
+      bundled.push(`${rom.id}\t${displayName(meta)}\t${made ? 'v' : 'w'}\n`)
+    }
+    this.fs.write('apps/launcher/apps.txt', new TextEncoder().encode(bundled.map((l) => l.split('\t')[0] + '\n').join('')))
+    this.fs.write('apps/launcher/apps.meta', new TextEncoder().encode(bundled.join('')))
     if (this.persistable) await this.opfs.persist(this.fs)
   }
 
