@@ -28,8 +28,9 @@ export class VolvelleApp extends HTMLElement {
     this.launchRom('launcher')
   }
 
-  // Fetch the bundled ROMs that are not installed yet, then regenerate the
-  // launcher's app list.
+  // Install bundled ROMs, overwriting stored copies whose size differs from
+  // the served one (self-heals empty or partially-written installs), then
+  // regenerate the launcher's app list.
   async installBundled() {
     let index
     try {
@@ -39,8 +40,10 @@ export class VolvelleApp extends HTMLElement {
     }
     for (const rom of index.roms ?? []) {
       const path = `apps/${rom.id}/${rom.id}.rom`
-      if (this.fs.read(path)) continue
       const bytes = new Uint8Array(await (await fetch(`roms/${rom.id}/${rom.id}.rom`)).arrayBuffer())
+      if (bytes.length === 0) continue
+      const stored = this.fs.read(path)
+      if (stored && stored.length === bytes.length) continue
       this.fs.write(path, bytes)
     }
     const apps = (index.roms ?? []).filter((r) => r.id !== 'launcher')
