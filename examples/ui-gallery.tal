@@ -1,0 +1,159 @@
+( Volvelle Widget Gallery - 100K )
+( Assemble: drifblim gallery.tal gallery.rom )
+( Run: uxnemu gallery.rom )
+
+|00 @System &vector $2 &wst $1 &rst $1 &pad $4 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller &vector $2 &button $1 &key $1
+|90 @Mouse &vector $2 &x $2 &y $2 &state $1 &pad $3 &scrollx $2 &scrolly $2
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|0050 @ui-zp
+	&form* $2 ( Active widget descriptor table pointer )
+	&focus* $2 ( Currently focused 12-byte widget descriptor )
+	&title* $2 ( Top bar title string )
+	&hints* $2 ( Bottom bar hint string )
+	&toast* $2 ( Transient toast message pointer, 0 = none )
+	&toast-ttl $1 ( Remaining frames for toast )
+	&dirty $1 ( Bit 0: full/chrome redraw, Bit 1: focus/widget redraw )
+	&scroll-y $2 ( Vertical scroll offset in pixels )
+	&off-x $2 ( Viewport horizontal centering offset )
+	&off-y $2 ( Viewport vertical centering offset )
+	&ptr-down $1 ( Pointer active flag )
+	&ptr-hold $1 ( Frames held without exceeding slop )
+	&ptr-drag $1 ( 1 = gesture locked to vertical scroll )
+	&down-x* $2 ( Pointer down X )
+	&down-y* $2 ( Pointer down Y )
+	&last-y* $2 ( Previous frame Y for scroll delta )
+	&ctx-open $1 ( 1 = bottom contextual action bar active )
+
+|0100 ( -> )
+	;meta #06 DEO2
+
+	( Two-tone e-ink palette: c0 paper default, c1 paper fill, c2 ink/dark fills, c3 light-on-dark )
+	#ff0f .System/r DEO2
+	#ff0f .System/g DEO2
+	#ff0f .System/b DEO2
+
+	;on-frame .Screen/vector DEO2
+	;ui/on-key .Controller/vector DEO2
+	;ui/on-ptr .Mouse/vector DEO2
+
+	;gallery-form ;title-str ;hints-str ui/init
+	;w-text ui/focus
+	#03 ui/mark-dirty
+BRK
+
+@on-frame ( -> )
+	ui/tick
+BRK
+
+( --- Interactive Callbacks --- )
+
+@on-save ( -> )
+	;dump-path ;gallery-form ui/kv-save
+	;msg-saved ui/toast
+BRK
+
+@on-reset ( -> )
+	#00 ;val-toggle STA
+	#00 ;val-select STA
+	#002a ;val-number STA2
+	#00 ;val-list #0001 ADD2 STA
+	;msg-reset ui/toast
+	#02 ui/mark-dirty
+BRK
+
+@on-quit ( -> )
+	#01 .System/state DEO
+BRK
+
+( --- 7-Widget Showcase Descriptor Table --- )
+( 12-byte descriptors: type row col width val* sub* key* pad )
+
+@gallery-form
+	( 1. HEADER )
+	01 01 00 28 =hdr-inputs 0000 0000 0000
+
+	( 2. TEXT: Editable string input )
+	@w-text 02 02 01 26 =buf-text 0000 =k-text 0000
+
+	( 3. TOGGLE: Boolean checkbox )
+	@w-toggle 03 03 01 26 =val-toggle =lbl-toggle =k-toggle 0000
+
+	( 4. SELECT: Enum cycle )
+	@w-select 04 04 01 26 =val-select =opt-theme =k-theme 0000
+
+	( 5. NUMBER: Clamped integer stepper [0..100] )
+	@w-number 05 05 01 26 =val-number =lim-number =k-num 0000
+
+	( 6. HEADER + LIST: Cycleable item selector )
+	01 07 00 28 =hdr-list 0000 0000 0000
+	@w-list 07 08 01 26 =val-list 0000 0000 0000
+
+	( 7. HEADER + BUTTONS: Action triggers )
+	01 0a 00 28 =hdr-actions 0000 0000 0000
+	@w-btn1 06 0b 01 0b =btn-save =on-save 0000 0000
+	@w-btn2 06 0b 0d 0b =btn-reset =on-reset 0000 0000
+	@w-btn3 06 0b 19 0b =btn-quit =on-quit 0000 0000
+
+	00
+
+( --- Widget Backing Data --- )
+
+@buf-text 18 0c 0c "Hello 20 "Uxn! 0c
+@val-toggle 01
+@val-select 00
+@val-number 002a ( 42 )
+@lim-number 0000 0064 ( 0..100 )
+
+@opt-theme
+	03
+	"Theme: 20 "E-Ink 20 "Paper 00
+	"Theme: 20 "Night 20 "Red 00
+	"Theme: 20 "Amber 20 "CRT 00
+
+@val-list
+	04 00 =list-items
+
+@list-items
+	"Item 20 "1: 20 "Reticulum 20 "LoRa 20 "Node 00
+	"Item 20 "2: 20 "RRCP 20 "Spool 20 "Queue 00
+	"Item 20 "3: 20 "Signal 20 "K 20 "Logbook 00
+	"Item 20 "4: 20 "Dacar 20 "Factotum 20 "Key 00
+
+( --- Chrome & Labels --- )
+
+@title-str "Volvelle 20 "Widget 20 "Gallery 00
+@hints-str "Tab 20 "Next 20 20 "Space 20 "Act 20 20 "^S 20 "Dump 20 20 "^Q 20 "Quit 00
+@dump-path "/tmp/volvelle-gallery.kv 00
+
+@hdr-inputs "1-5: 20 "CORE 20 "INPUT 20 "WIDGETS 00
+@hdr-list "6: 20 "LIST 20 "SELECTOR 20 "(LEFT/RIGHT/TAP) 00
+@hdr-actions "7: 20 "ACTION 20 "BUTTONS 00
+
+@lbl-toggle "Enable 20 "Off-Grid 20 "Sync 00
+@btn-save "Dump 20 "KV 00
+@btn-reset "Reset 00
+@btn-quit "Quit 00
+
+@msg-saved "Dumped 20 "to 20 "/tmp/volvelle-gallery.kv 00
+@msg-reset "Widgets 20 "reset 20 "to 20 "defaults 00
+
+@k-text "greeting 00
+@k-toggle "sync 00
+@k-theme "theme 00
+@k-num "answer 00
+
+@meta
+	00 ( version )
+	"Volvelle 20 "Gallery 0a
+	"bergie 0a
+	"2025-11-28 0a
+	"Widget 20 "gallery 20 "showcasing 20 "the 20 "Volvelle 20 "UI 20 "framework 0a
+	00
+	02
+	56 0050 ( Varvara 80K )
+	57 0064 ( Volvelle platform 100K )
+
+~../lib/ui.tal

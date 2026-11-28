@@ -1,0 +1,754 @@
+( Volvelle Reusable Forms & Widget Toolkit - 100K )
+( Include at tail of ROM. The host must declare the zero-page layout
+  (|0050 @ui-zp ...) before |0100: drifblim resolves .rune zero-page
+  refs against labels defined earlier, and code must never be placed
+  in the zero page. )
+
+( --- Public API --- )
+
+@ui/init ( form* title* hints* -> )
+	.ui-zp/hints* STZ2
+	.ui-zp/title* STZ2
+	.ui-zp/form* STZ2
+	#0000 .ui-zp/scroll-y STZ2
+	#00 .ui-zp/ctx-open STZ
+	#00 .ui-zp/toast-ttl STZ
+	ui/calc-viewport
+	#03 .ui-zp/dirty STZ
+JMP2r
+
+@ui/calc-viewport ( -> )
+	.Screen/width DEI2 #0140 SUB2 #01 SFT2
+	DUP2 #8000 LTH2 ,&ok-x JCN POP2 #0000 &ok-x
+	.ui-zp/off-x STZ2
+
+	.Screen/height DEI2 #00f0 SUB2 #01 SFT2
+	DUP2 #8000 LTH2 ,&ok-y JCN POP2 #0000 &ok-y
+	.ui-zp/off-y STZ2
+JMP2r
+
+@ui/focus ( widget* -> )
+	.ui-zp/focus* STZ2
+	#02 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+JMP2r
+
+@ui/mark-dirty ( mask -> )
+	.ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+JMP2r
+
+@ui/toast ( msg* -> )
+	.ui-zp/toast* STZ2
+	#78 .ui-zp/toast-ttl STZ
+	#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+JMP2r
+
+@ui/plumb ( str* path* -> )
+	.File/name DEO2
+	DUP2 str/len .File/length DEO2
+	.File/write DEO2
+JMP2r
+
+( --- Frame Tick & Rendering --- )
+
+@ui/tick ( -> )
+	.ui-zp/toast-ttl LDZ DUP #00 EQU ,&no-toast JCN
+		#01 SUB DUP .ui-zp/toast-ttl STZ
+		#00 NEQ ,&no-toast JCN
+		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+	&no-toast
+
+	.ui-zp/ptr-down LDZ #00 EQU ,&no-hold JCN
+		.ui-zp/ptr-drag LDZ #00 NEQ ,&no-hold JCN
+		.ui-zp/ptr-hold LDZ INC DUP .ui-zp/ptr-hold STZ
+		#18 NEQ ,&no-hold JCN
+		#01 .ui-zp/ctx-open STZ
+		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+	&no-hold
+
+	.ui-zp/dirty LDZ #00 EQU ?&done-tick
+	ui/draw-bg
+	.ui-zp/dirty LDZ #02 AND #00 EQU ?&clear-dirty
+		ui/draw-widgets
+	&clear-dirty
+	#00 .ui-zp/dirty STZ
+	&done-tick
+JMP2r
+
+@ui/draw-bg ( -> )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	( paper: 15 cell rows of light color 1 )
+	#00 #00 #0f #28 #01 draw/fill-cell
+
+	( top bar and hint bar: dark fills with light text )
+	#00 #00 #01 #28 #02 draw/fill-cell
+	#00 #0e #01 #28 #02 draw/fill-cell
+
+	.ui-zp/title* LDZ2 #01 #00 #26 #03 draw/text-clip
+	.ui-zp/ctx-open LDZ #00 NEQ ?&draw-ctx
+	.ui-zp/toast-ttl LDZ #00 NEQ ?&draw-toast
+		.ui-zp/hints* LDZ2 #01 #0e #26 #03 draw/text-clip
+		JMP2r
+	&draw-toast
+		.ui-zp/toast* LDZ2 #01 #0e #26 #03 draw/text-clip
+		JMP2r
+	&draw-ctx
+		;ui-ctx-str #01 #0e #26 #03 draw/text-clip
+JMP2r
+
+@ui/draw-widgets ( -> )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	#c0 .Screen/pixel DEO
+
+	.ui-zp/form* LDZ2
+	&loop-draw-widgets
+		LDAk #00 EQU ,&end JCN
+		DUP2 ui/draw-one
+		#000c ADD2
+		,&loop-draw-widgets JMP
+	&end
+	POP2
+JMP2r
+
+@ui/draw-one ( widget* -> )
+	STH2
+	STH2kr #0001 ADD2 LDA #00 SWP #40 SFT2 .ui-zp/scroll-y LDZ2 SUB2
+	DUP2 #0010 LTH2 ,&skip JCN
+	DUP2 #00d0 GTH2 ,&skip JCN
+	#04 SFT2 NIP ;&vrow STA
+
+	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 MUL #02 ADD ;&fg STA ( focused=3 light, unfocused=2 ink )
+
+	( focused widget: ink fill so its light text reads on paper )
+	;&fg LDA #03 NEQ ?&no-focus-fill
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	&no-focus-fill
+
+	STH2kr LDA
+	DUP #01 EQU ?&t-header
+	DUP #02 EQU ?&t-text
+	DUP #03 EQU ?&t-toggle
+	DUP #04 EQU ?&t-select
+	DUP #05 EQU ?&t-number
+	DUP #06 EQU ?&t-button
+	DUP #07 EQU ?&t-list
+	POP
+	&skip
+	POP2r
+JMP2r
+
+&fg $1 &vrow $1
+
+&t-header
+	POP
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	STH2kr #0004 ADD2 LDA2
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #03 draw/text-clip
+	POP2r
+JMP2r
+
+&t-text
+	POP
+	STH2kr #0004 ADD2 LDA2 #0003 ADD2
+	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+
+&t-toggle
+	POP
+	STH2kr #0004 ADD2 LDA2 LDA
+	#00 NEQ ,&chk-on JCN
+		;ui-chk-off ,&chk-s STR2 ,&chk-draw JMP
+	&chk-on
+		;ui-chk-on ,&chk-s STR2
+	&chk-draw
+	,&chk-s LDR2 STH2kr #0002 ADD2 LDA ;&vrow LDA #04 ;&fg LDA draw/text-clip
+	STH2kr #0006 ADD2 LDA2
+	STH2kr #0002 ADD2 LDA #04 ADD ;&vrow LDA STH2kr #0003 ADD2 LDA #04 SUB ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+&chk-s $2
+
+&t-select
+	POP
+	STH2kr #0006 ADD2 LDA2 #0001 ADD2
+	STH2kr #0004 ADD2 LDA2 LDA
+	str/nth
+	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+
+&t-number
+	POP
+	STH2kr #0004 ADD2 LDA2 LDA2
+	num/fmt-dec
+	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+
+&t-button
+	POP
+	;&fg LDA #03 NEQ ,&btn-plain JCN
+		STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	&btn-plain
+	STH2kr #0004 ADD2 LDA2
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #03 draw/text-clip
+	POP2r
+JMP2r
+
+&t-list
+	POP
+	( data* points to [ count[1] selected[1] items-list* ] )
+	STH2kr #0004 ADD2 LDA2 STH2
+	STH2kr #0002 ADD2 LDA2
+	STH2r #0001 ADD2 LDA
+	str/nth
+	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+
+( --- Input Routing: Pointer & Keyboard --- )
+
+@ui/on-ptr ( -> )
+	.Mouse/scrolly DEI2 DUP2 #0000 EQU2 ,&no-wheel JCN
+		#04 SFT2 .ui-zp/scroll-y LDZ2 ADD2 .ui-zp/scroll-y STZ2
+		#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+	&no-wheel
+	POP2
+
+	.Mouse/state DEI #00 EQU ,&ptr-up JCN
+
+	.ui-zp/ptr-down LDZ #00 NEQ ,&ptr-move JCN
+		#01 .ui-zp/ptr-down STZ
+		#00 .ui-zp/ptr-hold STZ
+		#00 .ui-zp/ptr-drag STZ
+		.Mouse/x DEI2 .ui-zp/down-x* STZ2
+		.Mouse/y DEI2 DUP2 .ui-zp/down-y* STZ2 .ui-zp/last-y* STZ2
+		JMP2r
+
+	&ptr-move
+		.Mouse/y DEI2 .ui-zp/down-y* LDZ2 SUB2 abs16
+		#0006 LTH2 ,&check-drag JCN
+			#01 .ui-zp/ptr-drag STZ
+		&check-drag
+		.ui-zp/ptr-drag LDZ #00 EQU ,&ptr-end JCN
+			.ui-zp/last-y* LDZ2 .Mouse/y DEI2 SUB2
+			.ui-zp/scroll-y LDZ2 ADD2 .ui-zp/scroll-y STZ2
+			.Mouse/y DEI2 .ui-zp/last-y* STZ2
+			#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+		&ptr-end
+		JMP2r
+
+	&ptr-up
+		.ui-zp/ptr-down LDZ #00 EQU ,&up-done JCN
+		#00 .ui-zp/ptr-down STZ
+		.ui-zp/ptr-drag LDZ #00 NEQ ,&up-done JCN
+		.ui-zp/ctx-open LDZ #00 NEQ ,&ctx-tap JCN
+		ui/hit-test
+		&up-done
+JMP2r
+
+&ctx-tap
+	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP
+	DUP #0a LTH ,&act-copy JCN
+	DUP #14 LTH ,&act-paste JCN
+	DUP #1e LTH ,&act-clear JCN
+	POP ui/cmd-plumb ,&ctx-close JMP
+	&act-copy POP ui/cmd-copy ,&ctx-close JMP
+	&act-paste POP ui/cmd-paste ,&ctx-close JMP
+	&act-clear POP ui/cmd-clear
+	&ctx-close
+	#00 .ui-zp/ctx-open STZ
+	#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+JMP2r
+
+@ui/hit-test ( -> )
+	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP ,&col STR
+	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 #04 SFT2 NIP ,&row STR
+
+	.ui-zp/form* LDZ2
+	&loop-hit-test
+		LDAk #00 EQU ,&miss JCN
+		DUP2 LDA #01 EQU ,&next-hit-test JCN
+		DUP2 #0001 ADD2 LDA ,&row LDR NEQ ,&next-hit-test JCN
+		DUP2 #0002 ADD2 LDA ,&col LDR GTH ,&next-hit-test JCN
+		DUP2 #0002 ADD2 LDA OVR2 #0003 ADD2 LDA ADD ,&col LDR LTH ,&next-hit-test JCN
+		DUP2 ui/focus
+		ui/activate-focused
+		JMP2r
+		&next-hit-test
+		#000c ADD2
+		,&loop-hit-test JMP
+	&miss
+	POP2
+JMP2r
+&col $1 &row $1
+
+@ui/on-key ( -> )
+	.Controller/key DEI DUP #00 EQU ,&nav-btn JCN
+	DUP #09 EQU ,&tab JCN
+	DUP #13 EQU ,&ctrl-s JCN
+	DUP #03 EQU ,&ctrl-c JCN
+	DUP #16 EQU ,&ctrl-v JCN
+	DUP #10 EQU ,&ctrl-p JCN
+	DUP #0d EQU ,&enter JCN
+	ui/widget-key
+	JMP2r
+
+	&tab POP ui/focus-next JMP2r
+	&ctrl-s POP ;on-save JSR2 JMP2r
+	&ctrl-c POP ui/cmd-copy JMP2r
+	&ctrl-v POP ui/cmd-paste JMP2r
+	&ctrl-p POP ui/cmd-plumb JMP2r
+	&enter POP ui/activate-focused JMP2r
+
+	&nav-btn
+	POP
+	.Controller/button DEI
+	DUP #10 AND #00 NEQ ,&up JCN
+	DUP #20 AND #00 NEQ ,&down JCN
+	DUP #40 AND #00 NEQ ,&left JCN
+	DUP #80 AND #00 NEQ ,&right JCN
+	POP
+	JMP2r
+	&up POP ui/focus-prev JMP2r
+	&down POP ui/focus-next JMP2r
+	&left POP #ff ui/step-focused JMP2r
+	&right POP #01 ui/step-focused JMP2r
+
+@ui/focus-next ( -> )
+	.ui-zp/focus* LDZ2
+	&loop-focus-next
+		#000c ADD2
+		LDAk #00 NEQ ,&check JCN
+			POP2 .ui-zp/form* LDZ2
+		&check
+		LDAk #01 NEQ ,&found-focus-next JCN
+		,&loop-focus-next JMP
+	&found-focus-next
+	ui/focus
+JMP2r
+
+@ui/focus-prev ( -> )
+	.ui-zp/focus* LDZ2
+	&loop-focus-prev
+		DUP2 .ui-zp/form* LDZ2 NEQ2 ,&step JCN
+			POP2 JMP2r
+		&step
+		#000c SUB2
+		LDAk #01 NEQ ,&found-focus-prev JCN
+		,&loop-focus-prev JMP
+	&found-focus-prev
+	ui/focus
+JMP2r
+
+@ui/activate-focused ( -> )
+	.ui-zp/focus* LDZ2 DUP2 #0000 EQU2 ,&done-activate-focused JCN
+	LDAk
+	DUP #03 EQU ,&toggle JCN
+	DUP #04 EQU ,&cycle JCN
+	DUP #06 EQU ,&button JCN
+	DUP #07 EQU ,&list-step JCN
+	POP POP2 JMP2r
+
+	&toggle
+		POP #0004 ADD2 LDA2 DUP2 LDA #01 EOR ROT ROT STA
+		#02 ui/mark-dirty JMP2r
+	&cycle
+		POP #01 ui/step-focused POP2 JMP2r
+	&button
+		POP #0006 ADD2 LDA2 JSR2 JMP2r
+	&list-step
+		POP #01 ui/step-focused POP2 JMP2r
+	&done-activate-focused
+	POP2
+JMP2r
+
+@ui/step-focused ( delta -> )
+	STH
+	.ui-zp/focus* LDZ2 DUP2 #0000 EQU2 ?&done-step-focused
+	LDAk
+	DUP #04 EQU ,&step-enum JCN
+	DUP #05 EQU ,&step-num JCN
+	DUP #07 EQU ,&step-list JCN
+	POP POP2 POPr JMP2r
+
+	&step-enum
+		POP DUP2 #0006 ADD2 LDA2 LDA
+		SWP2 #0004 ADD2 LDA2
+		DUP2 LDA STHr ADD
+		DUP #80 LTH ,&not-neg JCN POP #00 &not-neg
+		ROT DUP2 LTH ,&in-rng JCN POP #00 &in-rng
+		SWP2 STA
+		#02 ui/mark-dirty JMP2r
+
+	&step-list
+		POP #0004 ADD2 LDA2 STH2
+		STH2kr LDA ( count )
+		STH2kr #0001 ADD2 LDA STHr ADD
+		DUP #80 LTH ,&l-pos JCN POP #00 &l-pos
+		ROT DUP2 LTH ,&l-rng JCN POP #00 &l-rng
+		STH2r #0001 ADD2 STA
+		#02 ui/mark-dirty JMP2r
+
+	&step-num
+		POP DUP2 #0006 ADD2 LDA2
+		SWP2 #0004 ADD2 LDA2
+		LDA2k STHr DUP #80 EOR #00 SWP #0080 SUB2 ADD2 ( sign-extend delta )
+		ROT2 STH2
+		DUP2 STH2kr LDA2 GTH2 ,&chk-max JCN POP2 STH2kr LDA2 &chk-max
+		DUP2 STH2kr #0002 ADD2 LDA2 LTH2 ,&store-num JCN POP2 STH2kr #0002 ADD2 LDA2
+		&store-num
+		POP2r SWP2 STA2
+		#02 ui/mark-dirty JMP2r
+	&done-step-focused
+	POP2 POPr
+JMP2r
+
+@ui/widget-key ( key -> )
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&ignore
+	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
+	DUP #08 EQU ,&bksp JCN
+	DUP #7f EQU ,&bksp JCN
+	DUP #20 LTH ,&ignore-pop JCN
+
+	STH2kr #0001 ADD2 LDA STH2kr LDA EQU ,&ignore-pop JCN
+	STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
+	STH2kr #0001 ADD2 LDA INC STH2kr #0001 ADD2 STA
+	#00 STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
+	POP2r #02 ui/mark-dirty JMP2r
+
+	&bksp
+		POP
+		STH2kr #0001 ADD2 LDA DUP #00 EQU ,&bksp-done JCN
+		#01 SUB DUP STH2kr #0001 ADD2 STA
+		#00 SWP #0003 ADD2 STH2kr ADD2 #00 ROT ROT STA
+		#02 ui/mark-dirty
+		&bksp-done
+		POP2r JMP2r
+	&ignore-pop
+		POP2r
+	&ignore
+		POP
+JMP2r
+
+( --- Clipboard & Context Commands --- )
+
+@ui/cmd-copy ( -> )
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-copy JCN
+	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 #0003 ADD2
+	;clip-path ui/plumb
+	;msg-copied ui/toast
+	&done-cmd-copy
+JMP2r
+
+@ui/cmd-paste ( -> )
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-paste JCN
+	;clip-path .File/name DEO2
+	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
+	STH2kr LDA #00 SWP .File/length DEO2
+	STH2kr #0003 ADD2 .File/read DEO2
+	.File/success DEI2 NIP STH2kr #0001 ADD2 STA
+	POP2r
+	#02 ui/mark-dirty
+	&done-cmd-paste
+JMP2r
+
+@ui/cmd-clear ( -> )
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-clear JCN
+	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2
+	#00 OVR2 #0001 ADD2 STA
+	#00 ROT ROT #0003 ADD2 STA
+	#02 ui/mark-dirty
+	&done-cmd-clear
+JMP2r
+
+@ui/cmd-plumb ( -> )
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-plumb JCN
+	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 #0003 ADD2
+	;plumb-path-ui ui/plumb
+	;msg-plumbed ui/toast
+	&done-cmd-plumb
+JMP2r
+
+( --- Key-Value Serialization [kv-save / kv-load] --- )
+
+@ui/kv-save ( path* form* -> )
+	STH2
+	.File/name DEO2
+	;kv-buf ,&ptr STR2
+
+	&loop-kv-save
+		STH2kr LDA #00 EQU ,&flush JCN
+		STH2kr #0008 ADD2 LDA2 DUP2 #0000 EQU2 ,&next-kv-save JCN
+		;&emit-str JSR2
+		;kv-sep ;&emit-str JSR2
+		STH2kr ;&emit-val JSR2
+		;kv-nl ;&emit-str JSR2
+		&next-kv-save
+		POP2
+		STH2r #000c ADD2 STH2
+		,&loop-kv-save JMP
+
+	&flush
+	POP2r
+	,&ptr LDR2 ;kv-buf SUB2 .File/length DEO2
+	;kv-buf .File/write DEO2
+JMP2r
+
+&ptr $2
+
+&emit-str ( str* -> )
+	&sloop
+		LDAk DUP #00 EQU ,&send JCN
+		,&ptr LDR2 STA
+		,&ptr LDR2 INC2 ,&ptr STR2
+		INC2 ,&sloop JMP
+	&send
+	POP POP2
+JMP2r
+
+&emit-val ( widget* -> )
+	STH2
+	STH2kr LDA
+	DUP #02 EQU ,&v-text JCN
+	DUP #03 EQU ,&v-bool JCN
+	DUP #04 EQU ,&v-enum JCN
+	DUP #05 EQU ,&v-num JCN
+	POP POP2r JMP2r
+	&v-text POP STH2kr #0004 ADD2 LDA2 #0003 ADD2 ;&emit-str JSR2 POP2r JMP2r
+	&v-bool POP STH2kr #0004 ADD2 LDA2 LDA #30 ADD ,&ptr LDR2 STA ,&ptr LDR2 INC2 ,&ptr STR2 POP2r JMP2r
+	&v-enum POP STH2kr #0006 ADD2 LDA2 #0001 ADD2 STH2kr #0004 ADD2 LDA2 LDA str/nth ;&emit-str JSR2 POP2r JMP2r
+	&v-num POP STH2kr #0004 ADD2 LDA2 LDA2 num/fmt-dec ;&emit-str JSR2 POP2r JMP2r
+
+@ui/kv-load ( path* form* -> )
+	STH2
+	.File/name DEO2
+	#0400 .File/length DEO2
+	;kv-buf .File/read DEO2
+	.File/success DEI2 DUP2 #0000 EQU2 ,&abort JCN
+	;kv-buf ADD2 #00 ROT ROT STA
+	;kv-buf STH2r kv/parse
+	JMP2r
+	&abort
+	POP2 POP2r
+JMP2r
+
+@kv/parse ( buf* form* -> )
+	,&form STR2
+	&line
+		LDAk #00 EQU ,&done JCN
+		( Scan for ':' separator )
+		DUP2 ,&kstart STR2
+		&find-colon
+			LDAk DUP #00 EQU ,&done-pop JCN
+			DUP #0a EQU ,&next-line JCN
+			#3a EQU ,&got-colon JCN
+			INC2 ,&find-colon JMP
+		&got-colon
+		#00 OVR2 STA ( null-terminate key )
+		INC2
+		&skip-sp
+			LDAk #20 NEQ ,&vstart-ok JCN
+			INC2 ,&skip-sp JMP
+		&vstart-ok
+		DUP2 ,&vstart STR2
+		&find-nl
+			LDAk DUP #00 EQU ,&apply JCN
+			#0a EQU ,&term-val JCN
+			INC2 ,&find-nl JMP
+		&term-val
+		#00 OVR2 STA
+		INC2
+		&apply
+		STH2
+		,&kstart LDR2 ,&vstart LDR2 ,&form LDR2 kv/apply-field
+		STH2r
+		,&line JMP
+		&next-line
+		POP INC2 ,&line JMP
+	&done-pop
+	POP
+	&done
+	POP2
+JMP2r
+&form $2 &kstart $2 &vstart $2
+
+@kv/apply-field ( key* val* form* -> )
+	&loop
+		LDAk #00 EQU ,&miss JCN
+		DUP2 #0008 ADD2 LDA2 DUP2 #0000 EQU2 ,&next JCN
+		,&key-req LDR2 str/eq-p #00 EQU ,&next JCN
+		( Matched widget* on top of stack )
+		,&val-req LDR2 ROT2 kv/set-widget
+		JMP2r
+		&next
+		POP2 #000c ADD2 ,&loop JMP
+	&miss
+	POP2
+JMP2r
+&key-req $2 &val-req $2
+
+@kv/set-widget ( val* widget* -> )
+	STH2
+	STH2kr LDA
+	DUP #02 EQU ,&s-text JCN
+	DUP #03 EQU ,&s-bool JCN
+	DUP #05 EQU ,&s-num JCN
+	POP POP2 POP2r JMP2r
+	&s-text
+		POP STH2kr #0004 ADD2 LDA2 STH2
+		#00
+		&cp
+			DUP STH2kr LDA EQU ,&cp-end JCN
+			ROT2 LDAk DUP #00 EQU ,&cp-z JCN
+			ROT ROT STH2kr #0003 ADD2 #00 ROT ADD2 STA
+			INC2 ROT INC ,&cp JMP
+		&cp-z POP ROT
+		&cp-end
+		DUP STH2kr #0001 ADD2 STA
+		#00 SWP #0003 ADD2 STH2r ADD2 STA
+		POP2 POP2r JMP2r
+	&s-bool
+		POP LDA #30 SUB #00 NEQ STH2r #0004 ADD2 LDA2 STA POP2r JMP2r
+	&s-num
+		POP num/parse-dec STH2r #0004 ADD2 LDA2 STA2 POP2r JMP2r
+
+( --- Low-Level Drawing, Math & String Helpers --- )
+
+@draw/fill-cell ( col row rows cols color -> )
+	( paints row-count cells of 16px, cols cells of 8px, using
+	  the solid tile in the font atlas batched via Screen/auto )
+	;&color-fill-cell STA
+	#00 SWP #30 SFT2 ;&w-fill-cell STA2
+	;&rows-fill-cell STA
+	#00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2 ;&y-fill-cell STA2
+	#00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2 ;&x-fill-cell STA2
+
+	;font-atlas #05f0 ADD2 .Screen/addr DEO2 ( solid tile )
+	;&rows-fill-cell LDA DUP ADD ;&strips-fill-cell STA
+	&strip-loop
+		;&x-fill-cell LDA2 ;&cur-x-fill-cell STA2
+		&chunk-loop
+			;&cur-x-fill-cell LDA2 .Screen/x DEO2
+			;&y-fill-cell LDA2 .Screen/y DEO2
+			;&x-fill-cell LDA2 ;&w-fill-cell LDA2 ADD2
+			;&cur-x-fill-cell LDA2 SUB2 ( remaining px )
+			DUP2 #0080 LTH2 ?&chunk-rem
+			#f2 .Screen/auto DEO
+			;&color-fill-cell LDA .Screen/sprite DEO
+			;&cur-x-fill-cell LDA2 #0080 ADD2 ;&cur-x-fill-cell STA2
+			POP2
+			!&chunk-loop
+		&chunk-rem
+			DUP2 #0000 EQU2 ?&chunk-done
+			DUP2 #03 SFT2 NIP #01 SUB #40 SFT #02 ORA .Screen/auto DEO
+			;&color-fill-cell LDA .Screen/sprite DEO
+		&chunk-done
+			POP2
+			;&y-fill-cell LDA2 #0008 ADD2 ;&y-fill-cell STA2
+			;&strips-fill-cell LDA #01 SUB DUP ;&strips-fill-cell STA
+			#00 NEQ ?&strip-loop
+JMP2r
+&x-fill-cell $2 &y-fill-cell $2 &w-fill-cell $2 &rows-fill-cell $1 &strips-fill-cell $1 &cur-x-fill-cell $2 &color-fill-cell $1
+
+@draw/text-clip ( str* col row max-cols color -> )
+	;&color-text-clip STA
+	;&max STA
+	#00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2 ;&y-text-clip STA2
+	#00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2 ;&x-text-clip STA2
+	#00 ;&cnt STA
+	#00 .Screen/auto DEO ( no batching: halves are drawn explicitly )
+
+	&loop
+		LDAk DUP #00 EQU ?&done ( str* char; keep char for the atlas index )
+		,&cnt LDR ;&max LDA EQU ?&done ( ; pushes 16-bit: use LDA, not LDR )
+		#20 SUB #00 SWP #40 SFT2 ;font-atlas ADD2 .Screen/addr DEO2
+		;&x-text-clip LDA2 .Screen/x DEO2
+		;&y-text-clip LDA2 .Screen/y DEO2
+		( top half, then bottom half at addr+8 / y+8 )
+		;&color-text-clip LDA #05 MUL .Screen/sprite DEO
+		.Screen/addr DEI2 #0008 ADD2 .Screen/addr DEO2
+		;&y-text-clip LDA2 #0008 ADD2 .Screen/y DEO2
+		;&color-text-clip LDA #05 MUL .Screen/sprite DEO
+		;&x-text-clip LDA2 #0008 ADD2 ;&x-text-clip STA2
+		,&cnt LDR INC ;&cnt STA
+		INC2 ,&loop JMP
+	&done
+	POP2 POP ( str* char left by both exit paths )
+JMP2r
+&x-text-clip $2 &y-text-clip $2 &max $1 &color-text-clip $1 &cnt $1
+
+@str/len ( str* -> len* )
+	DUP2
+	&loop-len LDAk #00 EQU ,&done-len JCN INC2 ,&loop-len JMP
+	&done-len SWP2 SUB2
+JMP2r
+
+@str/nth ( list* idx -> str* )
+	&loop-nth
+		DUP #00 EQU ,&done-nth JCN
+		#01 SUB SWP2
+		&skip LDAk #00 EQU ,&next JCN INC2 ,&skip JMP
+		&next INC2 SWP2 ,&loop-nth JMP
+	&done-nth
+	POP
+JMP2r
+
+@str/eq-p ( a* b* -> flag )
+	&loop-eq-p
+		LDAk ROT2 LDAk ROT
+		NEQ ,&neq JCN
+		LDAk #00 EQU ,&eq JCN
+		INC2 SWP2 INC2
+		,&loop-eq-p JMP
+	&neq POP2 POP2 #00 JMP2r
+	&eq POP2 POP2 #01 JMP2r
+
+@num/fmt-dec ( val* -> str* )
+	;num-buf #0005 ADD2 #00 ROT ROT STA
+	;num-buf #0004 ADD2 STH2
+	&loop-fmt-dec
+		DUP2 #000a DIV2k MUL2 SUB2 NIP #30 ADD STH2kr STA
+		#000a DIV2
+		STH2r #0001 SUB2 STH2
+		DUP2 #0000 NEQ2 ,&loop-fmt-dec JCN
+	POP2
+	STH2r INC2
+JMP2r
+
+@num/parse-dec ( str* -> val* )
+	#0000 STH2
+	&loop-parse-dec
+		LDAk DUP #30 LTH ,&done JCN
+		DUP #39 GTH ,&done JCN
+		#30 SUB #00 SWP
+		STH2r #000a MUL2 ADD2 STH2
+		INC2 ,&loop-parse-dec JMP
+	&done
+	POP POP2 STH2r
+JMP2r
+
+@abs16 ( val* -> abs* )
+	DUP2 #8000 LTH2 ,&pos JCN
+	#0000 SWP2 SUB2
+	&pos
+JMP2r
+
+( --- Static Strings & Scratch Buffers --- )
+
+@ui-chk-off "[ ] 00
+@ui-chk-on "[x] 00
+@ui-ctx-str "[Copy] 20 20 20 20 "[Paste] 20 20 20 "[Clear] 20 20 20 "[Plumb] 00
+@clip-path "/sys/clip 00
+@plumb-path-ui "/sys/plumb 00
+@msg-copied "Copied 20 "to 20 "/sys/clip 00
+@msg-plumbed "Sent 20 "to 20 "/sys/plumb 00
+@kv-sep ": 20 00
+@kv-nl 0a 00
+
+@num-buf $6
+@kv-buf $400
+
+@font-atlas     ~../lib/atkinson-8x16.tal
