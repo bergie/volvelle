@@ -272,14 +272,57 @@ JMP2r
 
 &t-list
 	POP
-	( data* points to [ count[1] selected[1] items-list* ] )
-	STH2kr #0004 ADD2 LDA2 STH2
-	STH2kr #0002 ADD2 LDA2
-	STH2r #0001 ADD2 LDA
-	str/nth
-	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	( data* points to [ count[1] selected[1] items-list* flags-list* ]; )
+	( renders up to ten 16px rows, inverted pill on the selected item, and )
+	( an accent ! badge for items whose flag byte is set (e.g. apps that )
+	( are not made for Volvelle) )
+	STH2kr #0004 ADD2 LDA2 ;&tl-rec STA2
+	;&tl-rec LDA2 LDA ;&tl-count STA
+	;&tl-rec LDA2 INC2 LDA ;&tl-sel STA
+	;&tl-rec LDA2 INC2 INC2 LDA2 ;&tl-items STA2
+	;&tl-rec LDA2 INC2 INC2 INC2 INC2 LDA2 ;&tl-flags STA2
+	;&tl-count LDA #00 EQU ?&tl-done
+	( window top: keep the selected row inside the 10-row viewport )
+	#00 ;&tl-top STA
+	;&tl-sel LDA #00 SWP #000a LTH2 ?&tl-win
+	;&tl-sel LDA #09 SUB ;&tl-top STA
+	&tl-win
+	( geometry for hit-testing )
+	STH2kr #0001 ADD2 LDA ;&tl-wrow STA
+	STH2kr #0002 ADD2 LDA ;&tl-wcol STA
+	;&tl-top LDA ;&tl-i STA
+	&tl-row
+		;&tl-i LDA #00 SWP ;&tl-count LDA #00 SWP LTH2 ?&tl-wchk
+		!&tl-done
+		&tl-wchk
+		;&tl-i LDA ;&tl-top LDA SUB #00 SWP #0009 GTH2 ?&tl-done
+		;&vrow LDA ;&tl-i LDA ;&tl-top LDA SUB ADD ;&tl-yr STA
+		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
+		( plain row: ink text on paper )
+		;&tl-items LDA2 ;&tl-i LDA str/nth
+		;&tl-wcol LDA ;&tl-yr LDA STH2kr #0003 ADD2 LDA #01 draw/text-clip
+		!&tl-next
+		&tl-selrow
+		( selected row: inverted pill, paper text )
+		;&tl-wcol LDA ;&tl-yr LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
+		;&tl-items LDA2 ;&tl-i LDA str/nth
+		;&tl-wcol LDA ;&tl-yr LDA STH2kr #0003 ADD2 LDA #00 draw/text-clip
+		&tl-next
+		( warning badge for flagged items )
+		;&tl-flags LDA2 ;&tl-i LDA #00 SWP ADD2 LDA #00 EQU ?&tl-adv
+		STH2kr #0003 ADD2 LDA ;&tl-wcol LDA ADD #00 SWP
+		#0008 MUL2 #000a SUB2 ( x: right edge minus icon )
+		;&tl-yr LDA #00 SWP #0010 MUL2 #0004 ADD2 .Screen/y DEO2
+		.Screen/x DEO2
+		;ui-warn-icn .Screen/addr DEO2
+		;&tl-i LDA ;&tl-sel LDA EQU #03 EOR .Screen/sprite DEO
+		&tl-adv
+		;&tl-i LDA INC ;&tl-i STA
+		!&tl-row
+	&tl-done
 	POP2r
 JMP2r
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
@@ -337,6 +380,7 @@ JMP2r
 JMP2r
 
 @ui/hit-test ( -> )
+&col $1 &row $1 &ht-w $2
 	ui/num-commit
 	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP ;&col STA
 	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 #04 SFT2 NIP ;&row STA
@@ -345,6 +389,7 @@ JMP2r
 	&loop-hit-test
 		LDAk #00 EQU ,&miss JCN
 		DUP2 LDA #01 EQU ,&next-hit-test JCN
+		DUP2 LDA #07 EQU ?&list-hit
 		DUP2 #0001 ADD2 LDA ,&row LDR NEQ ,&next-hit-test JCN
 		DUP2 #0002 ADD2 LDA ;&col LDA GTH ?&next-hit-test
 		DUP2 #0002 ADD2 LDA #00 SWP OVR2 #0003 ADD2 LDA #00 SWP ADD2
@@ -360,7 +405,32 @@ JMP2r
 	&miss
 	POP2
 JMP2r
-&col $1 &row $1
+
+	( list widgets span several rows: map the tap to an item index, )
+	( select it, and activate when the already-selected row is tapped )
+	&list-hit
+		;&ht-w STA2
+		;&row LDA #00 SWP ;&ht-w LDA2 #0002 ADD2 LDA #00 SWP SUB2
+		DUP2 #8000 LTH2 ?&ht-skip
+		DUP2 #000a LTH2 ?&ht-range
+		&ht-skip POP2 !&miss
+		&ht-range
+		;&tl-top LDA #00 SWP ADD2 ( idx = rel + window top )
+		DUP2 ;&tl-count LDA #00 SWP LTH2 ?&ht-live
+		POP2 !&miss
+		&ht-live
+		( remember whether the tapped row was already selected )
+		;&tl-rec LDA2 INC2 LDA #00 SWP OVR2 EQU2 STH
+		( sel' = idx )
+		;&tl-rec LDA2 INC2 STA2
+		STHr ?&ht-act
+		#02 ui/mark-dirty
+		!&ht-done
+		&ht-act
+		;&ht-w LDA2 ui/focus
+		ui/activate-focused
+		&ht-done
+	JMP2r
 
 @ui/num-commit ( -> )
 	( commits an in-progress number entry, clamped to its limits )
@@ -456,7 +526,17 @@ JMP2r
 	&button
 		POP #0006 ADD2 LDA2 JSR2 JMP2r
 	&list-step
-		POP #01 ui/step-focused POP2 JMP2r
+		( activate: call the list's on* callback when set, else cycle )
+		POP
+		STH2kr #0006 ADD2 LDA2 DUP2 #0000 EQU2 ?&list-cycle
+		JSR2
+		POP2
+		JMP2r
+		&list-cycle
+		POP2
+		#01 ui/step-focused
+		POP2
+		JMP2r
 	&done-activate-focused
 	POP2
 JMP2r
@@ -523,7 +603,7 @@ JMP2r
 	POP2 ;&p-step LDA2 #0002 ADD2 LDA2 JMP2r    ( -> max )
 
 	&step-delta $1 &v-step $1 &n-step $1 &p-step $2
-	&num-ent-w $2 &num-ent-v $2 &num-ent-n $1
+	&num-ent-w $2 &num-ent-v $2 &num-ent-n $1 &str-num $2
 	&done-step-focused
 	POP2
 JMP2r
@@ -1048,6 +1128,10 @@ JMP2r
 
 ( --- Static Strings & Scratch Buffers --- )
 
+( 8x8 exclamation mark: warning badge for flagged list items )
+@ui-warn-icn
+	18 18 18 18 18 00 18 00
+
 @ui-ctx-str "[Copy] 20 20 20 20 "[Paste] 20 20 20 "[Clear] 20 20 20 "[Plumb] 00
 @clip-path "/sys/clip 00
 @plumb-path-ui "/sys/plumb 00
@@ -1060,6 +1144,6 @@ JMP2r
 @kv-buf $400
 
 ( Fonts: proportional Atkinson for labels/content, mono for user-entered
-  text. Single bundle include: drifblim drops everything in a file after
-  its first ~include, so this must remain the only one here. )
+  text. Single font bundle; assemblers resolve this include relative to
+  this file, so it works from any including ROM. )
 ~../lib/volvelle-fonts.tal

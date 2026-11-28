@@ -115,7 +115,7 @@ BRK
 @msg-launch "launch-id 00
 @msg-metan "meta-n 00
 
-~lib/tap.tal
+~../../lib/tap.tal
 ~lib/apps.tal
 ~lib/meta.tal
 ~lib/str.tal

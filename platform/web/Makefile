@@ -96,5 +96,7 @@ $(ROM_INDEX): $(ROM_BIN_FILES) tools/rom-index.mjs
 $(ROM_DIR)/launcher/launcher.rom: \
 		$(REPO_ROOT)/apps/launcher/launcher.tal \
 		$(wildcard $(REPO_ROOT)/apps/launcher/lib/*.tal) \
+		$(REPO_ROOT)/lib/ui.tal \
+		$(REPO_ROOT)/lib/volvelle-fonts.tal \
 		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(REPO_ROOT)/apps/launcher && node $(CURDIR)/tools/assemble.mjs launcher.tal $(CURDIR)/$(ROM_DIR)/launcher/launcher.rom

@@ -229,8 +229,7 @@ JMP2r
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
 
-~../../lib/volvelle-fonts.tal
-~lib/ui.tal
+~../../lib/ui.tal
 ~lib/apps.tal
 ~lib/meta.tal
 ~lib/str.tal

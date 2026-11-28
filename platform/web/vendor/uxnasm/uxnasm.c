@@ -176,6 +176,21 @@ walkcomment(FILE *f, Context *ctx)
 	return error_asm("Comment incomplete");
 }
 
+static char *
+dirjoin(char *from, char *target)
+{
+	char *mark = NULL, *p = from, *dir;
+	while(*p) {
+		if(*p == '/') mark = p;
+		p++;
+	}
+	if(!mark) return push(target, 0);
+	dir = dictnext;
+	while(from < mark) *dictnext++ = *from++;
+	*dictnext++ = 0;
+	return join(dir, '/', target);
+}
+
 static int parse(char *w, FILE *f, Context *ctx);
 
 static int
@@ -386,7 +401,7 @@ parse(char *w, FILE *f, Context *ctx)
 	case '?': return makeref(w + 1, w[0], ptr + 1, ctx) && writebyte(0x20, ctx) && writeshort(0xffff);
 	case '!': return makeref(w + 1, w[0], ptr + 1, ctx) && writebyte(0x40, ctx) && writeshort(0xffff);
 	case '"': return writestring(w + 1, ctx);
-	case '~': return !assemble(w + 1) ? error_asm("Include missing") : 1;
+	case '~': return !assemble(dirjoin(ctx->path, w + 1)) ? error_asm("Include missing") : 1;
 	case '$':
 	case '|': return writepad(w, ctx);
 	case '[':
