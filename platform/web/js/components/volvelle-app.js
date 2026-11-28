@@ -18,14 +18,44 @@ export class VolvelleApp extends HTMLElement {
 
     this.fs = new VolvelleFs()
     this.opfs = new OpfsRoot()
+    // single-ROM mode (`rom` attribute): one bundled ROM as a self-contained
+    // app — no launcher, no shell chrome; exiting the ROM restarts it
+    this.romId = this.getAttribute('rom')
     this.boot()
   }
 
   async boot() {
     this.persistable = await this.opfs.init()
     if (this.persistable) await this.opfs.load(this.fs)
+    if (this.romId) {
+      await this.installSingle()
+      this.launchRom(this.romId)
+      return
+    }
     await this.installBundled()
     this.launchRom('launcher')
+  }
+
+  // Fetch the bundled ROM from the host and install it under the shared
+  // `apps/<id>/` layout, so the File device sees the same working directory
+  // as in the full shell. Self-heals partial installs like installBundled.
+  async installSingle() {
+    const id = this.romId
+    const path = `apps/${id}/${id}.rom`
+    let bytes
+    try {
+      bytes = new Uint8Array(await (await fetch(new URL(`../../roms/${id}/${id}.rom`, document.baseURI))).arrayBuffer())
+    } catch {
+      this.showRomMissing()
+      return
+    }
+    if (bytes.length === 0) {
+      this.showRomMissing()
+      return
+    }
+    const stored = this.fs.read(path)
+    if (!stored || stored.length !== bytes.length) this.fs.write(path, bytes)
+    if (this.persistable) await this.opfs.persist(this.fs)
   }
 
   // Install bundled ROMs, overwriting stored copies whose size differs from
@@ -54,6 +84,10 @@ export class VolvelleApp extends HTMLElement {
   async launchRom(id) {
     const bytes = this.fs.read(`apps/${id}/${id}.rom`)
     if (!bytes) {
+      if (this.romId) {
+        this.showRomMissing()
+        return
+      }
       this.showDomLauncher()
       return
     }
@@ -62,10 +96,22 @@ export class VolvelleApp extends HTMLElement {
       this.runner.remove()
     }
     this.runner = document.createElement('volvelle-runner')
-    this.runner.addEventListener('exit', () => this.launchRom('launcher'))
-    this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id))
+    this.runner.addEventListener('exit', () => this.launchRom(this.romId ?? 'launcher'))
+    // app switching only exists in the full shell; a single-ROM app ignores
+    // the `launch` contract (the runner still consumes the file)
+    if (!this.romId) {
+      this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id))
+    }
     this.main.replaceChildren(this.runner)
     await this.runner.run(bytes, `apps/${id}`, { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
+  }
+
+  // Single-ROM mode fallback: the bundled ROM is unreachable.
+  showRomMissing() {
+    this.main.replaceChildren()
+    const note = document.createElement('p')
+    note.textContent = `The ${this.romId} ROM could not be loaded.`
+    this.main.append(note)
   }
 
   // Fallback view when the launcher ROM itself cannot run: the DOM launcher

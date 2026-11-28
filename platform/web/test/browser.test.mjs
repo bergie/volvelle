@@ -120,6 +120,27 @@ try {
   check('no page errors', errors.length === 0)
   if (errors.length) console.error(errors.join('\n'))
 
+  // --- single-ROM app PWA: boots one ROM directly, no launcher involved ---
+  await page.goto(`http://localhost:${port}/apps/smoke/index.html`, { waitUntil: 'domcontentloaded' })
+  await canvas.waitFor({ timeout: 5000 })
+  await page.waitForTimeout(300)
+  const single = await page.evaluate(() => {
+    const app = window.__volvelle()
+    return { romId: app.romId, workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
+  })
+  check('single-ROM app binds to the smoke ROM', single.romId === 'smoke')
+  check('single-ROM app boots without the launcher', single.workdir === 'apps/smoke' && single.romActive === true)
+
+  // Esc restarts the ROM instead of returning to a launcher
+  await canvas.focus()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  const singleAfterEsc = await page.evaluate(() => {
+    const app = window.__volvelle()
+    return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
+  })
+  check('single-ROM app restarts its ROM on exit', singleAfterEsc.workdir === 'apps/smoke' && singleAfterEsc.romActive === true)
+
   await browser.close()
 } finally {
   server.kill()

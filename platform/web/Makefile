@@ -17,16 +17,26 @@ ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_BIN_FILES := $(foreach name,$(ROM_BINS),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
 
+# single-ROM PWA per bundled app (everything in the index except the launcher)
+APP_IDS := smoke nebu calendar turye win7
+APP_STAMP := apps/.stamp
+
 .PHONY: all clean check serve
 
-all: $(UXNASM_JS) $(ROMS) $(ROM_BIN_FILES) $(ROM_INDEX)
+all: $(UXNASM_JS) $(ROMS) $(ROM_BIN_FILES) $(ROM_INDEX) $(APP_STAMP)
 
 check: all
 	node test/smoke.test.mjs
 	node test/browser.test.mjs
 
+# regenerate the single-ROM app PWAs when any ROM or its metadata changes
+$(APP_STAMP): $(ROM_INDEX) tools/app-pwa.mjs js/rom-meta.js
+	node tools/app-pwa.mjs
+	touch $@
+
 clean:
-	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(wildcard $(ROM_DIR)/*/*.rom.sym) 
+	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(APP_STAMP) apps \
+		$(wildcard $(ROM_DIR)/*/*.rom.sym) 
 
 serve:
 	python3 -m http.server 8000

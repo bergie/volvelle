@@ -228,10 +228,62 @@ async function testLauncherRom() {
   check('Esc halts via System/state', emu.uxn.dev[0x0f] === 0x80)
 }
 
+// --- single-ROM app PWAs -----------------------------------------------------
+
+// The generated apps/<id>/ PWA dirs must agree with the ROM metadata they
+// were generated from: manifest name/description and the extracted 24x24 icon.
+async function testAppPwas() {
+  const { parseMetadata } = await import(join(webDir, 'js/rom-meta.js'))
+  const ids = ['smoke', 'nebu', 'calendar', 'turye', 'win7']
+  for (const id of ids) {
+    const rom = new Uint8Array(await readFile(join(webDir, `roms/${id}/${id}.rom`)))
+    const meta = parseMetadata(rom)
+    const manifest = JSON.parse(await readFile(join(webDir, `apps/${id}/manifest.webmanifest`), 'utf8'))
+    check(`${id} app manifest name matches ROM metadata`, manifest.name === meta.name.split('\n')[0].trim())
+    check(`${id} app manifest is standalone with its own scope`, manifest.display === 'standalone' && manifest.scope === './')
+    const page = await readFile(join(webDir, `apps/${id}/index.html`), 'utf8')
+    check(`${id} app page binds the single-ROM element`, page.includes(`<volvelle-app rom="${id}">`))
+    const sw = await readFile(join(webDir, `apps/${id}/sw.js`), 'utf8')
+    check(`${id} app service worker precaches its ROM`, sw.includes(`'../../roms/${id}/${id}.rom'`))
+    const icon = await readFile(join(webDir, `apps/${id}/icon.svg`), 'utf8')
+    const iconAddr = meta.fields[0x83]
+    if (iconAddr) {
+      const off = iconAddr - 0x100
+      const iconBytes = rom.slice(off, off + 72)
+      // every lit metadata bit must appear as a 1x1 rect in the generated svg
+      let lit = 0
+      for (let ty = 0; ty < 3; ty++) {
+        for (let tx = 0; tx < 3; tx++) {
+          for (let row = 0; row < 8; row++) {
+            const b = iconBytes[(ty * 3 + tx) * 8 + row]
+            for (let col = 0; col < 8; col++) {
+              if ((b >> (7 - col)) & 1) {
+                lit++
+                const px = `${tx * 8 + col}`
+                const py = `${ty * 8 + row}`
+                if (!icon.includes(`x="${px}" y="${py}"`)) {
+                  check(`${id} icon pixel ${px},${py} present in svg`, false)
+                  return
+                }
+              }
+            }
+          }
+        }
+      }
+      check(`${id} icon svg matches the metadata bitmap (${lit} pixels)`, lit > 0)
+      const maskable = await readFile(join(webDir, `apps/${id}/icon-maskable.svg`), 'utf8')
+      const countRects = (s) => (s.match(/<rect /g) ?? []).length
+      // maskable = the icon rects plus one full-bleed background rect
+      check(`${id} maskable icon keeps the same pixels`, countRects(maskable) === countRects(icon) + 1)
+    }
+  }
+}
+
 try {
   await testFileDevice()
   await testSmokeRom()
   await testLauncherRom()
+  await testAppPwas()
 } catch (err) {
   console.error('test crashed:', err)
   failures++

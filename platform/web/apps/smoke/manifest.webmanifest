@@ -1,0 +1,24 @@
+{
+	"id": "./",
+	"name": "Smoke",
+	"short_name": "Smoke",
+	"description": "Smoke ROM verifying the Volvelle browser host",
+	"start_url": "./index.html",
+	"scope": "./",
+	"display": "standalone",
+	"background_color": "#0f0f0f",
+	"theme_color": "#0f0f0f",
+	"icons": [
+		{
+			"src": "icon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml"
+		},
+		{
+			"src": "icon-maskable.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "maskable"
+		}
+	]
+}
