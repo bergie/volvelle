@@ -125,6 +125,7 @@ JMP2r
 	DUP #05 EQU ?&field-ink
 	POP
 	;&fg LDA #03 NEQ ?&dispatch
+	STH2kr LDA #06 EQU ?&dispatch      ( button draws its own inset fill )
 	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
 	!&dispatch
 	&field-ink
@@ -196,9 +197,9 @@ JMP2r
 	POP
 	( selector field: dotted border, value padded one cell )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
-	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
-	#0010
+	#000e
 	#02
 	draw/dotframe
 	STH2kr #0006 ADD2 LDA2 #0001 ADD2
@@ -212,9 +213,9 @@ JMP2r
 	POP
 	( field: dotted border, mono value, caret when focused )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
-	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
-	#0010
+	#000e
 	#02
 	draw/dotframe
 	STH2kr #0004 ADD2 LDA2 LDA2
@@ -235,9 +236,9 @@ JMP2r
 	;&fg LDA #03 EQU ?&btn-focus
 	( unfocused: rounded outline + ink label )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
-	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
-	#0010
+	#000e
 	#02
 	draw/frame
 	STH2kr #0004 ADD2 LDA2
@@ -246,7 +247,12 @@ JMP2r
 JMP2r
 	&btn-focus
 	( focused: solid ink, light label )
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
+	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
+	#000e
+	#02
+	draw/fill-px
 	STH2kr #0004 ADD2 LDA2
 	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #03 draw/text-clip
 	POP2r
@@ -421,44 +427,73 @@ JMP2r
 JMP2r
 
 @ui/step-focused ( delta -> )
-	STH
-	.ui-zp/focus* LDZ2 DUP2 #0000 EQU2 ?&done-step-focused
-	LDAk
-	DUP #04 EQU ,&step-enum JCN
-	DUP #05 EQU ,&step-num JCN
-	DUP #07 EQU ,&step-list JCN
-	POP POP2 POPr JMP2r
+	;&step-delta STA
+	.ui-zp/focus* LDZ2 #0000 EQU2 ?&done-step-focused
+	.ui-zp/focus* LDZ2
+	LDAk DUP #04 EQU ?&step-enum
+	DUP #05 EQU ?&step-num
+	DUP #07 EQU ?&step-list
+	POP POP2 JMP2r
 
-	&step-enum
-		POP DUP2 #0006 ADD2 LDA2 LDA
-		SWP2 #0004 ADD2 LDA2
-		DUP2 LDA STHr ADD
-		DUP #80 LTH ,&not-neg JCN POP #00 &not-neg
-		ROT DUP2 LTH ,&in-rng JCN POP #00 &in-rng
-		SWP2 STA
-		#02 ui/mark-dirty JMP2r
+	&step-enum                   ( focus*, type )
+		POP
+		DUP2 #0006 ADD2 LDA2 LDA ;&n-step STA      ( count = opts[0] )
+		#0004 ADD2 LDA2 ;&p-step STA2              ( p-step = val* )
+		;&p-step LDA2 LDA ;&step-delta LDA ADD ;&v-step STA   ( v = val + delta )
+		;&v-step LDA #80 LTH ?&se-pos              ( low clamp )
+		#00 ;&v-step STA
+		&se-pos
+		;&v-step LDA ;&n-step LDA #01 SUB LTH ?&se-ok   ( v < count-1 ? )
+		;&n-step LDA #01 SUB ;&v-step STA
+		&se-ok
+		;&v-step LDA ;&p-step LDA2 STA
+		#02 ui/mark-dirty
+		JMP2r
 
-	&step-list
-		POP #0004 ADD2 LDA2 STH2
-		STH2kr LDA ( count )
-		STH2kr #0001 ADD2 LDA STHr ADD
-		DUP #80 LTH ,&l-pos JCN POP #00 &l-pos
-		ROT DUP2 LTH ,&l-rng JCN POP #00 &l-rng
-		STH2r #0001 ADD2 STA
-		#02 ui/mark-dirty JMP2r
+	&step-list                   ( focus*, type )
+		POP
+		#0004 ADD2 LDA2 ;&p-step STA2              ( p-step = list record )
+		;&p-step LDA2 INC2 LDA ;&step-delta LDA ADD ;&v-step STA   ( sel' = sel + delta )
+		;&v-step LDA #80 LTH ?&sl-pos              ( low clamp )
+		#00 ;&v-step STA
+		&sl-pos
+		;&v-step LDA ;&p-step LDA2 LDA #01 SUB LTH ?&sl-ok   ( sel' < count-1 ? )
+		;&p-step LDA2 LDA #01 SUB ;&v-step STA
+		&sl-ok
+		;&v-step LDA ;&p-step LDA2 INC2 STA        ( store at list+1 )
+		#02 ui/mark-dirty
+		JMP2r
 
-	&step-num
-		POP DUP2 #0006 ADD2 LDA2
-		SWP2 #0004 ADD2 LDA2
-		LDA2k STHr DUP #80 EOR #00 SWP #0080 SUB2 ADD2 ( sign-extend delta )
-		ROT2 STH2
-		DUP2 STH2kr LDA2 GTH2 ,&chk-max JCN POP2 STH2kr LDA2 &chk-max
-		DUP2 STH2kr #0002 ADD2 LDA2 LTH2 ,&store-num JCN POP2 STH2kr #0002 ADD2 LDA2
-		&store-num
-		POP2r SWP2 STA2
-		#02 ui/mark-dirty JMP2r
+	&step-num                    ( focus*, type )
+		POP
+		DUP2 #0006 ADD2 LDA2 ;&p-step STA2         ( p-step = lim* )
+		#0004 ADD2 LDA2                            ( val* )
+		DUP2 LDA2                                  ( val*, v )
+		;&step-delta LDA #00 SWP #0080 EOR2 #0080 SUB2 ADD2   ( v += sign-extended delta )
+		( v negative? -> clamp to min: GTH2/LTH2 are unsigned, so test the sign bit )
+		DUP2 #8000 LTH2 ?&sn-nonneg
+		POP2 ;&p-step LDA2 LDA2
+		!&sn-store
+		&sn-nonneg
+		( v > max ? -> v = max )
+		DUP2 ;&p-step LDA2 #0002 ADD2 LDA2 GTH2 ?&sn-clamp-max
+		!&sn-min
+		&sn-clamp-max
+		POP2 ;&p-step LDA2 #0002 ADD2 LDA2
+		&sn-min
+		( v < min ? -> v = min )
+		DUP2 ;&p-step LDA2 LDA2 LTH2 ?&sn-clamp-min
+		!&sn-store
+		&sn-clamp-min
+		POP2 ;&p-step LDA2 LDA2
+		&sn-store
+		SWP2 STA2
+		#02 ui/mark-dirty
+		JMP2r
+
+	&step-delta $1 &v-step $1 &n-step $1 &p-step $2
 	&done-step-focused
-	POP2 POPr
+	POP2
 JMP2r
 
 @ui/widget-key ( key -> )
@@ -827,6 +862,22 @@ JMP2r
 	;&x-draw LDA2 ;&y-draw LDA2 ;&h-draw LDA2 #0001 SUB2 ADD2 ;&w-draw LDA2 ;&color-draw LDA draw/dotline
 	;&x-draw LDA2 ;&y-draw LDA2 ;&h-draw LDA2 ;&color-draw LDA draw/dotcol
 	;&x-draw LDA2 ;&w-draw LDA2 #0001 SUB2 ADD2 ;&y-draw LDA2 ;&h-draw LDA2 ;&color-draw LDA draw/dotcol
+JMP2r
+
+@draw/fill-px ( x* y* w* h* color -- )
+	( pixel-unit filled rectangle for chrome that must not touch its cell )
+	;&color-draw STA
+	;&h-draw STA2
+	;&w-draw STA2
+	;&y-draw STA2
+	;&x-draw STA2
+	&loop-fill-px
+		;&h-draw LDA2 #0000 EQU2 ?&done-fill-px
+		;&x-draw LDA2 ;&y-draw LDA2 ;&w-draw LDA2 ;&color-draw LDA draw/hline
+		;&y-draw LDA2 INC2 ;&y-draw STA2
+		;&h-draw LDA2 #0001 SUB2 ;&h-draw STA2
+		!&loop-fill-px
+	&done-fill-px
 JMP2r
 
 @draw/frame ( x* y* w* h* color -- )

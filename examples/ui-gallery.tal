@@ -46,6 +46,17 @@ BRK
 
 @on-frame ( -> )
 	ui/tick
+	( apply the selected theme when it changes )
+	;val-select LDA DUP ;last-theme LDA EQU ?&theme-eq
+	DUP ;last-theme STA
+	#00 SWP #0003 MUL2 #10 SFT2 ;palettes ADD2
+	DUP2 LDA2 .System/r DEO2 INC2 INC2 LDA2k .System/g DEO2 INC2 INC2 LDA2 .System/b DEO2
+	POP2
+	#02 ui/mark-dirty
+	!&theme-done
+	&theme-eq
+	POP
+	&theme-done
 BRK
 
 ( --- Interactive Callbacks --- )
@@ -102,10 +113,16 @@ BRK
 ( --- Widget Backing Data --- )
 
 @buf-text 18 0a 0a "Hello 20 "Uxn! 00
+@last-theme 00
 @val-toggle 01
 @val-select 00
 @val-number 002a ( 42 )
 @lim-number 0000 0064 ( 0..100 )
+
+@palettes
+	ff0f ff0f ff0f ( E-Ink Paper: white paper, black ink )
+	ff20 0f20 0f20 ( Night Red: near-black, white text, red accent )
+	af00 6f00 0200 ( Amber CRT: black, amber text )
 
 @opt-theme
 	03
