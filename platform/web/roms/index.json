@@ -4,6 +4,11 @@
 			"id": "smoke",
 			"name": "Smoke",
 			"description": "Volvelle utility"
+		},
+		{
+			"id": "launcher",
+			"name": "Volvelle",
+			"description": "Volvelle utility"
 		}
 	]
 }

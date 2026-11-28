@@ -69,8 +69,8 @@ export class Volvelle {
       case 0x20: this.screen.deo(port); break
       case 0xa0: this.file1.deo(port); break
       case 0xb0: this.file2.deo(port); break
-      case 0x0f: this.onHalt?.(); break
     }
+    if (port === 0x0f && val !== 0) this.onHalt?.()
   }
 
   // One 60 Hz frame: run the screen vector, then blit if dirty.

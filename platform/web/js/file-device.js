@@ -56,14 +56,22 @@ export class FileDevice {
   }
 
   deo(port) {
+    // the reference core dispatches device hooks on the low byte of a DEO2
+    // (the high byte is written straight to dev), so operations fire here on
+    // the odd ports; uxn5's JS core fires both ports, hence the no-op cases
     const p = port - this.base
     switch (p) {
-      case 0x4: this.#stat(); break
+      case 0x4: break // stat buffer: high byte
+      case 0x5: this.#stat(); break
       case 0x6: this.#remove(); break
-      case 0x8: this.#setname(); break
-      case 0xa: this.length = (this.#dev()[this.base + 0xa] << 8) | this.#dev()[this.base + 0xb]; break
-      case 0xc: this.#read(); break
-      case 0xe: this.#write(); break
+      case 0x8: break // name: high byte
+      case 0x9: this.#setname(); break
+      case 0xa: break // length: high byte
+      case 0xb: this.length = (this.#dev()[this.base + 0xa] << 8) | this.#dev()[this.base + 0xb]; break
+      case 0xc: break // read buffer: high byte
+      case 0xd: this.#read(); break
+      case 0xe: break // write buffer: high byte
+      case 0xf: this.#write(); break
     }
   }
 

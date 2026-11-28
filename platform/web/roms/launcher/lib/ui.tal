@@ -1,0 +1,26 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Launcher UI primitives: proportional font drawing over the UFX width/glyph
+  tables; zero-width glyphs are skipped, spacing comes from the width table. )
+
+@draw-text ( str* blend -- )
+	.draw-blend STZ
+	&loop
+		LDAk DUP ?&got
+		POP POP2
+		JMP2r
+		&got
+		.draw-char STZ
+		( glyph width; zero means skip )
+		.draw-char LDZ #00 SWP ;font-widths ADD2 LDA
+		DUP ?&have
+		POP INC2
+		!&loop
+		&have
+		.draw-w STZ
+		.draw-char LDZ #00 SWP #0008 MUL2 FONT-GLYPHS ADD2 .Screen/addr DEO2
+		.draw-blend LDZ .Screen/sprite DEO
+		( advance x by the glyph width )
+		.Screen/x DEI2 .draw-w LDZ #00 SWP ADD2 .Screen/x DEO2
+		INC2
+		!&loop
+	JMP2r

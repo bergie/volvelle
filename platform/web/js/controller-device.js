@@ -57,7 +57,10 @@ export class VolvelleController {
     if (event.type === 'keydown') {
       this.state |= mask
       if (event.key === 'Escape') charCode = 0x1b
-      if (event.key.length === 1) charCode = event.key.charCodeAt(0)
+      else if (event.key === 'Enter') charCode = 0x0d
+      else if (event.key === 'Backspace') charCode = 0x08
+      else if (event.key === 'Tab') charCode = 0x09
+      else if (event.key.length === 1) charCode = event.key.charCodeAt(0)
       else if (mask === 0 && event.keyCode < 20) charCode = event.keyCode
       this.emu.uxn.dev[0x83] = charCode
     } else {

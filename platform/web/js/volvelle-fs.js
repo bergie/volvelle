@@ -5,7 +5,7 @@
 
 const MAX_NAME = 256 // file name slot size incl. NUL, per Varvara File spec
 
-function normalizePath(path) {
+export function normalizePath(path) {
   // Relative to the working directory root; reject anything escaping it.
   const parts = []
   for (const part of String(path).split('/')) {
@@ -113,4 +113,46 @@ export class VolvelleFs {
     }
     return true
   }
+}
+
+// A prefix-scoped view over a shared VolvelleFs: each ROM sees its own working
+// directory inside the host tree, while the host (launcher wiring, spool
+// later) keeps the full picture.
+export class SubFs {
+	constructor(fs, prefix) {
+		this.fs = fs
+		this.prefix = normalizePath(prefix)?.join('/') ?? ''
+	}
+
+	#map(path) {
+		const parts = normalizePath(path) ?? []
+		if (!parts.length) return this.prefix
+		return this.prefix + '/' + parts.join('/')
+	}
+
+	stat(path) {
+		return this.fs.stat(this.#map(path))
+	}
+
+	list(prefix) {
+		const parts = normalizePath(prefix) ?? []
+		const full = parts.length ? this.prefix + '/' + parts.join('/') : this.prefix
+		return this.fs.list(full)
+	}
+
+	read(path) {
+		return this.fs.read(this.#map(path))
+	}
+
+	write(path, data, opts = {}) {
+		return this.fs.write(this.#map(path), data, opts)
+	}
+
+	mkdir(path) {
+		return this.fs.mkdir(this.#map(path))
+	}
+
+	remove(path) {
+		return this.fs.remove(this.#map(path))
+	}
 }

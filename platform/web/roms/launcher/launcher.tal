@@ -1,0 +1,216 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Volvelle launcher: lists installed utilities, keyboard-first. )
+( Host contract: the host writes `apps.txt` (one app id per line) into this
+  ROM's working directory before boot; pressing Enter writes the selected id
+  to `launch`; Esc halts with System/state. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $5 &type $1 &write $1 &error $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller &vector $2 &button $1 &key $1
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|0000
+
+%FONT-GLYPHS { ;font-widths #0100 ADD2 }
+
+@frame ( -- ) $1
+@cursor ( -- ) $1
+@top ( -- ) $1
+@count ( -- ) $1
+@visible ( -- ) $1
+@draw-char ( -- ) $1
+@draw-w ( -- ) $1
+@draw-blend ( -- ) $1
+@draw-row ( -- ) $1
+@theme-buf ( -- ) $6
+@size-buf ( -- ) $4
+@apps-len ( -- ) $1
+@pp ( -- ) $2
+@prem ( -- ) $1
+@lstr ( -- ) $2
+@llen ( -- ) $1
+@entry-ptr ( -- ) $20
+
+|0100
+	;meta #06 DEO2
+
+@on-reset ( -> )
+	( request 320x240, then trust what we read back )
+	#0140 .Screen/width DEO2
+	#00f0 .Screen/height DEO2
+	( default palette, replaced by .theme when present )
+	#0c8f .System/r DEO2
+	#0c8f .System/g DEO2
+	#0c8f .System/b DEO2
+	;load-theme JSR2
+	( vectors: frame stays registered so the host can rely on 60hz ticks )
+	;on-frame .Screen/vector DEO2
+	;on-key .Controller/vector DEO2
+	( list geometry from the real screen size )
+	.Screen/height DEI2 #0010 SUB2 #0008 DIV2 .visible STZ
+	;load-apps JSR2
+	#00 .cursor STZ
+	#00 .top STZ
+	;render JSR2
+	BRK
+
+~lib/ui.tal
+~lib/host.tal
+
+@on-frame ( -> )
+	BRK
+
+@on-key ( -> )
+	.Controller/key DEI #1b EQU ?&esc
+	.Controller/key DEI #0d EQU ?&enter
+	.Controller/button DEI #10 AND ?&up
+	.Controller/button DEI #20 AND ?&down
+	BRK
+	&esc
+	( return to the shell )
+	#80 .System/state DEO
+	BRK
+	&enter
+	;launch-app JSR2
+	BRK
+	&up
+	.cursor LDZ ?&up-move
+	BRK
+	&up-move
+	.cursor LDZ #01 SUB .cursor STZ
+	;clamp-scroll JSR2
+	;render JSR2
+	BRK
+	&down
+	.cursor LDZ INC .count LDZ LTH ?&down-move
+	BRK
+	&down-move
+	.cursor LDZ INC .cursor STZ
+	;clamp-scroll JSR2
+	;render JSR2
+	BRK
+
+@clamp-scroll ( -> )
+	( above the window: pin the top to the cursor )
+	.cursor LDZ .top LDZ LTH ?&pin
+	( below the window: scroll so the cursor is the last visible row )
+	.cursor LDZ .top LDZ SUB .visible LDZ LTH ?&done
+	.cursor LDZ .visible LDZ #01 SUB SUB .top STZ
+	JMP2r
+	&pin
+	.top LDZ .cursor STZ
+	&done
+	JMP2r
+
+@launch-app ( -> )
+	( entry string pointer for the current cursor )
+	;entry-ptr .cursor LDZ #00 SWP #0002 MUL2 ADD2 LDA2 .lstr STZ2
+	( count the id length, capped at 15 )
+	#00 .llen STZ
+	&count-loop
+		.lstr LDZ2 .llen LDZ #00 SWP ADD2 LDA ?&count-next
+		!&do
+		&count-next
+		.llen LDZ #0f LTH ?&count-more
+		!&do
+		&count-more
+		.llen LDZ INC .llen STZ
+		!&count-loop
+	&do
+	( write the id to `launch` for the host )
+	;str-launch .File/name DEO2
+	.llen LDZ #00 SWP .File/length DEO2
+	.lstr LDZ2 .File/write DEO2
+	JMP2r
+
+
+@render ( -> )
+	( clear the screen )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	#a0 .Screen/pixel DEO
+	( header bar: solid sprite-row across the width )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	;rowfill .Screen/addr DEO2
+	#01 .Screen/auto DEO
+	&header-fill
+		.Screen/x DEI2 .Screen/width DEI2 LTH2 ?&header-next
+		!&header-done
+		&header-next
+		#01 .Screen/sprite DEO
+		!&header-fill
+	&header-done
+	#00 .Screen/auto DEO
+	#0008 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	;title #04 ;draw-text JSR2
+	( app rows, starting one cell under the header )
+	#00 .draw-row STZ
+	&rows
+		.draw-row LDZ .visible LDZ LTH ?&draw
+		JMP2r
+		&draw
+		.draw-row LDZ .top LDZ ADD .count LDZ LTH ?&entry
+		!&done-rows
+		&entry
+		;render-entry JSR2
+		.draw-row LDZ INC .draw-row STZ
+		!&rows
+	&done-rows
+	JMP2r
+
+@render-entry ( -- )
+	( y position: 16 + row*8 )
+	#0010
+	.draw-row LDZ #00 SWP #0008 MUL2 ADD2
+	.Screen/y DEO2
+	( entry pointer )
+	;entry-ptr .draw-row LDZ .top LDZ ADD #00 SWP #0002 MUL2 ADD2 LDA2
+	( selected rows get a light fill and inverted glyphs )
+	.draw-row LDZ .top LDZ ADD .cursor LDZ EQU ?&sel
+	( normal row: plain text )
+	#0008 .Screen/x DEO2
+	#01
+	!&go
+	&sel
+	( sprite-row highlight across the full width, then inverted glyphs )
+	#0000 .Screen/x DEO2
+	;rowfill .Screen/addr DEO2
+	#01 .Screen/auto DEO
+	&fill-loop
+		.Screen/x DEI2 .Screen/width DEI2 LTH2 ?&fill-next
+		!&fill-done
+		&fill-next
+		#01 .Screen/sprite DEO
+		!&fill-loop
+	&fill-done
+	#00 .Screen/auto DEO
+	#0008 .Screen/x DEO2
+	#04
+	&go
+	;draw-text JSR2
+	JMP2r
+
+@title "VOLVELLE 00
+@rowfill ff ff ff ff ff ff ff ff
+@str-theme ".theme 00
+@str-apps "apps.txt 00
+@str-launch "launch 00
+
+@appsbuf $400
+
+@font-widths
+~font-left-8.tal
+
+@meta
+	00
+	"Volvelle 00
+	"bergie 00
+	"2025-11-28 00
+	"Volvelle 20 "system 20 "launcher 00
+	02
+	56 0050 ( Varvara 80K )
+	57 0064 ( Volvelle platform 100K )
+

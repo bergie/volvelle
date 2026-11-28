@@ -46,55 +46,43 @@ async function testFileDevice() {
   const dev = emu.uxn.dev
   const ram = emu.uxn.ram
 
+  // DEO2 as the reference core does: high byte to dev[port], hook on port+1
+  const deo2 = (port, val) => {
+    dev[port] = (val >> 8) & 0xff
+    dev[port + 1] = val & 0xff
+    file.deo(port)
+    file.deo(port + 1)
+  }
+
   // prepare a buffer in RAM at 0x0200
   ram.set(new TextEncoder().encode('hello, volvelle\n'), 0x0200)
 
-  // write a file: name, length, write port
+  // write a file: name, length, write buffer
   ram.set(new TextEncoder().encode('notes.txt\0'), 0x100)
-  dev[0xa8] = 0x01
-  dev[0xa9] = 0x00
-  dev[0xaa] = 0x00
-  dev[0xab] = 0x10 // length 16
-  dev[0xae] = 0x02
-  dev[0xaf] = 0x00
-  file.deo(0xa8)
-  file.deo(0xaa)
-  file.deo(0xae)
+  deo2(0xa8, 0x0100)
+  deo2(0xaa, 16)
+  deo2(0xae, 0x0200)
   check('file write reports byte count', (dev[0xa2] << 8 | dev[0xa3]) === 16)
   check('file write persists to fs', new TextDecoder().decode(fs.read('notes.txt')) === 'hello, volvelle\n')
 
   // append
   ram.set(new TextEncoder().encode('more'), 0x0210)
   dev[0xa7] = 0x01
-  dev[0xaa] = 0x00
-  dev[0xab] = 0x04
-  dev[0xae] = 0x02
-  dev[0xaf] = 0x10
-  file.deo(0xaa)
-  file.deo(0xae)
+  deo2(0xaa, 4)
+  deo2(0xae, 0x0210)
   check('append extends the file', new TextDecoder().decode(fs.read('notes.txt')) === 'hello, volvelle\nmore')
 
   // re-read from the start (name write resets the cursor)
   ram.fill(0, 0x0300, 0x0320)
-  dev[0xa8] = 0x01
-  dev[0xa9] = 0x00
-  dev[0xaa] = 0x00
-  dev[0xab] = 0x0a
-  dev[0xac] = 0x03
-  dev[0xad] = 0x00
-  file.deo(0xa8)
-  file.deo(0xaa)
-  file.deo(0xac)
+  deo2(0xa8, 0x0100)
+  deo2(0xaa, 10)
+  deo2(0xac, 0x0300)
   check('read returns bytes', (dev[0xa2] << 8 | dev[0xa3]) === 10)
   check('read lands in ram', new TextDecoder().decode(ram.slice(0x0300, 0x030a)) === 'hello, vol')
 
-  // stat: size 18 = 0x12 as right-aligned 4-byte hex
-  dev[0xa4] = 0x04
-  dev[0xa5] = 0x00
-  dev[0xaa] = 0x00
-  dev[0xab] = 0x04
-  file.deo(0xaa)
-  file.deo(0xa4)
+  // stat: size 20 = 0x14 as right-aligned 4-byte hex
+  deo2(0xaa, 4)
+  deo2(0xa4, 0x0400)
   const statText = String.fromCharCode(...ram.slice(0x0400, 0x0404))
   check('stat reports size as hex', statText === '0014')
 
@@ -103,36 +91,24 @@ async function testFileDevice() {
   fs.write('spool/in/one', new Uint8Array([65]))
   fs.write('spool/out/two', new Uint8Array([66]))
   ram.set(new TextEncoder().encode('spool/\0'), 0x140)
-  dev[0xa8] = 0x01
-  dev[0xa9] = 0x40
-  dev[0xaa] = 0x00
-  dev[0xab] = 0x40
-  dev[0xac] = 0x05
-  dev[0xad] = 0x00
-  file.deo(0xa8)
-  file.deo(0xaa)
-  file.deo(0xac)
+  deo2(0xa8, 0x0140)
+  deo2(0xaa, 0x40)
+  deo2(0xac, 0x0500)
   const listed = new TextDecoder().decode(ram.slice(0x0500, 0x0500 + (dev[0xa2] << 8 | dev[0xa3])))
   check('dir read lists entries with type', listed.includes('in/\n') && listed.includes('out/\n'))
   check('dir read marks dirs with /', /\t(in|out)\/\n/.test(listed))
 
   // delete: operates on the currently-set name, so set it again first
   ram.set(new TextEncoder().encode('notes.txt\0'), 0x100)
-  dev[0xa8] = 0x01
-  dev[0xa9] = 0x00
-  file.deo(0xa8)
+  deo2(0xa8, 0x0100)
   dev[0xa6] = 0x01
   file.deo(0xa6)
   check('delete removes the file', fs.read('notes.txt') === null && (dev[0xa2] << 8 | dev[0xa3]) === 1)
 
   // sandbox: paths cannot escape the working directory
   ram.set(new TextEncoder().encode('../escape.txt\0'), 0x160)
-  dev[0xa8] = 0x01
-  dev[0xa9] = 0x60
-  file.deo(0xa8)
-  dev[0xae] = 0x00
-  dev[0xaf] = 0x01
-  file.deo(0xae)
+  deo2(0xa8, 0x0160)
+  deo2(0xae, 0x0300)
   check('sandbox rejects .. escapes', fs.read('../escape.txt') === null)
 }
 
@@ -205,9 +181,57 @@ async function testSmokeRom() {
   check('marker lands at key-derived column', markerLow?.val === 8)
 }
 
+async function testLauncherRom() {
+  const { parseMetadata } = await import(join(webDir, 'js/rom-meta.js'))
+  const rom = new Uint8Array(await readFile(join(webDir, 'roms/launcher/launcher.rom')))
+  check('launcher rom exists', rom.length > 128)
+  const meta = parseMetadata(rom)
+  check('launcher metadata parses', meta && meta.name === 'Volvelle')
+
+  const { FileDevice } = await import(join(webDir, 'js/file-device.js'))
+  const { VolvelleFs, SubFs } = await import(join(webDir, 'js/volvelle-fs.js'))
+
+  const fs = new VolvelleFs()
+  fs.write('apps/launcher/apps.txt', new TextEncoder().encode('smoke\neditor\n'))
+  const emu = { uxn: { dev: new Uint8Array(0x100), ram: new Uint8Array(0x10000) } }
+  const file = new FileDevice(emu, 0xa0, new SubFs(fs, 'apps/launcher'))
+  emu.dei = (port) => emu.uxn.dev[port]
+  emu.deo = (port, val) => {
+    emu.uxn.dev[port] = val
+    if ((port & 0xf0) === 0xa0) file.deo(port)
+  }
+  const uxn = new Uxn(emu)
+  emu.uxn = uxn
+  uxn.load(rom)
+  uxn.eval(0x100)
+  check('launcher parsed both apps', emu.uxn.ram[3] === 2)
+
+  // Enter writes the selected id to `launch`
+  uxn.dev[0x82] = 0
+  uxn.dev[0x83] = 0x0d
+  uxn.eval(uxn.dev[0x80] << 8 | uxn.dev[0x81])
+  check('launch file carries the first entry', new TextDecoder().decode(fs.read('apps/launcher/launch') ?? new Uint8Array(0)) === 'smoke')
+
+  // Down moves the cursor, Enter launches the second entry
+  uxn.dev[0x83] = 0
+  uxn.dev[0x82] = 0x20
+  uxn.eval(uxn.dev[0x80] << 8 | uxn.dev[0x81])
+  uxn.dev[0x82] = 0
+  uxn.dev[0x83] = 0x0d
+  uxn.eval(uxn.dev[0x80] << 8 | uxn.dev[0x81])
+  check('Down+Enter launches the second entry', new TextDecoder().decode(fs.read('apps/launcher/launch') ?? new Uint8Array(0)) === 'editor')
+
+  // Esc halts with System/state 0x80
+  uxn.dev[0x82] = 0
+  uxn.dev[0x83] = 0x1b
+  uxn.eval(uxn.dev[0x80] << 8 | uxn.dev[0x81])
+  check('Esc halts via System/state', emu.uxn.dev[0x0f] === 0x80)
+}
+
 try {
   await testFileDevice()
   await testSmokeRom()
+  await testLauncherRom()
 } catch (err) {
   console.error('test crashed:', err)
   failures++

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 // ROM runner view: hosts the Varvara screen, wires peripherals to the shell
 // (keyboard, pointer, clipboard, theme), and runs the 60 Hz frame loop.
+//
+// Each ROM runs with its own working directory (a SubFs view over the shared
+// host filesystem). The runner polls `launch` in the working directory each
+// frame: a launcher ROM writes an app id there to switch applications.
 
 import { Volvelle } from '../volvelle-emu.js'
-import { VolvelleFs } from '../volvelle-fs.js'
-import { OpfsRoot, opfsAvailable } from '../opfs-fs.js'
+import { SubFs } from '../volvelle-fs.js'
+import { bytesToText } from '../opfs-fs.js'
 
 // 6-byte default themes (r/g/b shorts), one per OS color scheme.
 const THEMES = {
@@ -15,14 +19,14 @@ const THEMES = {
 export class VolvelleRunner extends HTMLElement {
   connectedCallback() {}
 
-  async run(romBytes) {
-    // working directory: OPFS snapshot, memory fallback
-    this.fs = new VolvelleFs()
-    this.opfs = new OpfsRoot()
-    this.persistable = await this.opfs.init()
-    if (this.persistable) await this.opfs.load(this.fs)
-    await this.ensureTheme()
+  async run(romBytes, workdir = '', env = {}) {
+    this.workdir = workdir
+    this.envFs = env.fs
+    this.fs = workdir ? new SubFs(env.fs, workdir) : env.fs
+    this.opfs = env.opfs ?? null
+    this.persistable = env.persistable ?? false
 
+    await this.ensureTheme()
     this.buildDom()
 
     this.emu = new Volvelle(this.fs)
@@ -38,11 +42,12 @@ export class VolvelleRunner extends HTMLElement {
       requestAnimationFrame(() => {
         if (!this.emu) return
         this.emu.tick()
+        this.pollLaunch()
       })
     }, 1000 / 60)
 
     // flush file writes to OPFS when the page is hidden or closed
-    this.flush = () => { if (this.persistable) this.opfs.persist(this.fs) }
+    this.flush = () => { if (this.persistable && this.opfs) this.opfs.persist(env.fs) }
     document.addEventListener('visibilitychange', this.flush)
   }
 
@@ -81,7 +86,15 @@ export class VolvelleRunner extends HTMLElement {
     const existing = this.fs.read('.theme')
     if (existing && existing.length === 6) return
     this.fs.write('.theme', THEMES[scheme])
-    if (this.persistable) await this.opfs.persist(this.fs)
+    if (this.persistable && this.envFs) await this.opfs.persist(this.envFs)
+  }
+
+  pollLaunch() {
+    const data = this.fs.read('launch')
+    if (!data || data.length === 0) return
+    const id = bytesToText(data).trim()
+    this.fs.remove('launch')
+    if (id) this.dispatchEvent(new CustomEvent('launch', { detail: { id } }))
   }
 
   // Size the canvas so the ROM's pixels fill the viewport at an integer
@@ -103,7 +116,7 @@ export class VolvelleRunner extends HTMLElement {
   }
 
   halted() {
-    // System/state written: the ROM ended. Return to the launcher.
+    // System/state written: the ROM ended. Hand control back to the shell.
     clearInterval(this.timer)
     this.dispatchEvent(new CustomEvent('exit'))
   }
@@ -113,7 +126,7 @@ export class VolvelleRunner extends HTMLElement {
     this.resizeObserver?.disconnect()
     document.removeEventListener('visibilitychange', this.flush)
     this.emu?.controller?.dispose()
-    if (this.persistable) this.opfs.persist(this.fs)
+    if (this.persistable && this.envFs) this.opfs.persist(this.envFs)
     this.emu = null
   }
 }
