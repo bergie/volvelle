@@ -1,30 +1,30 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
-# Utility Spec, Uxn profile (consolidated, `100K` draft)
+# Utility Spec, Uxn profile (consolidated, `90K` draft)
 
-Context document for LLMs writing personal utilities whose UI is a Uxn/Varvara ROM and whose logic, networking, and storage are NoFlo 2.x / MicroFlo graphs. This file is the complete spec for this profile; load it, together with the Uxn/Varvara App Guidelines (`uxn-app.md`, `100K`), before writing any code for a utility, so the conversation with the person is about the *problem* the utility solves, not about how to build it.
+Context document for LLMs writing personal utilities whose UI is a Uxn/Varvara ROM and whose logic, networking, and storage are NoFlo 2.x / MicroFlo graphs. This file is the complete spec for this profile; load it, together with the Uxn/Varvara App Guidelines (`uxn-app.md`, `90K`), before writing any code for a utility, so the conversation with the person is about the *problem* the utility solves, not about how to build it.
 
 A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI), NoFlo graphs (logic, networking, persistence), and JSON Schemas (the contract for spool jobs and host ports). The ROM operates **standalone-first** over plain-text files and Maildirs in its working directory, and uses an RRCP `spool/` directory (`out/`, `in/`, `ctl`) plus an optional synthetic `factotum/` directory (§7.6, §7.14) to reach host adapters and remote peers. The same bundle runs bare in any stock Varvara emulator (`uxnemu`, `uxn11`), on desktop and mobile (graphs on NoFlo, ROM in a native Varvara emulator), on the LilyGO T-Deck Max (graphs on MicroFlo), and in a browser (NoFlo plus a JS or WASM Uxn VM). A bundle is data: installing or updating it needs no reflash and no build on the target.
 
-### Kelvin versioning (`100K` draft)
+### Kelvin versioning (`90K` draft)
 
-Specifications, the Volvelle platform component set, and utility bundles use **Kelvin versioning** (counting down in integer degrees toward `0K` = frozen forever):
-- **This specification:** `100K` (draft), pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is cut, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
-- **Platform baseline:** Varvara `80K` (metadata field `56` = `0050`) and Volvelle platform `100K` (metadata field `57` = `0064`).
-- **Utilities:** Count down in integer Kelvin degrees (e.g., `100K` $\rightarrow$ `20K` $\rightarrow$ `5K` $\rightarrow$ `0K`) in their signed manifest `version=<degree>K` and ROM metadata.
+Specifications, the Volvelle platform component set, and utility bundles use **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything starts at a somewhat high temperature:
+- **This specification:** `90K` (draft), pinned in `SPEC_VERSION` as `90K`. Once a Kelvin degree is cut, its contract is immutable; breaking changes drop the degree (`90K` $\rightarrow$ `89K`).
+- **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications `90K` $<$ Volvelle platform `100K` (metadata field `57` = `0064`) $<$ utility bundles.
+- **Utilities:** Start at `128K` and count down in integer Kelvin degrees in their signed manifest `version=<degree>K` and ROM metadata, staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
 
 Related context documents, to load alongside this one:
 
-- `uxn-app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme tag lines; universal `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `83`, `a0`); plain-text storage rules; and its testing checklist.
-- `varvara.md`: Varvara device reference (`80K`), synthesized from the wiki spec for offline use.
-- `factotum-like.md`: The Factotum Spec — Varvara Factotum & Multi-Principal Capability Specification (`100K` / A35).
-- `components.md`: The Platform Component Set & RRCP Spool Specification (`100K` draft): audited platform component set, exact MicroFlo/NoFlo port types, RRCP spool components, Factotum components, and Reticulum verb components.
+- `uxn-app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`90K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme tag lines; universal `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `83`, `a0`); plain-text storage rules; and its testing checklist.
+- `varvara.md`: Varvara device reference (`80K`), synthesized from the wiki spec for offline use (canonical spec: https://wiki.xxiivv.com/site/varvara.html).
+- `factotum-like.md`: The Factotum Spec — Varvara Factotum & Multi-Principal Capability Specification (`90K` / A35).
+- `components.md`: The Platform Component Set & RRCP Spool Specification (`90K` draft): audited platform component set, exact MicroFlo/NoFlo port types, RRCP spool components, Factotum components, and Reticulum verb components.
 - `~/.pi/agent/context/component-basics.md` (NoFlo 2.x patterns), `~/.pi/agent/context/package-installation.md` (first-party package distribution), `~/.pi/agent/context/signalk-visuals.md` (Signal K UI rules).
 
 ## 1 Normative language
 
 - **MUST / MUST NOT**: hard constraint. Never override. If the task seems to require breaking one, say so and stop.
 - **DEFAULT**: do this unless there is a concrete reason not to. If you deviate, state the reason in one line in the README under "Deviations".
-- **ASSUMPTION `(A#)`**: a `100K` placeholder the maintainer has not confirmed (listed in §13). Follow it, and mention in your report that you relied on it.
+- **ASSUMPTION `(A#)`**: a `90K` placeholder the maintainer has not confirmed (listed in §13). Follow it, and mention in your report that you relied on it.
 
 ## 2 When the spec is silent
 
@@ -68,7 +68,7 @@ Follow this order. Keep the person's attention on the problem.
 
 1. **Build:** the only build steps are vendoring and assembling the ROM with the vendored assembler. No bundler, transpiler, minifier, or generator that must run before the bundle works. Source and assembled ROM are both committed.
 2. **Dependencies are vendored** under `vendor/` with a manifest. No CDN. No runtime `npm install`. No runtime code fetching.
-3. **The UI is a Uxn ROM written in Uxntal following `uxn-app.md` (`100K`); host logic and I/O are NoFlo 2.x / MicroFlo graphs.** No web UI, no other UI toolkit.
+3. **The UI is a Uxn ROM written in Uxntal following `uxn-app.md` (`90K`); host logic and I/O are NoFlo 2.x / MicroFlo graphs.** No web UI, no other UI toolkit.
 4. **JSDoc types** with `// @ts-check` in every host-side `.js` file.
 5. **Standalone-first ROM:** the ROM owns presentation, UI state, per-view Acme tag lines, `.snarf` clipboard, and direct plain-text file / Maildir reads and writes in its working directory. Heavy parsing (JSON, XML, GRIB, MIME, MsgPack), networking, and background sync belong in host graphs.
 6. **The ROM boundary is its working directory (`data`/`Maildir` + `spool/` + `factotum/`).** All data crossing between ROM, host, and mesh is untrusted and validated.
@@ -78,7 +78,7 @@ Follow this order. Keep the person's attention on the problem.
 10. **Portable ROM only:** standard Varvara devices (`80K`); no reserved devices, no process spawning, no absolute paths, no path built from untrusted data.
 11. **Small screen first:** `320x240` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`uxn-app.md` §3.4).
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
-13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10.5).
+13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
 14. **No keys and no cryptography in the ROM or graphs.** Signing, verification, sealing, unsealing, and capability attenuation go through Factotum (§7.14), gated by provenance.
 
 ## 6 Stack and repository
@@ -87,10 +87,10 @@ Follow this order. Keep the person's attention on the problem.
 
 | Concern | Choice | Rule |
 |---|---|---|
-| UI | Uxn/Varvara ROM in Uxntal, one ROM per utility | MUST. Follow `uxn-app.md` (`100K`). No web UI. |
+| UI | Uxn/Varvara ROM in Uxntal, one ROM per utility | MUST. Follow `uxn-app.md` (`90K`). No web UI. |
 | Host logic, sync, I/O, networking | NoFlo 2.x graphs (MicroFlo on T-Deck) built from the `100K` platform component set | MUST. Host graphs drain `spool/out/`, populate `spool/in/`, sync working files, and wrap external adapters. |
 | ROM to host | Working directory plain-text files/Maildirs + RRCP `spool/` (`out/`, `in/`, `ctl`) | MUST. See §7.6. |
-| Types | JSON Schemas for spool/graph ports; JSDoc checked by `tsc --noEmit` for host JS | MUST. See §6.4. |
+| Types | JSON Schemas for spool payloads; platform port types (Bang/Bool/Int/Byte/Str/Bytes, `components.md` §1) for graph ports; JSDoc checked by `tsc --noEmit` for host JS | MUST. See §6.4. |
 | Build | Assemble the ROM; vendor dependencies | MUST. See §6.3. No other build step. |
 | Dependencies | Vendored, minimal | MUST. See §6.6. |
 | Targets | Varvara `80K` hosts at `320x240` and up (bare or Volvelle-hosted); MicroFlo on T-Deck Max; Node LTS and evergreen browsers for NoFlo hosts | See §6.2, §9. |
@@ -117,7 +117,7 @@ Both `.tal` source and assembled `.rom` are committed (A21), verified by a build
 
 - Every host-side `.js` file under `src/`, `scripts/`, `bin/`, and `test/` starts with `// @ts-check`.
 - `jsconfig.json` sets `checkJs: true`, `strict: true`, `noEmit: true`, native ESM, `allowJs: true`.
-- JSON Schemas in `schemas/` are the source of truth for spool message payloads and host graph port contracts (`<utility-id>/<schema-name>` in `schemas/<schema-name>.json`, no cross-file `$ref` in `100K`).
+- JSON Schemas in `schemas/` are the source of truth for spool message payloads (`<utility-id>/<schema-name>` in `schemas/<schema-name>.json`, no cross-file `$ref` in `90K`). Host graph port contracts are the platform component set's typed ports (Bang, Bool, Int, Byte, Str, Bytes — `components.md` §1): MicroFlo has no JSON Schema support, so graphs MUST NOT depend on schema validation at runtime; on NoFlo hosts, JSON Schemas MAY validate graph-port payloads as a development-time enhancement only.
 - **ROM-facing schemas** use the flat subset in §7.6 (A28). Host adapters validate all ROM-written messages against the full schema.
 
 ### 6.5 Repository layout
@@ -126,8 +126,8 @@ Both `.tal` source and assembled `.rom` are committed (A21), verified by a build
 my-utility/
 ├── README.md              # problem, capability profile, standalone vs hosted behaviour,
 │                          # directory layout, spool table, Acme tag defaults & key map
-├── AGENTS.md              # tells LLM agents to follow pinned specs (100K)
-├── SPEC_VERSION           # "100K"
+├── AGENTS.md              # tells LLM agents to follow pinned specs (90K)
+├── SPEC_VERSION           # "90K"
 ├── LICENSE                # EUPL-1.2 (A8)
 ├── package.json           # "type": "module"; scripts: vendor, rom, check, test, start
 ├── jsconfig.json
@@ -182,7 +182,7 @@ my-utility/
 
 ```
  ┌────────────── Varvara VM ──────────────┐        ┌────────── Volvelle Host ──────────┐
- │  ROM (Uxntal, uxn-app.md 100K)         │        │  Host Graph (NoFlo / MicroFlo)    │
+ │  ROM (Uxntal, uxn-app.md 90K)         │        │  Host Graph (NoFlo / MicroFlo)    │
  │   • Reads/writes plain files/Maildirs ─┼────────┼─▶ Working Directory (rrcp-sync)   │
  │   • Per-view Acme tag line & .snarf    │        │                                   │
  │   • Drops jobs in spool/out/ ──────────┼────────┼─▶ RRCP Spool Router               │
@@ -203,7 +203,7 @@ my-utility/
 
 ### 7.2 UI layer: the ROM
 
-MUST follow `uxn-app.md` (`100K`):
+MUST follow `uxn-app.md` (`90K`):
 - Progressive enhancement across Compact (`320x240`, pure keyboard, no trackball), Regular (smartphone), and Large (laptop/desktop) tiers.
 - Per-view user-editable Acme tag lines (`ui-tagline`) and universal 4096-byte `.snarf` clipboard (`ui-header`, `ui-list`, `ui-buffer`, `ui-modal`).
 - Typography using vendored `.uf2` bitmaps (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) with width-table text wrapping.
@@ -214,7 +214,7 @@ MUST follow `uxn-app.md` (`100K`):
 
 - **Platform component set (`100K`):** Graphs use only audited components implemented in both NoFlo and MicroFlo. Utility-specific JS components are a recorded Deviation (`src/components/`) and restrict the bundle to NoFlo hosts.
 - **No mode flags:** Configuration ports carry values, never behaviour switches.
-- **Schemas & errors:** Every port has a JSON Schema in `schemas/`; every fallible component wires its `error` outport (`schemas/error.json`) or uses assembly-style error accumulation.
+- **Errors:** Every fallible component wires its `error` outport to the standard MsgPack error envelope (`[uint8 code, str source, str message]`, `components.md` §1) or uses assembly-style error accumulation. Port types come from the platform component set; graphs never depend on JSON Schema validation at runtime (§6.4).
 - **Capability-based assembly:** Provide `graphs/host.json` (capable hosts run all adapters locally) and, where constrained devices are supported, `graphs/device.json` + `graphs/companion.json` to farm out heavy adapters over RRCP.
 
 ### 7.4 Division of labour: ROM, Host Graph, and Companion
@@ -270,7 +270,7 @@ route=lxmf/send state=local
 ```
 When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs `[ QUEUED: NO SPOOLER ]`.
 
-**Message format (`<seq>.msg`):** Eight-digit counter filename (`00000042.msg`), `key: value` headers (`id`, `schema`, optional `account`, `in-reply-to`, `ref`), blank line, flat body (`key: value`, single-space continuation lines, tab-delimited rows), and final line `--end--`. Limits: 2048 bytes max per message (use `blobs/` + Reticulum `Resource` for larger payloads), 32 pending files max per spool directory.
+**Message format (`<seq>.msg`):** Eight-digit counter filename (`00000042.msg`), `key: value` headers (`id`, `schema`, optional `account`, `in-reply-to`, `ref`), blank line, flat body (`key: value`, single-space continuation lines, tab-delimited rows), and final line `--end--`. Limits: 2048 bytes max per message (use `blobs/` + Reticulum `Resource` for larger payloads), 32 pending files max per spool directory. Host graphs consume and produce these files through the `mailbox/*` platform components (`components.md` §4), which parse the plaintext format into typed MsgPack records inside graphs; the `port` inport carries the route name as advertised in `spool/ctl`.
 
 ### 7.7 State and persistence
 - Working files and Maildirs persist directly on disk and sync via `rrcp-sync`.
@@ -286,7 +286,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - Staleness is indicated in text (`12 min`) plus non-colour glyph/dimming.
 
 ### 7.10 Security basics
-- ROMs and bundle graphs are untrusted data (A33). `rrcp-spool` validates every `spool/out/` message against its JSON Schema and attaches provenance before routing.
+- ROMs and bundle graphs are untrusted data (A33). `rrcp-spool` validates every `spool/out/` message against its JSON Schema and attaches provenance before routing on NoFlo hosts; the constrained-device graph forwards jobs unvalidated over RRCP and the companion validates them on arrival.
 - Third-party/unsigned ROMs run in isolated sandbox directories with no `factotum/` or external `spool/` routes unless explicitly granted by user policy.
 - ROMs validate `--end--` and bounds-check every inbound file read and `.snarf` paste (4096-byte cap).
 
@@ -302,8 +302,8 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 ### 7.14 Cryptographic operations: Factotum (D20, A41)
 - One host Factotum keystore and policy engine with **two native frontends**:
   1. **ROM frontend (`factotum/` VFS):** Synthetic directory (`ctl`, `clone`, `<sid>/ctl`, `<sid>/data`) over Varvara's File device.
-  2. **Host graph frontend (`factotum/*` platform components):** Audited components (`factotum/sign`, `factotum/verify`, `factotum/seal`, `factotum/unseal`, `factotum/attenuate`) calling the Factotum engine in memory over typed ports.
-- Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads).
+  2. **Host graph frontend (`factotum/*` platform components):** Audited components (`factotum/Sign`, `factotum/Verify`, `factotum/Seal`, `factotum/Unseal`, `factotum/Attenuate`) calling the Factotum engine in memory over typed ports.
+- Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads). `kosync` is deferred pending a native kosync-over-Reticulum design (`factotum-like.md` §4.4).
 - Signed bundle manifests declare `rom_sha256`, `graphs_sha256`, `schemas_sha256`, `version=<degree>K`, and `needs=`.
 
 ## 8 Capability profiles
@@ -338,33 +338,33 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | # | Decision |
 |---|---|
 | D1–D15 | Original Utility Spec decisions (amended by D16–D23). |
-| D16 | UI is a Uxn/Varvara ROM in Uxntal following `uxn-app.md` (`100K`). No web UI. |
+| D16 | UI is a Uxn/Varvara ROM in Uxntal following `uxn-app.md` (`90K`). No web UI. |
 | D17 | Host logic, sync, I/O, and networking live in NoFlo 2.x / MicroFlo graphs; ROM owns UI state and direct plain-text file / Maildir I/O. |
 | D18 | Standalone-first working directories + RRCP `spool/` (`out/`, `in/`, `ctl`) + `rrcp-sync`. |
 | D19 | One bundle runs across bare Varvara, desktop/mobile (NoFlo), T-Deck Max (MicroFlo), and browser VMs. |
 | D20 | Dual-frontend Factotum (`factotum/` VFS for ROM; `factotum/*` platform components for graphs). |
 | D21 | Capability-based spool routing: local fulfillment on capable hosts, RRCP companion forwarding on constrained devices. |
 | D22 | Multi-account utilities isolate accounts in `<working-root>/<account-id>/` and tag `spool/out/` jobs with `account:`. |
-| D23 | Specifications, Volvelle platform (`100K`), and utility bundles use Kelvin versioning counting down toward `0K`. |
+| D23 | Varvara (`80K`), Volvelle specifications (`90K`), the Volvelle platform (`100K`), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
 
 ## 13 Assumptions (A1–A42)
 
-- `A1`–`A38`: Carried forward as refined for `100K` (`A16` `SPEC_VERSION` = `100K`, `A22` working root + `spool/`, `A26` durable `spool/out/` + RAM write-back overlay on T-Deck, `A30` `uxn-app.md` at `100K`, `A33` signed bundle manifest covering ROM + graphs + `needs=`).
+- `A1`–`A38`: Carried forward as refined for `90K` (`A16` `SPEC_VERSION` = `90K`, `A22` working root + `spool/`, `A26` durable `spool/out/` + RAM write-back overlay on T-Deck, `A30` `uxn-app.md` at `90K`, `A33` signed bundle manifest covering ROM + graphs + `needs=`).
 - `A39`: Multi-account isolation under `<working-root>/<account-id>/` + `accounts.tsv`.
 - `A40`: Read-only `spool/ctl` advertises routes and link status; absence indicates `[ STANDALONE ]`.
 - `A41`: Host graphs access Factotum via in-memory `factotum/*` platform components, never OS FUSE/VFS mounts.
-- `A42`: ROMs use the shared `ui.tal` / `snarf.tal` primitives and vendored `.uf2` font set (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) per `uxn-app.md` (`100K`).
+- `A42`: ROMs use the shared `ui.tal` / `snarf.tal` primitives and vendored `.uf2` font set (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) per `uxn-app.md` (`90K`).
 
 ## 14 External references
 
-- `uxn-app.md` (`100K`), `varvara.md` (`80K`), `factotum-like.md` (`100K`), `components.md` (`100K`), Drifblim (pinned), FBP Protocol 2 (`2.0.0-alpha.1`), Dacar (`1.0`), `reticulum-js` (pinned).
+- `uxn-app.md` (`90K`), `varvara.md` (`80K`, canonical: https://wiki.xxiivv.com/site/varvara.html), `factotum-like.md` (`90K`), `components.md` (`90K`), Drifblim (pinned), FBP Protocol 2 (`2.0.0-alpha.1`), Dacar (`1.0`), `reticulum-js` (pinned).
 
 ## 15 Acceptance checklist
 
 - [ ] `npm run check` passes with no `any` outside vendored boundaries.
 - [ ] `npm test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
 - [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`).
-- [ ] ROM passes `uxn-app.md` (`100K`) checklist: Compact (`320x240` keyboard-only), Regular (smartphone), Large (laptop), per-view editable Acme tag lines, universal 4096-byte `.snarf` clipboard, vendored `.uf2` fonts, and dirty-region redraws.
+- [ ] ROM passes `uxn-app.md` (`90K`) checklist: Compact (`320x240` keyboard-only), Regular (smartphone), Large (laptop), per-view editable Acme tag lines, universal 4096-byte `.snarf` clipboard, vendored `.uf2` fonts, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
-- [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.json` (EUPL-1.2-compatible licences) are complete.
+- [ ] `SPEC_VERSION` (`90K`), `README.md`, and `vendor/vendor.json` (EUPL-1.2-compatible licences) are complete.

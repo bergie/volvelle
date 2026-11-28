@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
-# Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`)
+# Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`90K`)
 
-*Status: Volvelle UI & ROM convention (`100K`). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in `varvara.md`. Host graphs, RRCP spools, and Factotum contracts are defined in `uxn-utility.md` (`100K`).*
+*Status: Volvelle UI & ROM convention (`90K`). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: https://wiki.xxiivv.com/site/varvara.html). Host graphs, RRCP spools, and Factotum contracts are defined in `uxn-utility.md` (`90K`).*
 
 ## 1. Purpose and design targets
 
@@ -12,9 +12,9 @@ These guidelines describe how to write Varvara ROMs that:
 3. **Progressively enhance** across smartphones (touch + optional keyboard) and laptops/desktops (tiled multi-column layouts + pointer) using the exact same ROM binary.
 4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and **Plan 9 Acme** (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
 
-### Kelvin versioning (`100K`)
+### Kelvin versioning (`90K`)
 
-- Specifications, the Volvelle platform (`100K` = `0064`), and utility bundles count down in integer Kelvin degrees toward **`0K`** (frozen forever, zero breaking changes).
+- Everything Volvelle follows **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications `90K` $<$ Volvelle platform `100K` (`0064`) $<$ utility bundles (`128K`).
 - Declare Varvara `80K` in metadata field `56` (`0050`) and the target Volvelle platform degree in metadata field `57` (`0064`).
 
 ## 2. Core principles
@@ -152,7 +152,7 @@ Register metadata as the **very first instruction** at `|0100` (`;meta #06 DEO2`
 	BRK
 
 @meta 00
-	"Mail 0a "Multi-account 20 "Maildir 20 "& 20 "Winlink 0a "100K 00
+	"Mail 0a "Multi-account 20 "Maildir 20 "& 20 "Winlink 0a "128K 00
 	03
 	56 0050  ( Varvara 80K )
 	57 0064  ( Volvelle platform 100K )

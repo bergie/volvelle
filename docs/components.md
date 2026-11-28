@@ -1,6 +1,7 @@
-Platform Component Set & RRCP Spool Specification (v0.1)
+Platform Component Set & RRCP Spool Specification (90K draft)
 =============
 SPDX-License-Identifier: CC0-1.0
+Status: Volvelle platform specification at Kelvin degree 90K (draft), following Kelvin versioning (https://wiki.xxiivv.com/site/kelvin_versioning.html): strictly cooler than the Volvelle platform (100K) it defines, strictly warmer than Varvara (80K) it depends on.
 1. Runtime Parity & Type Model (MicroFlo & NoFlo 2.x)
  * MicroFlo-Compatible Port Types: Every port uses one of six wire-safe types representable identically in MicroFlo's C++ Packet union and NoFlo 2.x MsgPack streams:
    * Bang: stateless pulse/trigger (void).
@@ -34,7 +35,7 @@ Boolean Logic (logic/*)
 |---|---|---|---|---|
 | logic/Not | — | in (Bool) | out (Bool) | Boolean inversion (!in). |
 | logic/And | b (Bool, def false) | a (Bool) | out (Bool) | Emits a && b when a triggers (also re-evaluates if b changes after a has fired once). |
-| logic/Or | b (Bool, def false) | a (Bool) | out (Bool) | Emits `a |
+| logic/Or | b (Bool, def false) | a (Bool) | out (Bool) | Emits a || b when a triggers (also re-evaluates if b changes after a has fired once). | |
 | logic/Xor | b (Bool, def false) | a (Bool) | out (Bool) | Emits a != b when a triggers. |
 Comparison & Thresholds (math/*)
 All comparisons operate on signed Int (32-bit).
@@ -58,6 +59,7 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 | msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Byte|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
 | msg/PackList | maxItems (Byte, def 16), flush (Bang) | item (Bytes) | list (Bytes), error (Bytes) | Accumulates up to maxItems MsgPack records into a MsgPack array and emits on flush or full. |
 4. ROM Boundary & Formatting (mailbox/*, format/*)
+mailbox/* components are the graph-side face of the ROM-boundary spool directories (uxn-utility.md §7.6): mailbox/Watch drains plaintext <seq>.msg job files from a spool/out/ route and emits them as validated MsgPack maps; mailbox/Publish serializes a MsgPack map back into a plaintext <seq>.msg response in spool/in/ (key: value headers, flat body, --end-- terminator, 2048 B max, 32 pending files max). The port inport carries the route name as advertised in spool/ctl (e.g. mail/imap). MsgPack records exist only inside graphs; the ROM only ever sees the plaintext format.
 mailbox/Watch
  * (latch): port (Str), schema (Str)
  * (trigger): poll (Bang)
@@ -90,7 +92,7 @@ Every component is a single-purpose action verb operating on bounded C++ slots (
 | rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Byte: 0=0, 1=A, 2=G, 3=W) | mode (Byte: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
 | rns/SetRadioPower | — | mode (Byte: 0=off, 1=listen, 2=active) | actual (Byte), error (Bytes) | Applies hardware power state to radio transceiver. |
 Connectivity layer enum (Byte): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5=DENIED.
-6. RRCP Spool, Sync, Host-Link & Dacar (rrcp/*, fbp/*, dacar/*)
+6. RRCP Spool, Sync, Host-Link, Dacar & Factotum (rrcp/*, fbp/*, dacar/*, factotum/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
 | rrcp/Enqueue | spoolDir (Str), grade (Byte: 0..3), ttl (Int sec) | item (Bytes MsgPack map) | id (Str), state (Bytes outbox-item), error (Bytes) | Persists outbound item/manifest/delta to durable spool and emits queued state. |
@@ -98,8 +100,15 @@ Connectivity layer enum (Byte): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5
 | rrcp/Receive | spoolDir (Str) | packetIn (Bytes), resourceIn (Str) | reply (Bytes), delivered (Bytes), error (Bytes) | Verifies Dacar provenance caveats, records custody, emits compressed ACK/NACK reply and delivered payload. |
 | rrcp/ScanTree | root (Str), nodeId (Str) | scan (Bang) | manifest (Bytes RRCP item), pending (Int), error (Bytes) | Streams sorted flat directory index + version vectors and emits sync-manifest item for rrcp/Enqueue. |
 | rrcp/ApplyDelta | root (Str), nodeId (Str) | delivery (Bytes from rrcp/Receive) | enqueue (Bytes), conflict (Bytes), synced (Int), error (Bytes) | Computes missing pulls/deltas or applies incoming file deltas atomically with .conflict preservation. |
-| fbp/BridgeHost | sigHash (Str), link (Byte) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Byte), error (Bytes) | Bridges companion graph exported ports over rns/* (§7.13) with sig_hash check and retained state replay. |
-| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer Dacar grant + monotonic HLC clock (§10.4). |
+| fbp/BridgeHost | sigHash (Str), link (Byte) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Byte), error (Bytes) | Bridges companion graph exported ports over rns/* (uxn-utility.md §7.13) with sig_hash check and retained state replay. |
+| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer Dacar grant + monotonic HLC clock (uxn-utility.md §10, Dacar access control). |
+| factotum/Sign | user (Str), scope (Str) | digest (Bytes, 32 B SHA-256) | sig (Bytes, 64 B), error (Bytes) | Signs a SHA-256 digest with the user's Ed25519 key via the host Factotum engine in memory (D20, A41); private keys never leave the keystore. |
+| factotum/Verify | pub (Str, 64-hex) | signed (Bytes — 64 B signature + 32 B digest) | valid (Bool), error (Bytes) | Verifies an Ed25519 signature against a public key. |
+| factotum/Seal | dest (Str, 32-hex), user (Str) | payload (Bytes) | sealed (Bytes), error (Bytes) | Seals a canonical LXMF payload into a single-use paper message (ephemeral X25519 + HKDF, Ed25519-signed) addressed to dest. |
+| factotum/Unseal | user (Str) | packet (Bytes) | payload (Bytes), src (Str, 32-hex), error (Bytes) | Unseals an lxm:// URI or raw paper packet, emitting the decrypted payload and verified source hash. |
+| factotum/Attenuate | cap (Bytes), scope (Str), expires (Int), audience (Str) | attenuate (Bang) | token (Bytes), error (Bytes) | Derives a narrower Dacar capability token from the launcher-bound capability (proto=dacar role=attenuate). |
+
+factotum/* components call the host Factotum engine in memory over typed ports (D20, A41); Dacar chain verification stays with dacar/Authorize. kosync is deferred pending a native kosync-over-Reticulum design (factotum-like.md §4.4).
 7. Persistence & Clock (storage/*, clock/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
@@ -110,7 +119,7 @@ Connectivity layer enum (Byte): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5
 | clock/Tick | intervalMs (Int) | enable (Bool, def true) | tick (Int unix sec), pulse (Bang) | Cooperative timer firing tick and pulse every intervalMs when enable == true. |
 8. Concrete Graph Pattern: Conditional Low-Battery / High-Backlog Flush
 Showing how math/Compare, logic/Or, flow/Switch, and rns/RequestPath compose without custom components:
-[mailbox/Watch: "send-now"] ──▶ record ──▶ [flow/ToBang] ───────────────────┐
+[mailbox/Watch: "mail/imap"] ──▶ record ──▶ [flow/ToBang] ──────────────────┐
                                                                             ▼
 [rrcp/Drain] ──▶ demand ──▶ [math/Compare (threshold=1)] ──▶ below ──▶ [logic/Or] ──▶ open ──▶ [flow/Gate]
      │                                                                                          ▲
@@ -119,7 +128,7 @@ Showing how math/Compare, logic/Or, flow/Switch, and rns/RequestPath compose wit
            ▼ (when Gate is open)
    [rns/RequestPath] ──▶ resolved ──▶ [rns/DialLink] ──▶ link ──▶ [rrcp/Drain]
 
-If demand < 1 (i.e., grade 0 immediate bundle queued) OR the user pressed send-now in the ROM, flow/Gate opens, passes dest to rns/RequestPath, dials rns/DialLink once resolved fires, and feeds the active link slot back into rrcp/Drain.
+If demand < 1 (i.e., grade 0 immediate bundle queued) OR the user queued a send-now job in the ROM (mailbox/Watch drained a mail/imap job from spool/out/), flow/Gate opens, passes dest to rns/RequestPath, dials rns/DialLink once resolved fires, and feeds the active link slot back into rrcp/Drain.
 Ready for Integration
 Every component in this catalog uses:
  * Action-verb naming (LoadIdentity, RequestPath, DialLink, SendPacket, ScanTree, ApplyDelta).
