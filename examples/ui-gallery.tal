@@ -31,9 +31,9 @@
 	;meta #06 DEO2
 
 	( Two-tone e-ink palette: c0 paper default, c1 paper fill, c2 ink/dark fills, c3 light-on-dark )
-	#ff0f .System/r DEO2
-	#ff0f .System/g DEO2
-	#ff0f .System/b DEO2
+	#4a0f .System/r DEO2
+	#4a0f .System/g DEO2
+	#4a0f .System/b DEO2
 
 	;on-frame .Screen/vector DEO2
 	;ui/on-key .Controller/vector DEO2
@@ -120,15 +120,13 @@ BRK
 @lim-number 0000 0064 ( 0..100 )
 
 @palettes
-	ff0f ff0f ff0f ( E-Ink Paper: white paper, black ink )
-	ff20 0f20 0f20 ( Night Red: near-black, white text, red accent )
-	af00 6f00 0200 ( Amber CRT: black, amber text )
+	4a0f 4a0f 4a0f ( Day: c0 paper f, c1 ink 0, c2 grey a, c3 charcoal 4 )
+	c5f0 c5f0 c5f0 ( Night: c0 black 0, c1 white f, c2 grey 5, c3 silver c )
 
 @opt-theme
-	03
-	"Theme: 20 "E-Ink 20 "Paper 00
-	"Theme: 20 "Night 20 "Red 00
-	"Theme: 20 "Amber 20 "CRT 00
+	02
+	"Theme: 20 "Day 00
+	"Theme: 20 "Night 00
 
 @val-list
 	04 00 =list-items
@@ -143,7 +141,7 @@ BRK
 
 @title-str "Volvelle 20 "Widget 20 "Gallery 00
 @hints-str "Tab 20 "Next 20 20 "Space 20 "Act 20 20 "^S 20 "Dump 20 20 "^Q 20 "Quit 00
-@dump-path "/tmp/volvelle-gallery.kv 00
+@dump-path "gallery-state.kv 00
 
 @hdr-inputs "1-5: 20 "CORE 20 "INPUT 20 "WIDGETS 00
 @hdr-list "6: 20 "LIST 20 "SELECTOR 20 "(LEFT/RIGHT/TAP) 00
@@ -154,7 +152,7 @@ BRK
 @btn-reset "Reset 00
 @btn-quit "Quit 00
 
-@msg-saved "Dumped 20 "to 20 "/tmp/volvelle-gallery.kv 00
+@msg-saved "Dumped 20 "to 20 "gallery-state.kv 00
 @msg-reset "Widgets 20 "reset 20 "to 20 "defaults 00
 
 @k-text "greeting 00

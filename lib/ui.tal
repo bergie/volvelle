@@ -78,22 +78,22 @@ JMP2r
 	#0000 .Screen/x DEO2
 	#0000 .Screen/y DEO2
 	( paper: 15 cell rows of light color 1 )
-	#00 #00 #0f #28 #01 draw/fill-cell
+	#00 #00 #0f #28 #00 draw/fill-cell
 
 	( top bar and hint bar: dark fills with light text )
-	#00 #00 #01 #28 #02 draw/fill-cell
-	#00 #0e #01 #28 #02 draw/fill-cell
+	#00 #00 #01 #28 #01 draw/fill-cell
+	#00 #0e #01 #28 #01 draw/fill-cell
 
-	.ui-zp/title* LDZ2 #01 #00 #26 #03 draw/text-clip
+	.ui-zp/title* LDZ2 #01 #00 #26 #00 draw/text-clip
 	.ui-zp/ctx-open LDZ #00 NEQ ?&draw-ctx
 	.ui-zp/toast-ttl LDZ #00 NEQ ?&draw-toast
-		.ui-zp/hints* LDZ2 #01 #0e #26 #03 draw/text-clip
+		.ui-zp/hints* LDZ2 #01 #0e #26 #00 draw/text-clip
 		JMP2r
 	&draw-toast
-		.ui-zp/toast* LDZ2 #01 #0e #26 #03 draw/text-clip
+		.ui-zp/toast* LDZ2 #01 #0e #26 #00 draw/text-clip
 		JMP2r
 	&draw-ctx
-		;ui-ctx-str #01 #0e #26 #03 draw/text-clip
+		;ui-ctx-str #01 #0e #26 #00 draw/text-clip
 JMP2r
 
 @ui/draw-widgets ( -> )
@@ -118,19 +118,19 @@ JMP2r
 	DUP2 #00d0 GTH2 ?&skip
 	#04 SFT2 NIP ;&vrow STA
 
-	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 MUL #02 ADD ;&fg STA ( focused=3 light, unfocused=2 ink )
+	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 EOR ;&fg STA ( focused=0 inverted, unfocused=1 ink )
 
 	( editable fields render ink-on-paper with a frame; others get an ink fill when focused )
 	STH2kr LDA DUP #02 EQU ?&field-ink
 	DUP #05 EQU ?&field-ink
 	POP
-	;&fg LDA #03 NEQ ?&dispatch
+	;&fg LDA #00 NEQ ?&dispatch
 	STH2kr LDA #06 EQU ?&dispatch      ( button draws its own inset fill )
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
 	!&dispatch
 	&field-ink
 	POP
-	#02 ;&fg STA
+	#01 ;&fg STA
 	&dispatch
 	STH2kr LDA
 	DUP #01 EQU ?&t-header
@@ -149,9 +149,9 @@ JMP2r
 
 &t-header
 	POP
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #03 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #00 draw/text-clip
 	POP2r
 JMP2r
 
@@ -170,7 +170,7 @@ JMP2r
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2 str/len #30 SFT2 ADD2
 	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
-	#000a #02 draw/vline
+	#000a #01 draw/vline
 	&done-t-text
 	POP2r
 JMP2r
@@ -211,6 +211,7 @@ JMP2r
 
 &t-number
 	POP
+	#04 DEI #21 STZ
 	( field: dotted border, mono value, caret when focused )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
@@ -218,28 +219,39 @@ JMP2r
 	#000e
 	#02
 	draw/dotframe
-	STH2kr #0004 ADD2 LDA2 LDA2
-	num/fmt-dec
+	#04 DEI #22 STZ
+	( value, or the in-progress scratch entry while this field is active )
+	;&num-ent-n LDA #00 NEQ
+	.ui-zp/focus* LDZ2 ;&num-ent-w LDA2 EQU2
+	AND ?&t-num-entry
+	STH2kr #0004 ADD2 LDA2 LDA2 num/fmt-dec
+	#04 DEI #25 STZ
+	!&t-num-draw
+	&t-num-entry
+	;&num-ent-v LDA2 num/fmt-dec
+	&t-num-draw
 	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-mono
+	#04 DEI #23 STZ
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
 	STH2kr #0002 ADD2 LDA INC #00 SWP #30 SFT2
-	STH2kr #0004 ADD2 LDA2 LDA2 num/fmt-dec str/len #30 SFT2 ADD2
+	;num-buf str/len #30 SFT2 ADD2
 	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
-	#000a #02 draw/vline
+	#000a #01 draw/vline
 	&done-t-number
+	#04 DEI #20 STZ
 	POP2r
 JMP2r
 
 &t-button
 	POP
-	;&fg LDA #03 EQU ?&btn-focus
+	;&fg LDA #00 EQU ?&btn-focus
 	( unfocused: rounded outline + ink label )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
 	#000e
-	#02
+	#01
 	draw/frame
 	STH2kr #0004 ADD2 LDA2
 	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-clip
@@ -251,10 +263,10 @@ JMP2r
 	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
 	#000e
-	#02
+	#01
 	draw/fill-px
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #03 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #00 draw/text-clip
 	POP2r
 JMP2r
 
@@ -325,16 +337,20 @@ JMP2r
 JMP2r
 
 @ui/hit-test ( -> )
-	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP ,&col STR
-	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 #04 SFT2 NIP ,&row STR
+	ui/num-commit
+	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP ;&col STA
+	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 #04 SFT2 NIP ;&row STA
 
 	.ui-zp/form* LDZ2
 	&loop-hit-test
 		LDAk #00 EQU ,&miss JCN
 		DUP2 LDA #01 EQU ,&next-hit-test JCN
 		DUP2 #0001 ADD2 LDA ,&row LDR NEQ ,&next-hit-test JCN
-		DUP2 #0002 ADD2 LDA ,&col LDR GTH ,&next-hit-test JCN
-		DUP2 #0002 ADD2 LDA OVR2 #0003 ADD2 LDA ADD ,&col LDR LTH ,&next-hit-test JCN
+		DUP2 #0002 ADD2 LDA ;&col LDA GTH ?&next-hit-test
+		DUP2 #0002 ADD2 LDA #00 SWP OVR2 #0003 ADD2 LDA #00 SWP ADD2
+		;&col LDA #00 SWP GTH2 ?&hit-hit
+		POP2 ?&next-hit-test
+		&hit-hit
 		DUP2 ui/focus
 		ui/activate-focused
 		JMP2r
@@ -346,7 +362,26 @@ JMP2r
 JMP2r
 &col $1 &row $1
 
+@ui/num-commit ( -> )
+	( commits an in-progress number entry, clamped to its limits )
+	;&num-ent-n LDA #00 EQU ?&nc-done
+	;&num-ent-w LDA2 #0006 ADD2 LDA2 ;&p-step STA2
+	;&num-ent-w LDA2 #0004 ADD2 LDA2
+	;&num-ent-v LDA2 ;&p-step LDA2 ui/clamp-lim
+	SWP2 STA2
+	#00 ;&num-ent-n STA
+	#02 ui/mark-dirty
+	&nc-done
+JMP2r
+
 @ui/on-key ( -> )
+	( commit a pending number entry unless a digit continues it )
+	.Controller/key DEI DUP #30 LTH ?&nc-do
+	DUP #3a GTH ?&nc-do
+	.ui-zp/focus* LDZ2 LDA #05 EQU ?&nc-skip
+	&nc-do
+	ui/num-commit
+	&nc-skip
 	.Controller/key DEI DUP #00 EQU ,&nav-btn JCN
 	DUP #09 EQU ,&tab JCN
 	DUP #13 EQU ,&ctrl-s JCN
@@ -470,28 +505,25 @@ JMP2r
 		#0004 ADD2 LDA2                            ( val* )
 		DUP2 LDA2                                  ( val*, v )
 		;&step-delta LDA #00 SWP #0080 EOR2 #0080 SUB2 ADD2   ( v += sign-extended delta )
-		( v negative? -> clamp to min: GTH2/LTH2 are unsigned, so test the sign bit )
-		DUP2 #8000 LTH2 ?&sn-nonneg
-		POP2 ;&p-step LDA2 LDA2
-		!&sn-store
-		&sn-nonneg
-		( v > max ? -> v = max )
-		DUP2 ;&p-step LDA2 #0002 ADD2 LDA2 GTH2 ?&sn-clamp-max
-		!&sn-min
-		&sn-clamp-max
-		POP2 ;&p-step LDA2 #0002 ADD2 LDA2
-		&sn-min
-		( v < min ? -> v = min )
-		DUP2 ;&p-step LDA2 LDA2 LTH2 ?&sn-clamp-min
-		!&sn-store
-		&sn-clamp-min
-		POP2 ;&p-step LDA2 LDA2
-		&sn-store
+		;&p-step LDA2 ui/clamp-lim                 ( clamp to [min,max] )
 		SWP2 STA2
 		#02 ui/mark-dirty
 		JMP2r
 
+@ui/clamp-lim ( v* lim* -- v*' )
+	( clamps v to lim's [min,max]; GTH2/LTH2 are unsigned, so test the sign
+	  bit for negatives. Uses &p-step for the lim pointer. )
+	;&p-step STA2
+	DUP2 #8000 LTH2 ?&cl-pos
+	POP2 ;&p-step LDA2 LDA2 JMP2r               ( negative -> min )
+	&cl-pos
+	DUP2 ;&p-step LDA2 #0002 ADD2 LDA2 GTH2 ?&cl-max
+	JMP2r                                        ( within range )
+	&cl-max
+	POP2 ;&p-step LDA2 #0002 ADD2 LDA2 JMP2r    ( -> max )
+
 	&step-delta $1 &v-step $1 &n-step $1 &p-step $2
+	&num-ent-w $2 &num-ent-v $2 &num-ent-n $1
 	&done-step-focused
 	POP2
 JMP2r
@@ -517,36 +549,39 @@ JMP2r
 
 	&num
 		POP
-		.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
+		( digits accumulate in a scratch entry; committed by ui/num-commit )
+		DUP #30 LTH ?&num-other
+		DUP #3a GTH ?&num-other
+		;&num-ent-n LDA #04 EQU ?&num-done         ( cap 4 digits )
+		#30 SUB #00 SWP                            ( d* )
+		;&num-ent-n LDA #00 NEQ ?&num-acc
+		;&num-ent-v STA2                           ( fresh: scratch = d )
+		!&num-bump
+		&num-acc
+		;&num-ent-v LDA2 #000a MUL2 ADD2 ;&num-ent-v STA2   ( scratch = scratch*10 + d )
+		&num-bump
+		.ui-zp/focus* LDZ2 ;&num-ent-w STA2
+		;&num-ent-n LDA INC ;&num-ent-n STA
+		#02 ui/mark-dirty
+		JMP2r
+		&num-other
 		DUP #08 EQU ?&num-bksp
 		DUP #7f EQU ?&num-bksp
-		DUP #30 LTH ?&num-done
-		DUP #3a GTH ?&num-done
-		( digit: v = v*10 + d )
-		#30 SUB #00 SWP
-		STH2kr LDA2 #000a MUL2 ADD2
-		!&num-store
+		POP ui/num-commit JMP2r                    ( any other key: commit, ignore )
 		&num-bksp
 		POP
-		STH2kr LDA2 #000a DIV2
-		&num-store
-		( clamp to [min,max] from lim* at desc+6 )
-		DUP2
-		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 LDA2
-		GTH2 ?&num-max
-		POP2
-		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 LDA2
-		&num-max
-		DUP2
-		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 #0002 ADD2 LDA2
-		LTH2 ?&num-ok
-		POP2
-		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 #0002 ADD2 LDA2
-		&num-ok
-		STH2kr STA2
-		POP2r #02 ui/mark-dirty JMP2r
+		;&num-ent-n LDA #00 EQU ?&num-bksp-val
+		;&num-ent-v LDA2 #000a DIV2 ;&num-ent-v STA2
+		;&num-ent-n LDA #01 SUB ;&num-ent-n STA
+		#02 ui/mark-dirty
+		JMP2r
+		&num-bksp-val
+		.ui-zp/focus* LDZ2 #0004 ADD2 LDA2
+		DUP2 LDA2 #000a DIV2 SWP2 STA2
+		#02 ui/mark-dirty
+		JMP2r
 		&num-done
-		POP POP2r JMP2r
+		POP JMP2r
 
 	&bksp
 		POP
@@ -610,8 +645,9 @@ JMP2r
 
 	&loop-kv-save
 		STH2kr LDA #00 EQU ,&flush JCN
-		STH2kr #0008 ADD2 LDA2 DUP2 #0000 EQU2 ,&next-kv-save JCN
-		;&emit-str JSR2
+		STH2kr #0008 ADD2 LDA2
+		DUP2 #0000 EQU2 ,&next-kv-save JCN
+		DUP2 ;&emit-str JSR2
 		;kv-sep ;&emit-str JSR2
 		STH2kr ;&emit-val JSR2
 		;kv-nl ;&emit-str JSR2
@@ -635,7 +671,7 @@ JMP2r
 		,&ptr LDR2 INC2 ,&ptr STR2
 		INC2 ,&sloop JMP
 	&send
-	POP POP2
+	POP2
 JMP2r
 
 &emit-val ( widget* -> )
@@ -957,14 +993,18 @@ JMP2r
 JMP2r
 
 @str/nth ( list* idx -> str* )
+	( walks idx option strings forward; the index lives in scratch so the
+	  byte index never sits on top of the list pointer's short )
+	;&nth-idx STA
 	&loop-nth
-		DUP #00 EQU ,&done-nth JCN
-		#01 SUB SWP2
-		&skip LDAk #00 EQU ,&next JCN INC2 ,&skip JMP
-		&next INC2 SWP2 ,&loop-nth JMP
+		;&nth-idx LDA #00 EQU ?&done-nth
+		;&nth-idx LDA #01 SUB ;&nth-idx STA
+		&skip LDAk #00 EQU ?&next INC2 ,&skip JMP
+		&next INC2
+		!&loop-nth
 	&done-nth
-	POP
 JMP2r
+&nth-idx $1
 
 @str/eq-p ( a* b* -> flag )
 	&loop-eq-p
