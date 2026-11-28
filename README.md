@@ -25,3 +25,7 @@ Primary difference to normal varvara is the 320x240 e-ink screen.
 ### Desktop/mobile
 
 Supported via PWA-wrapped Uxn WASM runtime. Same backend logic is possible thanks to [NoFlo](https://noflojs.org), and Reticulum operations are possible using [reticulum-js](https://reticulum.js.org).
+
+## Development
+
+This system is being built with AI assistance, mostly GLM and Gemini families.
