@@ -7,8 +7,10 @@
 
 globalThis.peek16 = (mem, addr) => (mem[addr] << 8) + mem[addr + 1]
 globalThis.poke16 = (mem, addr, val) => {
-	mem[addr] = val >> 8
-	mem[addr + 1] = val
+  
+mem[addr] = val >> 8
+  
+mem[addr + 1] = val
 }
 
 import { FileDevice } from './file-device.js'
@@ -16,76 +18,224 @@ import { VolvelleFs } from './volvelle-fs.js'
 import { VolvelleController } from './controller-device.js'
 
 export class Volvelle {
-	constructor(fs = null) {
-		this.system = new System(this)
-		this.console = new Console(this)
-		this.controller = new VolvelleController(this)
-		this.screen = new Screen(this)
-		this.datetime = new DateTime(this)
-		this.mouse = new Mouse(this)
-		this.fs = fs ?? new VolvelleFs()
-		this.file1 = new FileDevice(this, 0xa0, this.fs)
-		this.file2 = new FileDevice(this, 0xb0, this.fs)
-		this.uxn = null
-		this.onHalt = null
-	}
+  
+constructor(fs = null) {
+  
+  
+this.system = new System(this)
+  
+  
+this.console = new Console(this)
+  
+  
+this.controller = new VolvelleController(this)
+  
+  
+this.screen = new Screen(this)
+  
+  
+this.datetime = new DateTime(this)
+  
+  
+this.mouse = new Mouse(this)
+  
+  
+this.fs = fs ?? new VolvelleFs()
+  
+  
+this.file1 = new FileDevice(this, 0xa0, this.fs)
+  
+  
+this.file2 = new FileDevice(this, 0xb0, this.fs)
+  
+  
+this.uxn = null
+  
+  
+this.onHalt = null
+  
+}
 
-	async init() {
-		if (globalThis.UxnWASM) {
-			console.log('volvelle: using WebAssembly core')
-			this.uxn = new UxnWASM.Uxn()
-			await this.uxn.init({
-				deo: (port, val) => this.deo(port, val),
-				dei: (port) => this.dei(port)
-			})
-		} else {
-			console.log('volvelle: using vanilla JS core')
-			this.uxn = new Uxn(this)
-			await this.uxn.init()
-		}
-		this.console.init()
-		this.screen.init()
-		this.controller.init()
-	}
+  
+async init() {
+  
+  
+if (globalThis.UxnWASM) {
+  
+  
+  
+console.log('volvelle: using WebAssembly core')
+  
+  
+  
+this.uxn = new UxnWASM.Uxn()
+  
+  
+  
+await this.uxn.init({
+  
+  
+  
+  
+deo: (port, val) => this.deo(port, val),
+  
+  
+  
+  
+dei: (port) => this.dei(port)
+  
+  
+  
+})
+  
+  
+} else {
+  
+  
+  
+console.log('volvelle: using vanilla JS core')
+  
+  
+  
+this.uxn = new Uxn(this)
+  
+  
+  
+await this.uxn.init()
+  
+  
+}
+  
+  
+this.console.init()
+  
+  
+this.screen.init()
+  
+  
+this.controller.init()
+  
+}
 
-	start(rom) {
-		this.romActive = true
-		this.uxn.load(rom).eval(0x100)
-	}
+  
+start(rom) {
+  
+  
+this.romActive = true
+  
+  
+this.uxn.load(rom).eval(0x100)
+  
+}
 
-	dei(port) {
-		switch (port & 0xf0) {
-			case 0xc0: return this.datetime.dei(port) & 0xff
-			case 0x20: return this.screen.dei(port) & 0xff
-		}
-		return this.uxn.dev[port]
-	}
+  
+dei(port) {
+  
+  
+switch (port & 0xf0) {
+  
+  
+  
+case 0xc0: return this.datetime.dei(port) & 0xff
+  
+  
+  
+case 0x20: return this.screen.dei(port) & 0xff
+  
+  
+}
+  
+  
+return this.uxn.dev[port]
+  
+}
 
-	deo(port, val) {
-		this.uxn.dev[port] = val
-		switch (port & 0xf0) {
-			case 0x00: this.system.deo(port); break
-			case 0x10: this.console.deo(port); break
-			case 0x20: this.screen.deo(port); break
-			case 0xa0: this.file1.deo(port); break
-			case 0xb0: this.file2.deo(port); break
-			case 0x0f: this.onHalt?.(); break
-		}
-	}
+  
+deo(port, val) {
+  
+  
+this.uxn.dev[port] = val
+  
+  
+switch (port & 0xf0) {
+  
+  
+  
+case 0x00: this.system.deo(port); break
+  
+  
+  
+case 0x10: this.console.deo(port); break
+  
+  
+  
+case 0x20: this.screen.deo(port); break
+  
+  
+  
+case 0xa0: this.file1.deo(port); break
+  
+  
+  
+case 0xb0: this.file2.deo(port); break
+  
+  
+  
+case 0x0f: this.onHalt?.(); break
+  
+  
+}
+  
+}
 
-	// One 60 Hz frame: run the screen vector, then blit if dirty.
-	tick() {
-		const screen = this.screen
-		if (screen.vector) this.uxn.eval(screen.vector)
-		if (screen.repaint || screen.changed()) {
-			screen.x1 = 0
-			screen.y1 = 0
-			screen.x2 = screen.width
-			screen.y2 = screen.height
-			screen.repaint = 0
-			screen.redraw()
-			const imagedata = new ImageData(screen.pixels, screen.width, screen.height)
-			screen.displayctx.putImageData(imagedata, 0, 0)
-		}
-	}
+  
+// One 60 Hz frame: run the screen vector, then blit if dirty.
+  
+tick() {
+  
+  
+const screen = this.screen
+  
+  
+if (screen.vector) this.uxn.eval(screen.vector)
+  
+  
+if (screen.repaint || screen.changed()) {
+  
+  
+  
+screen.x1 = 0
+  
+  
+  
+screen.y1 = 0
+  
+  
+  
+screen.x2 = screen.width
+  
+  
+  
+screen.y2 = screen.height
+  
+  
+  
+screen.repaint = 0
+  
+  
+  
+screen.redraw()
+  
+  
+  
+const imagedata = new ImageData(screen.pixels, screen.width, screen.height)
+  
+  
+  
+screen.displayctx.putImageData(imagedata, 0, 0)
+  
+  
+}
+  
+}
 }
