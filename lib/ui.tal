@@ -51,9 +51,9 @@ JMP2r
 ( --- Frame Tick & Rendering --- )
 
 @ui/tick ( -> )
-	.ui-zp/toast-ttl LDZ DUP #00 EQU ,&no-toast JCN
+	.ui-zp/toast-ttl LDZ #00 EQU ?&no-toast
 		#01 SUB DUP .ui-zp/toast-ttl STZ
-		#00 NEQ ,&no-toast JCN
+		#00 NEQ ?&no-toast
 		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&no-toast
 
@@ -114,17 +114,23 @@ JMP2r
 @ui/draw-one ( widget* -> )
 	STH2
 	STH2kr #0001 ADD2 LDA #00 SWP #40 SFT2 .ui-zp/scroll-y LDZ2 SUB2
-	DUP2 #0010 LTH2 ,&skip JCN
-	DUP2 #00d0 GTH2 ,&skip JCN
+	DUP2 #0010 LTH2 ?&skip
+	DUP2 #00d0 GTH2 ?&skip
 	#04 SFT2 NIP ;&vrow STA
 
 	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 MUL #02 ADD ;&fg STA ( focused=3 light, unfocused=2 ink )
 
-	( focused widget: ink fill so its light text reads on paper )
-	;&fg LDA #03 NEQ ?&no-focus-fill
+	( editable fields render ink-on-paper with a frame; others get an ink fill when focused )
+	STH2kr LDA DUP #02 EQU ?&field-ink
+	DUP #05 EQU ?&field-ink
+	POP
+	;&fg LDA #03 NEQ ?&dispatch
 	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
-	&no-focus-fill
-
+	!&dispatch
+	&field-ink
+	POP
+	#02 ;&fg STA
+	&dispatch
 	STH2kr LDA
 	DUP #01 EQU ?&t-header
 	DUP #02 EQU ?&t-text
@@ -150,50 +156,99 @@ JMP2r
 
 &t-text
 	POP
+	( editable text: PalmOS dotted underline, mono content, caret on the line )
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #000e ADD2 .ui-zp/off-y LDZ2 ADD2
+	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
+	#02
+	draw/dotline
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2
-	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-mono
+	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-text
+	STH2kr #0002 ADD2 LDA INC #00 SWP #30 SFT2
+	STH2kr #0004 ADD2 LDA2 #0003 ADD2 str/len #30 SFT2 ADD2
+	.ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
+	#000a #02 draw/vline
+	&done-t-text
 	POP2r
 JMP2r
 
 &t-toggle
 	POP
+	( checkbox: 10px rounded square + check when on; label two cells in )
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0003 ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0004 ADD2 LDA2 LDA
-	#00 NEQ ,&chk-on JCN
-		;ui-chk-off ,&chk-s STR2 ,&chk-draw JMP
-	&chk-on
-		;ui-chk-on ,&chk-s STR2
-	&chk-draw
-	,&chk-s LDR2 STH2kr #0002 ADD2 LDA ;&vrow LDA #04 ;&fg LDA draw/text-clip
+	STH
+	#000a #000a ;&fg LDA draw/frame
+	STHr #00 EQU ?&t-no-check
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0003 ADD2 .ui-zp/off-y LDZ2 ADD2
+	;&fg LDA draw/check
+	&t-no-check
 	STH2kr #0006 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA #04 ADD ;&vrow LDA STH2kr #0003 ADD2 LDA #04 SUB ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA #02 ADD ;&vrow LDA STH2kr #0003 ADD2 LDA #03 SUB ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
-&chk-s $2
 
 &t-select
 	POP
+	( selector field: dotted border, value padded one cell )
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
+	#0010
+	#02
+	draw/dotframe
 	STH2kr #0006 ADD2 LDA2 #0001 ADD2
 	STH2kr #0004 ADD2 LDA2 LDA
 	str/nth
-	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
 
 &t-number
 	POP
+	( field: dotted border, mono value, caret when focused )
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
+	#0010
+	#02
+	draw/dotframe
 	STH2kr #0004 ADD2 LDA2 LDA2
 	num/fmt-dec
-	STH2kr #0002 ADD2 LDA ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-mono
+	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
+	STH2kr #0002 ADD2 LDA INC #00 SWP #30 SFT2
+	STH2kr #0004 ADD2 LDA2 LDA2 num/fmt-dec str/len #30 SFT2 ADD2
+	.ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
+	#000a #02 draw/vline
+	&done-t-number
 	POP2r
 JMP2r
 
 &t-button
 	POP
-	;&fg LDA #03 NEQ ,&btn-plain JCN
-		STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
-	&btn-plain
+	;&fg LDA #03 EQU ?&btn-focus
+	( unfocused: rounded outline + ink label )
+	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
+	;&vrow LDA #00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2
+	STH2kr #0003 ADD2 LDA #00 SWP #30 SFT2
+	#0010
+	#02
+	draw/frame
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-clip
+	POP2r
+JMP2r
+	&btn-focus
+	( focused: solid ink, light label )
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
+	STH2kr #0004 ADD2 LDA2
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #03 draw/text-clip
 	POP2r
 JMP2r
 
@@ -692,7 +747,132 @@ JMP2r
 JMP2r
 &x-fill-cell $2 &y-fill-cell $2 &w-fill-cell $2 &rows-fill-cell $1 &strips-fill-cell $1 &cur-x-fill-cell $2 &color-fill-cell $1
 
-@draw/text-clip ( str* col row max-cols color -> )
+@draw/px ( x* y* color -- )
+	;&color-draw STA
+	.Screen/y DEO2
+	.Screen/x DEO2
+	;&color-draw LDA .Screen/pixel DEO
+JMP2r
+
+@draw/hline ( x* y* len* color -- )
+	;&color-draw STA
+	;&len-draw STA2
+	.Screen/y DEO2
+	.Screen/x DEO2
+	#01 .Screen/auto DEO ( advance x per pixel )
+	;&len-draw LDA2
+	&loop-hline
+		;&color-draw LDA .Screen/pixel DEO
+		#0001 SUB2 DUP2 #0000 GTH2 ?&loop-hline
+	POP2
+	#00 .Screen/auto DEO
+JMP2r
+
+@draw/vline ( x* y* len* color -- )
+	;&color-draw STA
+	;&len-draw STA2
+	.Screen/y DEO2
+	.Screen/x DEO2
+	#02 .Screen/auto DEO ( advance y per pixel )
+	;&len-draw LDA2
+	&loop-vline
+		;&color-draw LDA .Screen/pixel DEO
+		#0001 SUB2 DUP2 #0000 GTH2 ?&loop-vline
+	POP2
+	#00 .Screen/auto DEO
+JMP2r
+
+@draw/dotline ( x* y* len* color -- )
+	( dotted rule: one pixel on, one off; PalmOS-style field underline )
+	;&color-dot STA
+	;&len-dot STA2
+	;&y-dot STA2
+	;&x-dot STA2
+	&loop-dotline
+		;&len-dot LDA2 #0000 EQU2 ?&done-dotline
+		;&x-dot LDA2 .Screen/x DEO2
+		;&y-dot LDA2 .Screen/y DEO2
+		;&color-dot LDA .Screen/pixel DEO
+		;&x-dot LDA2 #0002 ADD2 ;&x-dot STA2
+		;&len-dot LDA2 #0002 SUB2 ;&len-dot STA2
+		!&loop-dotline
+	&done-dotline
+JMP2r
+
+@draw/dotcol ( x* y* len* color -- )
+	( vertical dotted rule )
+	;&color-dot STA
+	;&len-dot STA2
+	;&y-dot STA2
+	;&x-dot STA2
+	&loop-dotcol
+		;&len-dot LDA2 #0000 EQU2 ?&done-dotcol
+		;&x-dot LDA2 .Screen/x DEO2
+		;&y-dot LDA2 .Screen/y DEO2
+		;&color-dot LDA .Screen/pixel DEO
+		;&y-dot LDA2 #0002 ADD2 ;&y-dot STA2
+		;&len-dot LDA2 #0002 SUB2 ;&len-dot STA2
+		!&loop-dotcol
+	&done-dotcol
+JMP2r
+
+@draw/dotframe ( x* y* w* h* color -- )
+	( dotted rectangle outline for selector-style fields )
+	;&color-draw STA
+	;&h-draw STA2
+	;&w-draw STA2
+	;&y-draw STA2
+	;&x-draw STA2
+	;&x-draw LDA2 ;&y-draw LDA2 ;&w-draw LDA2 ;&color-draw LDA draw/dotline
+	;&x-draw LDA2 ;&y-draw LDA2 ;&h-draw LDA2 #0001 SUB2 ADD2 ;&w-draw LDA2 ;&color-draw LDA draw/dotline
+	;&x-draw LDA2 ;&y-draw LDA2 ;&h-draw LDA2 ;&color-draw LDA draw/dotcol
+	;&x-draw LDA2 ;&w-draw LDA2 #0001 SUB2 ADD2 ;&y-draw LDA2 ;&h-draw LDA2 ;&color-draw LDA draw/dotcol
+JMP2r
+
+@draw/frame ( x* y* w* h* color -- )
+	( rounded rectangle outline, radius 2: edges inset 2, one arc pixel per corner )
+	;&color-draw STA
+	;&h-draw STA2
+	;&w-draw STA2
+	;&y-draw STA2
+	;&x-draw STA2
+	( top edge )
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
+	( bottom edge )
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&h-draw LDA2 #0001 SUB2 ADD2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
+	( left edge )
+	;&x-draw LDA2 ;&y-draw LDA2 #0002 ADD2 ;&h-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/vline
+	( right edge )
+	;&x-draw LDA2 ;&w-draw LDA2 #0001 SUB2 ADD2 ;&y-draw LDA2 #0002 ADD2 ;&h-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/vline
+	( corner arcs )
+	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 #0001 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 ;&w-draw LDA2 #0002 SUB2 ADD2 ;&y-draw LDA2 #0001 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 ;&h-draw LDA2 #0002 SUB2 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 ;&w-draw LDA2 #0002 SUB2 ADD2 ;&y-draw LDA2 ;&h-draw LDA2 #0002 SUB2 ADD2 ;&color-draw LDA draw/px
+JMP2r
+
+@draw/check ( x* y* color -- )
+	( check mark for a 10px box at x,y )
+	;&color-draw STA
+	;&y-draw STA2
+	;&x-draw STA2
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 #0005 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0003 ADD2 ;&y-draw LDA2 #0006 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0004 ADD2 ;&y-draw LDA2 #0007 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0005 ADD2 ;&y-draw LDA2 #0006 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0006 ADD2 ;&y-draw LDA2 #0005 ADD2 ;&color-draw LDA draw/px
+	;&x-draw LDA2 #0007 ADD2 ;&y-draw LDA2 #0004 ADD2 ;&color-draw LDA draw/px
+JMP2r
+
+&color-draw $1 &len-draw $2 &x-draw $2 &y-draw $2 &w-draw $2 &h-draw $2
+&color-dot $1 &len-dot $2 &x-dot $2 &y-dot $2
+
+@draw/text-clip ( str* col row max-cols color -- proportional Atkinson )
+	;font-atlas !&text-run
+@draw/text-mono ( str* col row max-cols color -- mono Atkinson, for user-entered text )
+	;font-atlas-mono
+	&text-run
+	;&font-text-clip STA2
 	;&color-text-clip STA
 	;&max STA
 	#00 SWP #40 SFT2 .ui-zp/off-y LDZ2 ADD2 ;&y-text-clip STA2
@@ -703,7 +883,7 @@ JMP2r
 	&loop
 		LDAk DUP #00 EQU ?&done ( str* char; keep char for the atlas index )
 		,&cnt LDR ;&max LDA EQU ?&done ( ; pushes 16-bit: use LDA, not LDR )
-		#20 SUB #00 SWP #40 SFT2 ;font-atlas ADD2 .Screen/addr DEO2
+		#20 SUB #00 SWP #40 SFT2 ;&font-text-clip LDA2 ADD2 .Screen/addr DEO2
 		;&x-text-clip LDA2 .Screen/x DEO2
 		;&y-text-clip LDA2 .Screen/y DEO2
 		( top half, then bottom half at addr+8 / y+8 )
@@ -717,7 +897,7 @@ JMP2r
 	&done
 	POP2 POP ( str* char left by both exit paths )
 JMP2r
-&x-text-clip $2 &y-text-clip $2 &max $1 &color-text-clip $1 &cnt $1
+&x-text-clip $2 &y-text-clip $2 &max $1 &color-text-clip $1 &cnt $1 &font-text-clip $2
 
 @str/len ( str* -> len* )
 	DUP2
@@ -777,8 +957,6 @@ JMP2r
 
 ( --- Static Strings & Scratch Buffers --- )
 
-@ui-chk-off "[ 20 5d 00
-@ui-chk-on "[x] 00
 @ui-ctx-str "[Copy] 20 20 20 20 "[Paste] 20 20 20 "[Clear] 20 20 20 "[Plumb] 00
 @clip-path "/sys/clip 00
 @plumb-path-ui "/sys/plumb 00
@@ -790,4 +968,7 @@ JMP2r
 @num-buf $6
 @kv-buf $400
 
-@font-atlas     ~../lib/atkinson-8x16.tal
+( Fonts: proportional Atkinson for labels/content, mono for user-entered
+  text. Single bundle include: drifblim drops everything in a file after
+  its first ~include, so this must remain the only one here. )
+~../lib/volvelle-fonts.tal
