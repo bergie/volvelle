@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="color-scheme" content="dark light">
+	<title>Volvelle</title>
+	<link rel="manifest" href="manifest.webmanifest">
+	<link rel="icon" href="icons/volvelle.svg">
+	<link rel="stylesheet" href="style.css">
+	<!-- Vendored Varvara runtime: WASM core (uxn.wasm v0.9.0) + vanilla JS fallback,
+	     then the uxn5 device set. Our own code is ES modules loaded last. -->
+	<script src="vendor/uxn5/src/uxn-wasm.js"></script>
+	<script src="vendor/uxn5/src/uxn.js"></script>
+	<script src="vendor/uxn5/src/devices/system.js"></script>
+	<script src="vendor/uxn5/src/devices/console.js"></script>
+	<script src="vendor/uxn5/src/devices/screen.js"></script>
+	<script src="vendor/uxn5/src/devices/datetime.js"></script>
+	<script src="vendor/uxn5/src/devices/mouse.js"></script>
+	<script type="module" src="js/main.js"></script>
+</head>
+<body>
+	<volvelle-app></volvelle-app>
+	<noscript>Volvelle needs JavaScript to run its Uxn runtime.</noscript>
+</body>
+</html>

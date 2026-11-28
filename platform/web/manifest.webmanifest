@@ -1,0 +1,16 @@
+{
+	"name": "Volvelle",
+	"short_name": "Volvelle",
+	"description": "Personal application platform: Uxn ROMs, NoFlo graphs, Reticulum networking",
+	"start_url": "./index.html",
+	"display": "standalone",
+	"background_color": "#0f0f0f",
+	"theme_color": "#0f0f0f",
+	"icons": [
+		{
+			"src": "icons/volvelle.svg",
+			"sizes": "any",
+			"type": "image/svg+xml"
+		}
+	]
+}

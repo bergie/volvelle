@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/* Volvelle shell styles. No framework: plain CSS custom properties. */
+
+:root {
+	--bg: #0f0f0f;
+	--fg: #e8e8e8;
+	--muted: #8a8a8a;
+	--accent: #6db3a0;
+	--chrome-font: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+	:root {
+		--bg: #f2f2f0;
+		--fg: #1a1a1a;
+		--muted: #666;
+		--accent: #2a7a63;
+	}
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+	margin: 0;
+	height: 100%;
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--chrome-font);
+}
+
+volvelle-app {
+	display: block;
+	height: 100%;
+	/* safe areas: the shell chrome respects notches and home indicators */
+	padding:
+		env(safe-area-inset-top, 0)
+		env(safe-area-inset-right, 0)
+		env(safe-area-inset-bottom, 0)
+		env(safe-area-inset-left, 0);
+}
+
+volvelle-shell {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+header {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+	padding: 0.35em 0.6em;
+	border-bottom: 1px solid var(--muted);
+}
+
+header h1 {
+	font-size: 1em;
+	margin: 0;
+	flex: 1;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+}
+
+header button {
+	font: inherit;
+	background: none;
+	color: var(--fg);
+	border: 1px solid var(--muted);
+	border-radius: 3px;
+	padding: 0.2em 0.7em;
+	cursor: pointer;
+}
+
+header button:active, header button:focus-visible {
+	outline: 1px solid var(--accent);
+}
+
+main {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+
+volvelle-launcher {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4em;
+	padding: 0.8em;
+	overflow-y: auto;
+}
+
+volvelle-launcher li {
+	list-style: none;
+}
+
+volvelle-launcher button {
+	display: block;
+	width: 100%;
+	text-align: left;
+	font: inherit;
+	color: var(--fg);
+	background: none;
+	border: 1px solid var(--muted);
+	border-radius: 3px;
+	padding: 0.55em 0.8em;
+	cursor: pointer;
+}
+
+volvelle-launcher button small {
+	display: block;
+	color: var(--muted);
+	font-size: 0.8em;
+}
+
+volvelle-runner {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+volvelle-runner .screen-area {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+}
+
+canvas#display {
+	image-rendering: pixelated;
+	image-rendering: crisp-edges;
+	touch-action: none;
+	outline: none;
+}
