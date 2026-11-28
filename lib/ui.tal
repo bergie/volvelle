@@ -193,7 +193,7 @@ JMP2r
 		STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #02 draw/fill-cell
 	&btn-plain
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #03 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
 
@@ -407,21 +407,60 @@ JMP2r
 JMP2r
 
 @ui/widget-key ( key -> )
-	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&ignore
-	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
-	DUP #08 EQU ,&bksp JCN
-	DUP #7f EQU ,&bksp JCN
-	DUP #20 LTH ,&ignore-pop JCN
+	.ui-zp/focus* LDZ2 LDA
+	DUP #02 EQU ?&text
+	DUP #05 EQU ?&num
+	POP !&ignore
 
-	STH2kr #0001 ADD2 LDA STH2kr LDA EQU ,&ignore-pop JCN
-	STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
-	STH2kr #0001 ADD2 LDA INC STH2kr #0001 ADD2 STA
-	#00 STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
-	POP2r #02 ui/mark-dirty JMP2r
+	&text
+		POP
+		.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
+		DUP #08 EQU ?&bksp
+		DUP #7f EQU ?&bksp
+		DUP #20 LTH ?&ignore-pop
+
+		STH2kr #0001 ADD2 LDA STH2kr LDA EQU ?&ignore-pop
+		STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
+		STH2kr #0001 ADD2 LDA INC STH2kr #0001 ADD2 STA
+		#00 STH2kr #0001 ADD2 LDA #00 SWP #0003 ADD2 STH2kr ADD2 STA
+		POP2r #02 ui/mark-dirty JMP2r
+
+	&num
+		POP
+		.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
+		DUP #08 EQU ?&num-bksp
+		DUP #7f EQU ?&num-bksp
+		DUP #30 LTH ?&num-done
+		DUP #3a GTH ?&num-done
+		( digit: v = v*10 + d )
+		#30 SUB #00 SWP
+		STH2kr LDA2 #000a MUL2 ADD2
+		!&num-store
+		&num-bksp
+		POP
+		STH2kr LDA2 #000a DIV2
+		&num-store
+		( clamp to [min,max] from lim* at desc+6 )
+		DUP2
+		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 LDA2
+		GTH2 ?&num-max
+		POP2
+		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 LDA2
+		&num-max
+		DUP2
+		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 #0002 ADD2 LDA2
+		LTH2 ?&num-ok
+		POP2
+		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 #0002 ADD2 LDA2
+		&num-ok
+		STH2kr STA2
+		POP2r #02 ui/mark-dirty JMP2r
+		&num-done
+		POP POP2r JMP2r
 
 	&bksp
 		POP
-		STH2kr #0001 ADD2 LDA DUP #00 EQU ,&bksp-done JCN
+		STH2kr #0001 ADD2 LDA DUP #00 EQU ?&bksp-done
 		#01 SUB DUP STH2kr #0001 ADD2 STA
 		#00 SWP #0003 ADD2 STH2kr ADD2 #00 ROT ROT STA
 		#02 ui/mark-dirty
@@ -738,7 +777,7 @@ JMP2r
 
 ( --- Static Strings & Scratch Buffers --- )
 
-@ui-chk-off "[ ] 00
+@ui-chk-off "[ 20 5d 00
 @ui-chk-on "[x] 00
 @ui-ctx-str "[Copy] 20 20 20 20 "[Paste] 20 20 20 "[Clear] 20 20 20 "[Plumb] 00
 @clip-path "/sys/clip 00

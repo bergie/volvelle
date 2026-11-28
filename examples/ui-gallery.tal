@@ -101,7 +101,7 @@ BRK
 
 ( --- Widget Backing Data --- )
 
-@buf-text 18 0c 0c "Hello 20 "Uxn! 0c
+@buf-text 18 0a 0a "Hello 20 "Uxn! 00
 @val-toggle 01
 @val-select 00
 @val-number 002a ( 42 )
