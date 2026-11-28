@@ -39,42 +39,6 @@ volvelle-app {
 		env(safe-area-inset-left, 0);
 }
 
-volvelle-shell {
-	display: flex;
-	flex-direction: column;
-	height: 100%;
-}
-
-header {
-	display: flex;
-	align-items: center;
-	gap: 0.5em;
-	padding: 0.35em 0.6em;
-	border-bottom: 1px solid var(--muted);
-}
-
-header h1 {
-	font-size: 1em;
-	margin: 0;
-	flex: 1;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-}
-
-header button {
-	font: inherit;
-	background: none;
-	color: var(--fg);
-	border: 1px solid var(--muted);
-	border-radius: 3px;
-	padding: 0.2em 0.7em;
-	cursor: pointer;
-}
-
-header button:active, header button:focus-visible {
-	outline: 1px solid var(--accent);
-}
-
 main {
 	flex: 1;
 	min-height: 0;

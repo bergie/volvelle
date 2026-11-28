@@ -14,7 +14,6 @@ UXNASM_WASM := $(BUILD_DIR)/uxnasm.wasm
 ROM_NAMES := smoke launcher
 ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
-FONT_UF1 := ../../vendor/volvelle-fonts/left-8.uf1
 
 .PHONY: all clean check serve
 
@@ -25,7 +24,7 @@ check: all
 	node test/browser.test.mjs
 
 clean:
-	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(wildcard $(ROM_DIR)/*/*.rom.sym) $(wildcard $(ROM_DIR)/*/font-*.tal)
+	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(wildcard $(ROM_DIR)/*/*.rom.sym) 
 
 serve:
 	python3 -m http.server 8000
@@ -49,11 +48,5 @@ ROM_LIBS := $(wildcard $(ROM_DIR)/*/lib/*.tal)
 $(ROM_DIR)/%.rom: $(ROM_DIR)/%.tal $(ROM_LIBS) $(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(dir $<) && node $(CURDIR)/tools/assemble.mjs $(notdir $<) $(notdir $@)
 
-# generated UFX-to-Uxntal fragments, kept next to the ROMs that include them
-$(ROM_DIR)/%/font-left-8.tal: $(FONT_UF1) tools/ufx-to-tal.mjs
-	cd $(dir $@) && node $(CURDIR)/tools/ufx-to-tal.mjs $(abspath $(FONT_UF1)) > $(notdir $@)
-
 $(ROM_INDEX): $(ROMS) tools/rom-index.mjs
 	node tools/rom-index.mjs $(ROM_NAMES) > $@
-
-$(ROM_DIR)/launcher/launcher.rom: $(ROM_DIR)/launcher/font-left-8.tal

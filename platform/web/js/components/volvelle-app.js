@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Volvelle shell root: owns the shared filesystem, installs bundled ROMs into
 // OPFS on boot, and switches between ROMs through the `launch` contract.
+//
+// The shell is chromeless: ROMs own the whole viewport and draw their own
+// headers. The DOM launcher exists only as a fallback when the launcher ROM
+// cannot run.
 
 import { VolvelleFs } from '../volvelle-fs.js'
-import { OpfsRoot, bytesToText } from '../opfs-fs.js'
+import { OpfsRoot } from '../opfs-fs.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
 export class VolvelleApp extends HTMLElement {
   connectedCallback() {
-    const shell = document.createElement('volvelle-shell')
-    const header = document.createElement('header')
-    this.titleEl = document.createElement('h1')
-    this.titleEl.textContent = 'Volvelle'
-    this.backButton = document.createElement('button')
-    this.backButton.textContent = 'Launcher'
-    this.backButton.hidden = true
-    this.backButton.addEventListener('click', () => this.launchRom('launcher'))
-    header.append(this.titleEl, this.backButton)
     this.main = document.createElement('main')
-    shell.append(header, this.main)
-    this.append(shell)
+    this.append(this.main)
 
     this.fs = new VolvelleFs()
     this.opfs = new OpfsRoot()
@@ -68,8 +62,6 @@ export class VolvelleApp extends HTMLElement {
     this.runner.addEventListener('exit', () => this.launchRom('launcher'))
     this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id))
     this.main.replaceChildren(this.runner)
-    this.backButton.hidden = false
-    this.titleEl.textContent = 'Volvelle'
     await this.runner.run(bytes, `apps/${id}`, { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
   }
 
@@ -81,18 +73,14 @@ export class VolvelleApp extends HTMLElement {
       this.runner.remove()
     }
     this.runner = null
-    this.backButton.hidden = true
-    this.titleEl.textContent = 'Volvelle'
     if (!this.launcher) {
       this.launcher = document.createElement('volvelle-launcher')
       this.launcher.addEventListener('load-rom', (event) => {
         if (this.runner?.connected) this.runner.stop()
         this.runner = null
-        const bytes = event.detail.bytes
         const node = document.createElement('volvelle-runner')
         this.main.replaceChildren(node)
-        this.backButton.hidden = false
-        node.run(bytes, '', { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
+        node.run(event.detail.bytes, '', { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
       })
     }
     this.main.replaceChildren(this.launcher)

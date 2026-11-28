@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Volvelle service worker: cache-first app shell for offline use.
 
-const VERSION = 'volvelle-v1'
+const VERSION = 'volvelle-v2'
 const ASSETS = [
   'index.html',
   'manifest.webmanifest',

@@ -1,6 +1,8 @@
 ( SPDX-License-Identifier: EUPL-1.2 )
-( Launcher UI primitives: proportional font drawing over the UFX width/glyph
-  tables; zero-width glyphs are skipped, spacing comes from the width table. )
+( Launcher UI primitives: 8x16 monospace glyph atlas drawing and solid fills. )
+( The atlas (lib/atkinson-mono-8x16.tal) carries 95 glyphs for chars 0x20-0x7e,
+  16 bytes per glyph, two 8x8 tiles stacked vertically. Draw order: top tile,
+  then the bottom tile 8px below. Width is 8px per char. )
 
 @draw-text ( str* blend -- )
 	.draw-blend STZ
@@ -10,17 +12,48 @@
 		JMP2r
 		&got
 		.draw-char STZ
-		( glyph width; zero means skip )
-		.draw-char LDZ #00 SWP ;font-widths ADD2 LDA
-		DUP ?&have
-		POP INC2
-		!&loop
-		&have
-		.draw-w STZ
-		.draw-char LDZ #00 SWP #0008 MUL2 FONT-GLYPHS ADD2 .Screen/addr DEO2
+		( atlas covers 0x20-0x7e only )
+		.draw-char LDZ #20 LTH ?&skip
+		.draw-char LDZ #7e GTH ?&skip
+		.draw-char LDZ #20 SUB #00 SWP #0010 MUL2 ;font-glyphs ADD2 .Screen/addr DEO2
 		.draw-blend LDZ .Screen/sprite DEO
-		( advance x by the glyph width )
-		.Screen/x DEI2 .draw-w LDZ #00 SWP ADD2 .Screen/x DEO2
+		( bottom tile, 8px down )
+		.Screen/y DEI2 #0008 ADD2 .Screen/y DEO2
+		.draw-char LDZ #20 SUB #00 SWP #0010 MUL2 ;font-glyphs ADD2 #0008 ADD2 .Screen/addr DEO2
+		.draw-blend LDZ .Screen/sprite DEO
+		.Screen/y DEI2 #0008 SUB2 .Screen/y DEO2
+		( advance x by the fixed 8px cell )
+		.Screen/x DEI2 #0008 ADD2 .Screen/x DEO2
+		&skip
 		INC2
 		!&loop
 	JMP2r
+
+@fill-row ( x* y* w* -- )
+	.fill-w STZ2 .fill-y STZ2 .fill-x STZ2
+	#00 .fill-col STZ
+	&loop
+		.fill-w LDZ2 ?&cell
+		JMP2r
+		&cell
+		.fill-x LDZ2 .fill-col LDZ #00 SWP #0008 MUL2 ADD2 .Screen/x DEO2
+		.fill-y LDZ2 .Screen/y DEO2
+		;rowfill .Screen/addr DEO2
+		#01 .Screen/sprite DEO
+		.fill-col LDZ INC .fill-col STZ
+		.fill-w LDZ2 #0008 SUB2 .fill-w STZ2
+		!&loop
+
+@fill-rect ( x* y* w* h* -- )
+	.fill-h STZ2 .fill-w STZ2 .fill-y STZ2 .fill-x STZ2
+	&loop
+		.fill-h LDZ2 ?&row
+		JMP2r
+		&row
+		.fill-x LDZ2
+		.fill-y LDZ2
+		.fill-w LDZ2
+		;fill-row JSR2
+		.fill-y LDZ2 #0008 ADD2 .fill-y STZ2
+		.fill-h LDZ2 #0008 SUB2 .fill-h STZ2
+		!&loop

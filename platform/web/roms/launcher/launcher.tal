@@ -3,6 +3,7 @@
 ( Host contract: the host writes `apps.txt` (one app id per line) into this
   ROM's working directory before boot; pressing Enter writes the selected id
   to `launch`; Esc halts with System/state. )
+( Typography: Atkinson Hyperlegible Mono 8x16 atlas (repo lib/), 16px rows. )
 
 |00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |10 @Console &vector $2 &read $5 &type $1 &write $1 &error $1
@@ -12,25 +13,29 @@
 
 |0000
 
-%FONT-GLYPHS { ;font-widths #0100 ADD2 }
-
 @frame ( -- ) $1
 @cursor ( -- ) $1
 @top ( -- ) $1
 @count ( -- ) $1
 @visible ( -- ) $1
 @draw-char ( -- ) $1
-@draw-w ( -- ) $1
 @draw-blend ( -- ) $1
 @draw-row ( -- ) $1
+@fill-x ( -- ) $2
+@fill-y ( -- ) $2
+@fill-w ( -- ) $2
+@fill-h ( -- ) $2
+@fill-col ( -- ) $1
 @theme-buf ( -- ) $6
-@size-buf ( -- ) $4
 @apps-len ( -- ) $1
 @pp ( -- ) $2
 @prem ( -- ) $1
 @lstr ( -- ) $2
 @llen ( -- ) $1
 @entry-ptr ( -- ) $20
+
+%HEADER-H { #0010 }
+%ROW-H { #0010 }
 
 |0100
 	;meta #06 DEO2
@@ -47,16 +52,13 @@
 	( vectors: frame stays registered so the host can rely on 60hz ticks )
 	;on-frame .Screen/vector DEO2
 	;on-key .Controller/vector DEO2
-	( list geometry from the real screen size )
-	.Screen/height DEI2 #0010 SUB2 #0008 DIV2 .visible STZ
+	( list geometry from the real screen size: one header row plus list rows )
+	.Screen/height DEI2 HEADER-H SUB2 ROW-H DIV2 .visible STZ
 	;load-apps JSR2
 	#00 .cursor STZ
 	#00 .top STZ
 	;render JSR2
 	BRK
-
-~lib/ui.tal
-~lib/host.tal
 
 @on-frame ( -> )
 	BRK
@@ -124,29 +126,19 @@
 	.lstr LDZ2 .File/write DEO2
 	JMP2r
 
+~lib/ui.tal
+~lib/host.tal
 
 @render ( -> )
 	( clear the screen )
-	#0000 .Screen/x DEO2
-	#0000 .Screen/y DEO2
-	#a0 .Screen/pixel DEO
-	( header bar: solid sprite-row across the width )
-	#0000 .Screen/x DEO2
-	#0000 .Screen/y DEO2
-	;rowfill .Screen/addr DEO2
-	#01 .Screen/auto DEO
-	&header-fill
-		.Screen/x DEI2 .Screen/width DEI2 LTH2 ?&header-next
-		!&header-done
-		&header-next
-		#01 .Screen/sprite DEO
-		!&header-fill
-	&header-done
-	#00 .Screen/auto DEO
-	#0008 .Screen/x DEO2
-	#0000 .Screen/y DEO2
+	#0000 #0000 .Screen/width DEI2 .Screen/height DEI2
+	;fill-rect JSR2
+	( header bar )
+	#0000 #0000 .Screen/width DEI2 HEADER-H
+	;fill-rect JSR2
+	#0008 #0000
 	;title #04 ;draw-text JSR2
-	( app rows, starting one cell under the header )
+	( app rows, starting under the header )
 	#00 .draw-row STZ
 	&rows
 		.draw-row LDZ .visible LDZ LTH ?&draw
@@ -162,47 +154,42 @@
 	JMP2r
 
 @render-entry ( -- )
-	( y position: 16 + row*8 )
-	#0010
-	.draw-row LDZ #00 SWP #0008 MUL2 ADD2
+	( y position: header + row*16 )
+	HEADER-H
+	.draw-row LDZ #00 SWP ROW-H MUL2 ADD2
 	.Screen/y DEO2
 	( entry pointer )
 	;entry-ptr .draw-row LDZ .top LDZ ADD #00 SWP #0002 MUL2 ADD2 LDA2
 	( selected rows get a light fill and inverted glyphs )
 	.draw-row LDZ .top LDZ ADD .cursor LDZ EQU ?&sel
-	( normal row: plain text )
+	( normal row: plain text at a left margin )
 	#0008 .Screen/x DEO2
 	#01
 	!&go
 	&sel
-	( sprite-row highlight across the full width, then inverted glyphs )
-	#0000 .Screen/x DEO2
-	;rowfill .Screen/addr DEO2
-	#01 .Screen/auto DEO
-	&fill-loop
-		.Screen/x DEI2 .Screen/width DEI2 LTH2 ?&fill-next
-		!&fill-done
-		&fill-next
-		#01 .Screen/sprite DEO
-		!&fill-loop
-	&fill-done
-	#00 .Screen/auto DEO
+	( light row fill, then inverted glyphs on top )
+	#0000
+	.Screen/y DEI2
+	.Screen/width DEI2
+	ROW-H
+	;fill-rect JSR2
 	#0008 .Screen/x DEO2
 	#04
 	&go
 	;draw-text JSR2
 	JMP2r
 
-@title "VOLVELLE 00
 @rowfill ff ff ff ff ff ff ff ff
+
+@title "Volvelle 00
 @str-theme ".theme 00
 @str-apps "apps.txt 00
 @str-launch "launch 00
 
 @appsbuf $400
 
-@font-widths
-~font-left-8.tal
+@font-glyphs
+~../../../../lib/atkinson-mono-8x16.tal
 
 @meta
 	00
@@ -213,4 +200,3 @@
 	02
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
-
