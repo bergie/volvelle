@@ -111,6 +111,73 @@ try {
   })
   check('Alt+Esc returns to the launcher', afterHome.workdir === 'apps/launcher')
 
+  // host-graph wiring: an app bundle that ships graphs/host.json gets its
+  // NoFlo host graph booted beside the ROM, rooted at the app's own working
+  // directory (apps/<id>/spool/...); apps without a graph run standalone
+  await page.evaluate(() => {
+    const app = window.__volvelle()
+    const enc = (text) => new TextEncoder().encode(text)
+    const graph = {
+      nodes: [
+        { id: 'tick', component: 'clock/Tick' },
+        { id: 'watch', component: 'mailbox/Watch' },
+        { id: 'action', component: 'msg/GetStr' },
+        { id: 'match', component: 'math/StrEqual' },
+        { id: 'pong', component: 'flow/Const' },
+        { id: 'set', component: 'msg/SetField' },
+        { id: 'publish', component: 'mailbox/Publish' }
+      ],
+      edges: [
+        { source: { id: 'tick', port: 'pulse' }, target: { id: 'watch', port: 'poll' } },
+        { source: { id: 'watch', port: 'record' }, target: { id: 'action', port: 'record' } },
+        { source: { id: 'watch', port: 'record' }, target: { id: 'set', port: 'record' } },
+        { source: { id: 'action', port: 'value' }, target: { id: 'match', port: 'value' } },
+        { source: { id: 'match', port: 'yes' }, target: { id: 'pong', port: 'trigger' } },
+        { source: { id: 'pong', port: 'out' }, target: { id: 'set', port: 'value' } },
+        { source: { id: 'set', port: 'record' }, target: { id: 'publish', port: 'record' } }
+      ],
+      inits: [
+        { data: 100, target: { id: 'tick', port: 'intervalMs' } },
+        { data: true, target: { id: 'tick', port: 'enable' } },
+        { data: 'demo', target: { id: 'watch', port: 'port' } },
+        { data: 'demo', target: { id: 'watch', port: 'schema' } },
+        { data: 'action', target: { id: 'action', port: 'key' } },
+        { data: 'ping', target: { id: 'match', port: 'expected' } },
+        { data: 'pong', target: { id: 'pong', port: 'value' } },
+        { data: 'action', target: { id: 'set', port: 'key' } },
+        { data: 'demo', target: { id: 'publish', port: 'port' } },
+        { data: 'demo', target: { id: 'publish', port: 'schema' } }
+      ]
+    }
+    app.fs.write('apps/edit/graphs/host.json', enc(JSON.stringify(graph)))
+    app.fs.write('apps/edit/spool/out/demo/00000001.msg', enc('schema: demo\n\naction: ping\n--end--\n'))
+  })
+  await canvas.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  const editRunner = await page.evaluate(() => {
+    const app = window.__volvelle()
+    window.__editRunner = app.runner
+    return { workdir: app.runner?.workdir, hasGraph: app.runner?.hostGraph != null }
+  })
+  check('edit ROM booted with its host graph', editRunner.workdir === 'apps/edit' && editRunner.hasGraph === true)
+  // the host graph answers the seeded ping job inside the app's own spool
+  try {
+    await page.waitForFunction(() => {
+      const app = window.__volvelle()
+      const bytes = app.fs.read('apps/edit/spool/in/demo/00000001.msg')
+      return bytes && new TextDecoder().decode(bytes).includes('action: pong')
+    }, { timeout: 3000 })
+    check('host graph answers the ping job in spool/in', true)
+  } catch {
+    check('host graph answers the ping job in spool/in', false)
+  }
+  // leaving the app stops its host graph
+  await page.keyboard.press('Alt+Escape')
+  await page.waitForTimeout(400)
+  const editStopped = await page.evaluate(() => ({ stopped: window.__editRunner?.hostGraph == null }))
+  check('leaving the app stops its host graph', editStopped.stopped === true)
+
   check('no page errors', errors.length === 0)
   if (errors.length) console.error(errors.join('\n'))
 

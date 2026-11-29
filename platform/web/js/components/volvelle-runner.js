@@ -9,6 +9,7 @@
 import { Volvelle } from '../volvelle-emu.js'
 import { SubFs } from '../volvelle-fs.js'
 import { bytesToText } from '../opfs-fs.js'
+import { startAppHostGraph, stopAppHostGraph } from '../host-graph.js'
 
 // 6-byte default themes (r/g/b shorts), one per OS color scheme.
 const THEMES = {
@@ -44,6 +45,13 @@ export class VolvelleRunner extends HTMLElement {
     this.fit()
     this.resizeObserver = new ResizeObserver(() => this.fit())
     this.resizeObserver.observe(this.screenArea)
+
+    // host graph: bundles ship graphs/host.json in their working directory;
+    // boot it beside the ROM (fs rooted at the app prefix), standalone ROMs
+    // run without one
+    startAppHostGraph(env.fs, { workdir }).then((handle) => {
+      this.hostGraph = handle
+    })
 
     this.timer = setInterval(() => {
       requestAnimationFrame(() => {
@@ -214,6 +222,9 @@ export class VolvelleRunner extends HTMLElement {
     document.removeEventListener('keydown', this.homeKey, true)
     this.emu?.controller?.dispose()
     this.chromeEmu?.controller?.dispose()
+    stopAppHostGraph(this.hostGraph)
+      .catch((error) => console.warn('volvelle: host graph teardown failed', error))
+      .then(() => { this.hostGraph = null })
     if (this.persistable && this.envFs) this.opfs.persist(this.envFs)
     this.emu = null
     this.chromeEmu = null
