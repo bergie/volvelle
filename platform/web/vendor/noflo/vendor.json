@@ -1,0 +1,24 @@
+{
+  "spdx-license-identifier": "CC0-1.0",
+  "$comment": "Vendored dependencies for the NoFlo 2.x host-graph side of the web platform. Sources unpacked from the pinned npm tarballs (mirror releases); the only mutation is rewriting noflo's internal bare '@noflo/graph' imports to relative paths so no import map or node_modules is needed in browser or Node.",
+  "packages": [
+    {
+      "name": "@noflo/noflo",
+      "version": "2.0.0-alpha.14",
+      "path": "noflo",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@noflo/noflo/-/noflo-2.0.0-alpha.14.tgz",
+      "sha256": "5c6107270cc8eb8e921a75ed5b1524cf4185ebb1f42252904128d1081c8e2dbc",
+      "justification": "Flow-Based Programming runtime hosting the platform component set (docs/components.md) as NoFlo graphs"
+    },
+    {
+      "name": "@noflo/graph",
+      "version": "2.0.0-alpha.14",
+      "path": "graph",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@noflo/graph/-/graph-2.0.0-alpha.14.tgz",
+      "sha256": "3793651583c7e5805ccb25425f89ccbfe27ce3f67970a40b5f2e0b41e792e619",
+      "justification": "Graph model dependency of @noflo/noflo"
+    }
+  ]
+}

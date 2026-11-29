@@ -1,0 +1,37 @@
+{
+  "name": "@noflo/graph",
+  "version": "2.0.0-alpha.14",
+  "description": "Native graph model for NoFlo 2.x: nodes, edges, IIPs, exports, and groups with deterministic canonical serialization",
+  "keywords": [
+    "fbp",
+    "flowbased",
+    "noflo",
+    "graph"
+  ],
+  "author": "Henri Bergius <henri.bergius@iki.fi>",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">= 22"
+  },
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/noflo/noflo.git"
+  },
+  "scripts": {
+    "test": "node --test spec/*.js",
+    "lint": "npx @biomejs/biome check --use-editorconfig=true src/ spec/",
+    "types": "find src -name '*.d.ts' -delete && tsc -p tsconfig.json",
+    "test:deno": "deno test --allow-all --no-check spec/*.js",
+    "test:bun": "bun test ./spec/*.js"
+  }
+}
