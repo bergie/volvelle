@@ -14,6 +14,8 @@ Status: Volvelle platform specification at Kelvin degree 90K (draft), following 
    * (latch) inport: Stores the incoming value in component state without producing output. Initial Information Packets (IIPs) target (latch) ports at network start.
    * (trigger) inport: Executes the component's single action using its latched inputs and emits output.
  * Standard Error Envelope (platform/error): Every error outport emits a Bytes packet containing a 3-element MsgPack array [uint8 code, str source, str message] (max 96 bytes).
+ * Graph-Port Packet Representation (NoFlo 2.x): Bytes packets carry decoded MsgPack values — a MsgPack map is a plain JS object, a MsgPack array is a JS array, raw binary is a Uint8Array; the error envelope is therefore a 3-element JS array. Bang packets carry null payloads. Int and Byte packets carry JS numbers (Byte values in 0..255). Graphs must not depend on the representation: they pass records as opaque values between graph ports, and components that consume map-typed Bytes must also accept a wire-shaped Uint8Array and decode it defensively, so a record produced on one variant is consumable on the other. Components producing opaque binary (never MsgPack) emit Uint8Array on NoFlo and raw bytes on MicroFlo.
+ * Implementation Conventions (both variants): Port defaults listed in the tables are implemented inside the component (on NoFlo the port-level `default` option is advisory metadata only, so a latched value absent at trigger time falls back in code). (latch) inports also accept mid-run updates from components, storing the value without producing output — the logic/And and logic/Or re-evaluation clause is the defined behaviour of this. Integer arithmetic in math/* is saturating at the Int32 bounds by specification; the MicroFlo variant must implement saturation explicitly (C++ overflow is not saturating). Component ids and port names are camelCase-exact and identical across variants; graph JSON is case-sensitive and must not declare `caseSensitive: false`. Error codes are shared constants across variants so graphs can branch on them identically.
  * Network Limits on MicroFlo: Configure MICROFLO_MAX_NODES = 64, MICROFLO_MAX_EDGES = 128, MICROFLO_MAX_MESSAGES = 128. All I/O source components expose a poll (Bang) trigger driven by the main loop or clock/Tick so packet dispatch stays 100% cooperative inside Network::runTick().
 2. Flow Control, Logic & Comparison (flow/*, logic/*, math/*)
 Gives graphs full branching, gating, debouncing, and threshold logic without custom code or mode flags.
@@ -58,6 +60,12 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 | msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bang), error (Bytes) | Extracts binary field key. |
 | msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Byte|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
 | msg/PackList | maxItems (Byte, def 16), flush (Bang) | item (Bytes) | list (Bytes), error (Bytes) | Accumulates up to maxItems MsgPack records into a MsgPack array and emits on flush or full. |
+
+Component semantics for the msg/* set, normative for both variants:
+ * Records are MsgPack maps at the graph level; their representation follows §1 (decoded objects on NoFlo, wire bytes on MicroFlo) and only msg/* and mailbox/* ports may encode or decode them.
+ * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 64 bytes so the encoded form never exceeds the limit.
+ * SetField replaces or adds the key and emits the updated record; an empty key or non-scalar-key record is an error (code 2); a record whose encoded form exceeds 512 bytes is an error with code 4 (ERR_LIMIT). The emitted record is the decoded map per §1; the 512-byte check still guarantees wire parity with the MicroFlo variant.
+ * PackList emits the accumulated array when a `flush` fires or when the latched `maxItems` is reached (then clears its state); a flush on an empty accumulator emits an empty array; `maxItems` outside 1..255 is an error (code 2). Items that are not MsgPack maps are an error (code 2).
 4. ROM Boundary & Formatting (mailbox/*, format/*)
 mailbox/* components are the graph-side face of the ROM-boundary spool directories (uxn-utility.md §7.6): mailbox/Watch drains plaintext <seq>.msg job files from a spool/out/ route and emits them as validated MsgPack maps; mailbox/Publish serializes a MsgPack map back into a plaintext <seq>.msg response in spool/in/ (key: value headers, flat body, --end-- terminator, 2048 B max, 32 pending files max). The port inport carries the route name as advertised in spool/ctl (e.g. mail/imap). MsgPack records exist only inside graphs; the ROM only ever sees the plaintext format.
 mailbox/Watch
@@ -68,6 +76,13 @@ mailbox/Publish
  * (latch): port (Str), schema (Str), retain (Bool, def false)
  * (trigger): record (Bytes — MsgPack map matching ROM-facing flat subset)
  * out: sent (Str — 8-digit sequence ID), error (Bytes)
+
+Spool operational conventions for mailbox/*, normative for both variants:
+ * Routes are subdirectories: jobs drain from `spool/out/<route>/<seq>.msg`, responses land in `spool/in/<route>/<seq>.msg`, with `<route>` the name advertised in `spool/ctl`.
+ * Sequence counters are per-route and per-direction, stored in a host-managed dotfile `spool/<out|in>/<route>/.seq` (not visible to the ROM's directory reads); ids are eight-digit zero-padded, monotonic, starting at 00000001 and wrapping after 99999999.
+ * mailbox/Watch drains exactly one file per `poll`: the lexicographically lowest `<seq>.msg` in the route directory. A file failing validation (over 2048 bytes, not UTF-8, missing `--end--`, or a body line that is not `key: value`, single-space continuation, or `key:<TAB>cell<TAB>...`) is deleted and reported on `error` with code 5 (ERR_PARSE) so it cannot loop the route; a drained job whose `schema` header differs from the latched `schema` is deleted and reported with code 2. A route with no pending files emits `empty` (Bang).
+ * The emitted `record` is one MsgPack map `{seq: <8-digit id>, ...headers, ...body}` where body scalars are strings and tab-delimited rows are arrays of string arrays.
+ * mailbox/Publish refuses a route already holding 32 or more pending `.msg` files (code 4, ERR_LIMIT) and never writes a partial file on error. Serialization: header lines for `id`, `schema`, `account`, `in-reply-to`, `ref` (plus `retain: 1` when the retain latch is true), one blank line, flat body (scalars as `key: value`, embedded newlines folded to single-space continuation lines, string arrays and arrays of string arrays as `key:<TAB>cell<TAB>...` rows), final `--end--` line, total under 2048 bytes. Values unrepresentable in the flat subset (nested maps, tabs in scalar values) are an error (code 2). The latched `schema` fills a record that lacks a `schema` header.
 mailbox/ReadBlob & mailbox/WriteBlob
  * mailbox/ReadBlob: (trigger) ref (Str) → chunk (Bytes, max 1024 B), done (Str), error (Bytes).
  * mailbox/WriteBlob: (trigger) chunk (Bytes, empty Bytes closes & commits) → ref (Str), error (Bytes).
@@ -162,8 +177,18 @@ The EPUB-specific logic (container.xml lookup, OPF spine/manifest correlation, c
 
 C++ feasibility note: codec/Inflate is the classical `puff` reference decoder (~700 lines, zero heap, one 32 KB window — sized for ESP32-S3 PSRAM), doc/HtmlText and text/FoldAscii are small table-driven state machines, and image/JpegDecode can build on a TJpgDec-class baseline decoder; all stream chunk-by-chunk inside the cooperative MicroFlo runTick budget.
 
+10. Conformance: fbp-spec suites shared across variants
+Every component in the audited set ships a declarative fbp-spec suite, and the suites are the shared conformance contract: the same suite files run against the NoFlo variant (a small vendored runner driving components directly) and against the MicroFlo variant (through microflo-runtime's fbp-spec runner, or a shim with the same input/expectation semantics). Suite files use the classic fbp-spec YAML schema; the committed form is JSON, which is a valid YAML subset, so no YAML parser is required on any side. One suite per component, named after the component id, with the suite-level `component` field set and per-case `name`, `inputs`, and `expect`.
+
+Case conventions, normative for suite authors and both runners:
+ * Inputs are posted in key order for the object form (latch/config ports before trigger ports, since data on a firing port triggers the component immediately) or as an ordered pair list `[["port", value], ...]` when packets must interleave across ports (JSON cannot express duplicate keys). Between packets the runner waits for the component to settle, so every packet sees deterministic single-activation semantics.
+ * An array input value means a sequence of packets on that port; a single-element array whose element is an array is the escape for one array-shaped payload (`[[1,2]]` posts one `[1,2]` packet). Bang is `null` in both directions; Int and Byte are JSON numbers.
+ * Expectation expressions per outport: `{"equals": v}` — the received data-packet sequence equals `[v]` for a scalar `v`, or equals `v` itself element-per-packet for an array `v`; `{"subset": [...]}` — every listed value received as an in-order subsequence; `[]` — the port receives no data packets; `{"envelope": {"code": n, "source": s}}` — exactly one packet decoded as the standard error envelope, asserting the code (and optionally the source) but deliberately not the message wording, which may differ between variants.
+ * Suites exercise only variant-independent behaviour: no bracket/group structure, no packet scopes, no backpressure timing, no runtime-only semantics; each case instantiates a fresh component. Environment-bound components (mailbox/*, rns/*) are additionally covered by runner-specific tests with fixture filesystems, keeping the shared suites filesystem-free.
+
 Ready for Integration
 Every component in this catalog uses:
  * Action-verb naming (LoadIdentity, RequestPath, DialLink, SendPacket, ScanTree, ApplyDelta).
  * Exact MicroFlo C++ primitive types (Bang, Bool, Int, Byte, Str, Bytes) with explicit (latch) vs. (trigger) ports.
  * Complete flow-control, boolean, comparison, arithmetic, and MsgPack field primitives so any utility graph can be assembled strictly from this audited set (A19).
+ * Conformance via shared fbp-spec suites (§10): the same suite files pin component behaviour identically on the NoFlo and MicroFlo variants, so the same graph JSON with the same component signatures runs unchanged on browser hosts and on the T-Deck Max.
