@@ -30,13 +30,14 @@ The generated app behaves as follows:
 
 - Boots the ROM directly with the same working-directory layout as the full shell (`apps/<id>/` in OPFS), so a ROM sees identical File device semantics in both setups.
 - Restarts the ROM when it halts (System/state written) instead of returning to a launcher.
-- **Alt+Esc** is the host intercept (launcher spec §softkeys): in the full shell it returns to the launcher; in a single-ROM app it restarts the ROM. Bare `Esc` is always delivered to the ROM.
+- **Alt+Esc** is the host intercept (launcher spec §1.3): in the full shell it returns to the launcher; in a single-ROM app it restarts the ROM. Bare `Esc` is always delivered to the ROM (back/cancel, HIG §5.2).
 - Ignores the `launch` app-switching contract — there is nothing to switch to.
 - Works fully offline: the service worker precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
+- Bridges the `.snarf` clipboard to `navigator.clipboard` where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
 
 ## App metadata: what to put in the ROM
 
-The generator reads display metadata from the ROM's metadata block, so a single ROM carries its own app identity. Register it as the very first instruction at `|0100` (`;meta #06 DEO2`), per `uxn-app.md` §7.1:
+The generator reads display metadata from the ROM's metadata block, so a single ROM carries its own app identity. Register it as the very first instruction at `|0100` (`;meta #06 DEO2`), per `app.md` §7.1:
 
 ```uxntal
 @meta 00

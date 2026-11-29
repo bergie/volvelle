@@ -49,15 +49,18 @@ From the PalmOS UI guidelines, which Volvelle adopts verbatim: desktop interface
 
 ROMs must never hardcode absolute pixel coordinates for layout. Instead, ROMs query `Screen/width` and `Screen/height` at startup and on resize events, adapting across three canonical viewport tiers:
 
-| Tier | Reference Hardware | Resolution | Character Grid (Standard `8×16`) | Layout Strategy |
+| Tier | Reference Hardware | Condition & Resolution | Character Grid (Standard `8×16`) | Layout Strategy |
 | --- | --- | --- | --- | --- |
-| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `320 × 240` px | `40 × 15` cells | Single-pane full-screen view; system chrome hidden until invoked. |
-| **Handheld Portrait** | Mobile Web PWA | `360 × 640` – `430 × 932` px | `45 × 40`+ cells | Single-pane vertical list/reader with persistent touch softkey strip. |
-| **Wide / Desktop** | Laptop / Desktop PWA or `uxnemu` | `≥ 800 × 600` px | `≥ 100 × 37` cells | Master-detail split pane (`List` left, `Detail/Editor` right). |
+| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `width ≤ 400 and height ≤ 320` (e.g. `320 × 240` px) | `40 × 15` cells | Single-pane full-screen view; system chrome hidden until invoked. |
+| **Handheld Portrait** | Mobile Web PWA | portrait (`height > width`), `width` `360–430` px | `45 × 40`+ cells | Single-pane vertical list/reader with persistent touch softkey strip. |
+| **Regular** | everything between Compact and Wide | falls out of the two conditions above | scales with the viewport | Single-pane stack navigation; optional bottom softkey bar once touch is detected. |
+| **Wide / Desktop** | Laptop / Desktop PWA or `uxnemu` | `width ≥ 800 and height ≥ 600` px | `≥ 100 × 37` cells | Master-detail split pane (`List` left, `Detail/Editor` right). Foreground ROM gets `H − 16` rows when the `status.rom` strip is shown. |
+
+These conditions are the **normative tier definitions** for the whole doc set (`app.md` §3.4 links here rather than restating them).
 
 ### 2.2 Chrome Discipline & E-Ink Refresh Hygiene
 
-* **Full-Screen Ownership:** The foreground ROM owns the entire `Screen/width × Screen/height` canvas except the `status.rom` strip while that strip is shown. Window borders, title bars, and permanent toolbars are prohibited on Compact displays. System chrome (the `status.rom` strip and per-view command bars) stays **hidden until invoked** with `Esc` tap (§5.2); the host may implement the strip as a resident VM whose viewport is simply not composited while hidden.
+* **Full-Screen Ownership:** The foreground ROM owns the entire `Screen/width × Screen/height` canvas except the `status.rom` strip while that strip is shown. Window borders, title bars, and persistent toolbars — including persistent headers and tag lines — are prohibited on Compact and Regular displays. System chrome (the `status.rom` strip and per-view command bars) stays **hidden until invoked** with `Alt+Space` / `Softkey 2` (hold) (§5.2); the host may implement the strip as a resident VM whose viewport is simply not composited while hidden.
 * **No Continuous Animations:** Blinking cursors, animated spinners, and ticking second hands are forbidden. Progress is shown via discrete step counters (`[2/5]`) or static status labels (`SYNC`).
 * **Partial Refresh Alignment:** On e-ink hosts, UI region redraws align to `8 px` horizontal boundaries where possible to minimize partial-update ghosting.
 
@@ -146,21 +149,22 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | `Alt + Enter` | `Controller/button` `#02` (`B` / Plumb) | Secondary Click / `Alt+Enter` |
 | `Alt + Q` | `Controller/key` `#1b` (`Esc`) | `Esc` |
 | `Tab`, `Enter`, `Backspace`, printable `0x20–0x7e` | Delivered verbatim | Same key |
+| `Ctrl` (T-Deck Max) | **Not present** — the Max keyboard has only `Alt` and `Sym`. `Ctrl` chords are desktop/PWA Tier B conveniences; on the Max every `Ctrl`-chord action MUST also be reachable through the ROM's menu (`Alt+<letter>`) or a tag verb (§5.3). | `Ctrl` |
 
 ### 5.2 Tier A: Host-Intercepted Global Chords (Never Reach ROMs)
 
+Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as `Controller/key` `#1b`, meaning *back / cancel* in every ROM (close modal overlay, exit edit mode, pop view stack; in modal editors, `Esc` exits `INSERT` to `NORMAL` mode first).
+
 | Chord | Action | Behavior |
 | --- | --- | --- |
-| **`Esc` (tap)** *(or `Alt+Q`)* | Toggle System Chrome | Shows/hides the `status.rom` strip (and, in ROMs that hide it, the view's Acme command bar). Second tap dismisses. *(In modal editors, `Esc` exits `INSERT` to `NORMAL` mode first; a second `Esc` toggles the chrome.)* |
-| **`Esc` (hold ≥ `500 ms`)** | Return to `launcher.rom` | Flushes pending `kv`/spool writes and switches immediately to the launcher. |
+| **`Alt+Space`** *(or `Softkey 2` hold)* | Toggle System Chrome | Shows/hides the `status.rom` strip (and, in ROMs that hide it, the view's Acme command bar) and moves keyboard focus to it while shown; a second toggle dismisses the strip and returns focus to the foreground VM. While the strip has focus, `Esc` is delivered to `status.rom`, which exits focus mode. |
+| **`Softkey 1` (hold)** *(or `Alt+Esc` on PWA/desktop, Browser Back gesture)* | Return to `launcher.rom` | Flushes pending `kv`/spool writes and switches immediately to the launcher. |
 | **`Softkey 1–3` (tap)** | Run Menu Item 1–3 | Delivered to the foreground VM as `Controller/key` `#f1`–`#f3`; menu-bar ROMs dispatch positionally (§5.3, §7). |
-| **`Softkey 1` (hold)** | Alias of `Esc` hold | Return to `launcher.rom`. |
-| **`Softkey 2` (hold) / `Alt+Space`** | Toggle Chrome Focus | Moves keyboard focus between the foreground VM and the `status.rom` strip. |
 | **`Softkey 3` (hold)** | Warm Lock | Zeroes Factotum session keys and loads `lock.rom`. |
 | **`Alt + T`** | Cycle 3-Step Font Zoom | Cycles `Compact` → `Standard` → `Large` globally (§4.3). |
 | **`Alt + I`** | Invert Monochrome Polarity | Toggles Day / Night palette (`Index 0` ↔ `Index 1`). |
 
-* **No sync chord:** Radio sync lives in the `status.rom` SPL quick-action strip (`docs/launcher.md` §3.2), not on a global chord — this frees `Alt+S` for ROM menus (Save). |
+* **No sync chord:** Radio sync lives in the `status.rom` SPL quick-action strip (`launcher.md` §3.2), not on a global chord — this frees `Alt+S` for ROM menus (Save). |
 
 ### 5.3 Tier B: Standard `lib/ui.tal` & ROM Chords
 
@@ -169,10 +173,10 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | **`Up / Down / Left / Right`** | Move Selection / Cursor | Navigates list items, widget focus, or text cursor. |
 | **`Tab` / `Shift+Tab`** | Focus Traversal | Moves focus sequentially across interactive `lib/ui.tal` controls. |
 | **`Enter` (`#0d`)** | Primary Action | Activates focused button, toggles checkbox, or opens selected list/spool entry. |
-| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `/sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. |
-| **`Ctrl+C` / `Ctrl+X` / `Ctrl+V`** | Snarf / Cut / Paste | Reads/writes the shared Varvara clipboard (`snarf` buffer); `Ctrl+X` clears the focused field. |
-| **`Ctrl+S`** | Save | Flushes form state to the ROM's working directory (`kv-save` hook). |
-| **`Ctrl+Z` / `Ctrl+Y`** | Undo / Redo | Reserved (planned): reverts or reapplies recent state mutations in memory. |
+| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `/sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
+| **`Ctrl+C` / `Ctrl+X` / `Ctrl+V`** | Snarf / Cut / Paste | Reads/writes the shared Varvara clipboard (`snarf` buffer, bridged to the OS clipboard; `app.md` §4.3); `Ctrl+X` clears the focused field. On the Max, the same actions are menu bindings (`Copy` / `Cut` / `Paste`) and tag verbs. |
+| **`Ctrl+S`** | Save | Flushes form state to the ROM's working directory (`kv-save` hook); on the Max this is the `Save` menu binding (`Alt+S`). |
+| **`Ctrl+Z` / `Ctrl+Y`** | Undo / Redo | Reserved (planned): reverts or reapplies recent state mutations in memory. Desktop/PWA only. |
 | **`Alt + <letter>`** | Run Menu Action | Executes the entry bound to that letter in the active view's manifest menu (§7): Psion-style flat single-level shortcuts (`Alt+E` Edit, `Alt+S` Save, `Alt+N` New). Letters follow the first-letter convention and are unique within a menu; `H`, `J`, `K`, `L`, `Q`, `T`, `I` are reserved by HAL synthesis and Tier A chords. Bindings live in the ROM's manifest table (§8.1) and are never remapped by users. |
 | **`Softkey 1–3` (tap, T-Deck)** | Run Menu Item 1–3 | Positional dispatch of the first three visible menu-bar entries; touch hosts instead tap the word directly (§5.4). |
 | **Printable Keys (`0x20–0x7e`)** | Type-to-Filter / Input | When a `LIST` or `launcher.rom` has focus, typing filters items live (Niagara-style). When a `TEXT` field has focus, inserts characters. |
@@ -191,7 +195,7 @@ All wireframes below illustrate the Compact `320 × 240` px viewport at Standard
 
 ### 6.1 `status.rom` (`W × 16` Top Strip)
 
-The resident system telemetry strip: a `W × 16` viewport at the top of the screen in the dual-VM host. `Esc` tap toggles its visibility; peripheral alerts (`GPIO7` ring indicator, unread spool arrival) raise it automatically. Occupies `y: 0..15` (`Row 0`):
+The resident system telemetry strip: a `W × 16` viewport at the top of the screen in the dual-VM host. `Alt+Space` / `Softkey 2` (hold) toggles its visibility (§5.2); peripheral alerts (`GPIO7` ring indicator, unread spool arrival) raise it automatically. Occupies `y: 0..15` (`Row 0`):
 
 ```text
 0123456789012345678901234567890123456789
@@ -208,7 +212,7 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 
 ### 6.2 `launcher.rom` (Niagara-Style Homescreen)
 
-Boot target and `Esc`-hold destination. A vertical app list populated from the host's installed-app registry with instant type-to-filter input. The launcher renders **no title bar of its own** — the top strip belongs to `status.rom` — and carries a static hint bar on the last grid row:
+Boot target and `Softkey 1`-hold / `Alt+Esc` destination. A vertical app list populated from the host's installed-app registry with instant type-to-filter input. The launcher renders **no title bar of its own** — the top strip belongs to `status.rom` — and carries a static hint bar on the last grid row:
 
 ```text
 0123456789012345678901234567890123456789
@@ -229,10 +233,10 @@ Boot target and `Esc`-hold destination. A vertical app list populated from the h
 ```
 
 * **Interaction Rules:**
-* Typing `[a-z0-9-]` immediately filters the list (`> lx` narrows to `LXMF Mail`); `Backspace` pops a character; `Esc` clears the filter, and `Esc` on an empty filter exits to the host.
+* Typing `[a-z0-9-]` immediately filters the list (`> lx` narrows to `LXMF Mail`); `Backspace` pops a character; `Esc` clears the filter, and `Esc` on an empty filter exits to the host (`Esc` is the launcher's *back* — at the top level, back means exit).
 * `Up/Down` (`Alt+K/J`) moves the inverted selection row; `Enter` launches the highlighted ROM in `< 50 ms`. With zero matches, `Enter` plumbs the filter text to `/sys/plumb` instead.
 * `Button B` plumbs the selected app id. Right-aligned badge counts reflect live Maildir/RRCP spool activity without opening the app (M1 web host: badge column reserved, unpopulated).
-* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided; on `/sys` hosts each row may additionally render a `160×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `docs/launcher.md` §4).
+* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided; on `/sys` hosts each row may additionally render a `160×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `launcher.md` §4).
 
 ### 6.3 `phone.rom` (Cellular Voice & SMS Client)
 
@@ -240,8 +244,6 @@ Single-purpose interface over the `/sys/radio/cell` state files and the `sms` RR
 
 ```text
 0123456789012345678901234567890123456789
-phone  cell:4G-OK               [alt+n]
-----------------------------------------
 [ +64 21 555 0192  "Berth 14 free" 1 ]
   Harbourmaster     12m ago
   +64 9 430 1200    "Parts ready"
@@ -261,7 +263,7 @@ phone  cell:4G-OK               [alt+n]
 
 ### 6.4 `lock.rom` (Idle Lock Screen & Passive Telemetry)
 
-Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`docs/launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — both write to `/sys/factotum/ctl`, and a failed unlock flashes an inverted `[invalid key]` bar.
+Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — ring alignment is a **screen relock only**: it writes to `/sys/factotum/ctl` and succeeds only while the session key is still resident in PSRAM; once keys are zeroed (warm lock, deep sleep), only the passphrase unlock is accepted (`launcher.md` §5.2). A failed unlock flashes an inverted `[invalid key]` bar.
 
 ```text
 0123456789012345678901234567890123456789
@@ -292,9 +294,9 @@ Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-i
 3. **Zero-Modal Auto-Save:** Widgets write mutations immediately to memory and flush to `kv` (`kv-save`/`kv-load` in the ROM's working directory) on idle/blur/exit. Confirmation dialogs (`"Are you sure?"`) are restricted exclusively to **irreversible destructive actions** (e.g., wiping cryptographic keys or purging unsent spools) — the "dangerous commands may require more user action" clause of §1.3.
 4. **Toasts over Dialogs:** Transient status feedback (`ui/toast`, e.g. `[ SNARFED ]`, `Sent to /sys/plumb`) renders in the chrome for a bounded frame count instead of acknowledgement dialogs.
 5. **Static Memory Footprint:** All widget tables, `LIST` row pointers, and `TEXT` buffers are statically allocated within the ROM's `64 KB` address space at assembly time.
-6. **Hint Bar / Menu Bar:** ROMs declare a static hint string rendered on the last grid row (e.g. `type  enter open  esc exit`), surfacing the one-tap primary commands per §1.3; a title bar is drawn only when a ROM owns the full canvas.
+6. **Hint Bar / Menu Bar:** ROMs declare a static hint string rendered on the last grid row (e.g. `type  enter open  esc exit`), surfacing the one-tap primary commands per §1.3. No persistent title bars exist anywhere: chrome is summoned (§2.2), and Large-tier panes may carry persistent Acme tag lines (`app.md` §4.2) — those are command bars, not titles.
 7. **Graphical Primitives:** `lib/ui.tal` exposes 1-bit drawing helpers (`fill`, `frame`, dotted underline, check) alongside the widgets; ROMs compose pictographs from these shared routines instead of ASCII art, and hosts blit Netpbm `P4` bitmaps (e.g., `widget.pbm`) directly (§2.3).
-8. **Menu Bar (`lib/menubar.tal`, its own module):** A standalone library — no `lib/ui.tal` dependency — so ROMs without the forms toolkit still carry a menu bar. It renders the active view's manifest category (§8.1) on the bottom bar as visible entries — verb words with their binding letter, Psion-style (wireframes mark the binding with a capital: `cAll` = `Alt+A`) — and owns that row. It is user-editable Acme-style: editing the line changes which entries are visible and in what order (persisted per view in `prefs.tsv`, per `docs/app.md` §4.2) — never the bindings themselves. The visible category follows the active view or mode (list, edit, preview). Dispatch paths: `Alt+<letter>`, softkey tap 1–3 positionally, and direct word tap on touch hosts (§5.4); rare or argument-taking actions stay in the per-view command bar (§1.3). ROMs using both libraries give the bottom row to `menubar.tal` and keep form widgets off it.
+8. **Menu Bar (`lib/menubar.tal`, its own module):** A standalone library — no `lib/ui.tal` dependency — so ROMs without the forms toolkit still carry a menu bar. It renders the active view's manifest category (§8.1) on the bottom bar as visible entries — verb words with their binding letter, Psion-style (wireframes mark the binding with a capital: `cAll` = `Alt+A`) — and owns that row. It is user-editable Acme-style: editing the line changes which entries are visible and in what order (persisted per view in `prefs.tsv`, per `app.md` §4.2) — never the bindings themselves. The visible category follows the active view or mode (list, edit, preview). Dispatch paths: `Alt+<letter>`, softkey tap 1–3 positionally, and direct word tap on touch hosts (§5.4); rare or argument-taking actions stay in the per-view command bar (§1.3). ROMs using both libraries give the bottom row to `menubar.tal` and keep form widgets off it.
 
 ---
 

@@ -1,14 +1,14 @@
-Platform Component Set & RRCP Spool Specification (90K draft)
+Platform Component Set & RRCP Spool Specification (100K)
 =============
 SPDX-License-Identifier: CC0-1.0
-Status: Volvelle platform specification at Kelvin degree 90K (draft), following Kelvin versioning (https://wiki.xxiivv.com/site/kelvin_versioning.html): strictly cooler than the Volvelle platform (100K) it defines, strictly warmer than Varvara (80K) it depends on.
+Status: Volvelle platform specification at Kelvin degree 100K, following Kelvin versioning (https://wiki.xxiivv.com/site/kelvin_versioning.html): the Volvelle specifications and platform ship together as one 100K layer, strictly cooler than the utility bundles (128K) they support and strictly warmer than Varvara (80K) they depend on.
 1. Runtime Parity & Type Model (MicroFlo & NoFlo 2.x)
  * MicroFlo-Compatible Port Types: Every port uses one of six wire-safe types representable identically in MicroFlo's C++ Packet union and NoFlo 2.x MsgPack streams:
    * Bang: stateless pulse/trigger (void).
    * Bool: true or false.
    * Int: signed 32-bit integer (-2147483648 to 2147483647).
    * Byte: unsigned 8-bit integer / enum (0..255).
-   * Str: bounded UTF-8 string (max 64 bytes in static C++ slot; used for keys, hashes, labels, paths).
+   * Str: bounded UTF-8 string (max 255 bytes; a uint8 length prefix bounds MicroFlo's static C++ slot; used for keys, hashes, labels, paths). Individual components may declare tighter caps where their semantics demand it (e.g. msg/GetStr field values, as specified in their sections).
    * Bytes: length-delimited binary slice (max 512 bytes on wire, 2048 bytes at mailbox boundary) carrying MsgPack-encoded maps/arrays or raw binary data.
  * Firing Semantics (latch vs. trigger):
    * (latch) inport: Stores the incoming value in component state without producing output. Initial Information Packets (IIPs) target (latch) ports at network start.
@@ -48,6 +48,8 @@ All comparisons operate on signed Int (32-bit).
 | math/StrEqual | expected (Str) | value (Str) | match (Bool), yes (Bang), no (Bang) | Exact string equality check (useful for routing command names or status labels). |
 | math/Add | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a + b (for offsets, counters, pagination). |
 | math/Sub | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a - b. |
+| math/Mul | b (Int, def 1) | a (Int) | out (Int) | Saturating 32-bit a * b. |
+| math/Div | b (Int, def 1) | a (Int) | out (Int), error (Bytes) | Saturating 32-bit truncating integer division a / b; b == 0 is an error envelope with code 2 (ERR_BAD_INPUT). |
 | math/Clamp | min (Int), max (Int) | value (Int) | out (Int) | Clamps value into [min, max]. |
 | math/Count | reset (Bang), step (Int, def 1) | inc (Bang) | count (Int) | Increments counter by step on inc, resets to 0 on reset. |
 3. MsgPack Record Codecs (msg/*)
@@ -55,7 +57,7 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
 | msg/GetInt | key (Str) | record (Bytes) | value (Int), missing (Bang), error (Bytes) | Extracts signed integer field key from MsgPack map. |
-| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 64 B if longer). |
+| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 255 B if longer). |
 | msg/GetBool | key (Str) | record (Bytes) | value (Bool), missing (Bang), error (Bytes) | Extracts boolean field key. |
 | msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bang), error (Bytes) | Extracts binary field key. |
 | msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Byte|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
@@ -63,11 +65,11 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 
 Component semantics for the msg/* set, normative for both variants:
  * Records are MsgPack maps at the graph level; their representation follows §1 (decoded objects on NoFlo, wire bytes on MicroFlo) and only msg/* and mailbox/* ports may encode or decode them.
- * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 64 bytes so the encoded form never exceeds the limit.
+ * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 255 bytes so the encoded form never exceeds the Str limit.
  * SetField replaces or adds the key and emits the updated record; an empty key or non-scalar-key record is an error (code 2); a record whose encoded form exceeds 512 bytes is an error with code 4 (ERR_LIMIT). The emitted record is the decoded map per §1; the 512-byte check still guarantees wire parity with the MicroFlo variant.
  * PackList emits the accumulated array when a `flush` fires or when the latched `maxItems` is reached (then clears its state); a flush on an empty accumulator emits an empty array; `maxItems` outside 1..255 is an error (code 2). Items that are not MsgPack maps are an error (code 2).
 4. ROM Boundary & Formatting (mailbox/*, format/*)
-mailbox/* components are the graph-side face of the ROM-boundary spool directories (uxn-utility.md §7.6): mailbox/Watch drains plaintext <seq>.msg job files from a spool/out/ route and emits them as validated MsgPack maps; mailbox/Publish serializes a MsgPack map back into a plaintext <seq>.msg response in spool/in/ (key: value headers, flat body, --end-- terminator, 2048 B max, 32 pending files max). The port inport carries the route name as advertised in spool/ctl (e.g. mail/imap). MsgPack records exist only inside graphs; the ROM only ever sees the plaintext format.
+mailbox/* components are the graph-side face of the ROM-boundary spool directories (utility.md §7.6): mailbox/Watch drains plaintext <seq>.msg job files from a spool/out/ route and emits them as validated MsgPack maps; mailbox/Publish serializes a MsgPack map back into a plaintext <seq>.msg response in spool/in/ (key: value headers, flat body, --end-- terminator, 2048 B max, 32 pending files max). The port inport carries the route name as advertised in spool/ctl (e.g. mail/imap). MsgPack records exist only inside graphs; the ROM only ever sees the plaintext format.
 mailbox/Watch
  * (latch): port (Str), schema (Str)
  * (trigger): poll (Bang)
@@ -125,8 +127,13 @@ Folder-sync conventions for rrcp/ScanTree and rrcp/ApplyDelta, normative for bot
  * ScanTree walks the share on `scan`, bumps version vectors for content changes, tombstones vanished files, persists the index, and emits the sync-manifest payload (sorted `path=` ndb lines) on `manifest` with the count of entries this scan changed on `pending`.
  * ApplyDelta dispatches three delivery shapes: `#! rncp-file` / `#! rncp-del` records are applied to the share (`synced` = applied files, `.sync-conflict-*` losers listed on `conflict` as a MsgPack array of paths); a newline-delimited path list is a sync-pull request answered with the file delta on `enqueue`; `path=` manifest lines are compared against the local index, producing a sync-pull request and/or a push delta on `enqueue` (one job per packet) and incomparable version vectors on `conflict`.
  * Both components keep the share index durable: it is written back after every scan and delivery.
-| fbp/BridgeHost | sigHash (Str), link (Byte) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Byte), error (Bytes) | Bridges companion graph exported ports over rns/* (uxn-utility.md §7.13) with sig_hash check and retained state replay. |
-| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer Dacar grant + monotonic HLC clock (uxn-utility.md §10, Dacar access control). |
+
+### 6.1 Host-link, Dacar & Factotum components (fbp/*, dacar/*, factotum/*)
+
+| Component | (latch) Inports | (trigger) Inports | Outports | Action |
+|---|---|---|---|---|
+| fbp/BridgeHost | sigHash (Str), link (Byte) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Byte), error (Bytes) | Bridges companion graph exported ports over rns/* (utility.md §7.13) with sig_hash check and retained state replay. |
+| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer Dacar grant + monotonic HLC clock (utility.md §10, Dacar access control). |
 | factotum/Sign | user (Str), scope (Str) | digest (Bytes, 32 B SHA-256) | sig (Bytes, 64 B), error (Bytes) | Signs a SHA-256 digest with the user's Ed25519 key via the host Factotum engine in memory (D20, A41); private keys never leave the keystore. |
 | factotum/Verify | pub (Str, 64-hex) | signed (Bytes — 64 B signature + 32 B digest) | valid (Bool), error (Bytes) | Verifies an Ed25519 signature against a public key. |
 | factotum/Seal | dest (Str, 32-hex), user (Str) | payload (Bytes) | sealed (Bytes), error (Bytes) | Seals a canonical LXMF payload into a single-use paper message (ephemeral X25519 + HKDF, Ed25519-signed) addressed to dest. |
@@ -175,8 +182,11 @@ Streaming conventions for this section (apply to every `data`/`end` input below)
 | codec/Inflate | — | data (Bytes), end (Bang) | out (Bytes), done (Bang), error (Bytes) | DEFLATE (raw, RFC 1951) decoder in puff style: no decode tables, no heap, fixed 32 KB sliding window in component state; emits decompressed chunks. |
 | xml/Scan | — | data (Bytes), end (Bang) | event (Bytes), done (Bang), error (Bytes) | Streaming XML tokenizer: emits MsgPack event records {type Byte: 0 open, 1 close, 2 text, 3 pi, 4 comment; name Str; attrs Bytes MsgPack map; text Str} with the five built-in XML entities and numeric references resolved in `text`; no DOM, no namespace resolution, no validation beyond well-formedness. |
 | data/Dict | maxEntries (Byte, def 32) | put (Bytes MsgPack [key, value]), get (Str key), clear (Bang) | value (Str), missing (Bang), stored (Bang), count (Byte) | Bounded in-memory string dictionary: `put` stores/replaces one entry, `get` emits the value or `missing`; used for manifest id-to-href joins, config keys, contact lookup. |
+| data/ListLen | — | list (Bytes MsgPack array) | len (Int), error (Bytes) | Emits the number of entries in a MsgPack array (drives iteration loops together with math/Count and math/Compare). |
+| data/ListGet | index (Int, def 0) | list (Bytes MsgPack array) | item (Bytes), missing (Bang), error (Bytes) | Emits the entry at the latched index as a Bytes record; an out-of-range index emits `missing`. Iteration increments the index via math/Add and re-triggers. |
 | doc/HtmlText | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Converts semantic HTML/XHTML to plain text with a fixed mapping (not configurable): h1..h6 → `#`..`######` heading lines, p → paragraph blank line, br → newline, blockquote → `> ` prefix, hr → `* * *`, em/i → `<i>..</i>`, strong/b → `<b>..</b>`, tables flattened to rows with `|` separators; drops style/script/head/nav content and all attributes; output UTF-8, one paragraph per line group. |
 | text/FoldAscii | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Folds UTF-8 to ASCII for 256-glyph bitmap renderers: Latin letters via built-in transliteration table (e→e, ö→o, ...), typographic punctuation (quotes→straight, dashes, ellipsis), control characters other than newline dropped, anything else → `?`. |
+| text/Concat | prefix (Str, def ""), suffix (Str, def "") | in (Str) | out (Str), error (Bytes) | Emits `prefix + in + suffix` (Str, bounded to 255 B; overflow is an error with code 4). Path and label assembly without custom components. |
 | image/JpegDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | Baseline sequential JPEG decode (no FPU required); inputs above either latch bound are rejected before decode; emits one `raster` record {width Int, height Int, stride Int, format Byte 0=8-bit greyscale} then row-order greyscale `pixels` chunks. |
 | image/PngDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | PNG decode (greyscale/RGB inputs greyscaled; reuses codec/Inflate internally for image data; interlaced rejected); emits the same `raster` + `pixels` stream shape as image/JpegDecode. |
 | image/Thumbnail | width (Int, def 96), height (Int, def 128) | data (Bytes — first packet a `raster` record, then `pixels` chunks), end (Bang) | meta (Bytes), pbm (Bytes), done (Bang), error (Bytes) | Box-filter downscale of a greyscale raster to the latch target (aspect-preserving, letterboxed on greyscale-0 paper), Floyd–Steinberg dithering to 1 bit with a 2-row error buffer, and Netpbm P4 encoding (`meta` record with final dims, then `pbm` chunks of the P4 byte stream). |
@@ -186,7 +196,8 @@ Graph pattern: ePub distillation without an ePub component —
 mailbox/ReadBlob ──▶ codec/ZipRead ──┬─ stored ──────────────────────┐
                     │                └─ deflate ─▶ codec/Inflate ──┤─▶ (container.xml path: xml/Scan → entry into META-INF; OPF path: xml/Scan → data/Dict for id→href, spine order assembled with msg/* + flow/Switch)
                     └─ error ─▶ ...
-OPF spine ─▷ per-chapter: content ─▶ doc/HtmlText ─▶ text/FoldAscii ─▶ mailbox/WriteBlob (books/<id>/NNN.txt)
+OPF spine (MsgPack array) ─▷ data/ListLen (loop bound) + data/ListGet (entry, index incremented per round via math/Add)
+per-chapter: content ─▶ doc/HtmlText ─▶ text/FoldAscii ─▶ text/Concat (prefix "books/<id>/", chapter filename from the zip entry name) ─▶ mailbox/WriteBlob (books/<id>/<entry>.txt)
 cover ─▷ image/JpegDecode or image/PngDecode ─▶ image/Thumbnail ─▶ mailbox/WriteBlob (cover.pbm)
 ```
 The EPUB-specific logic (container.xml lookup, OPF spine/manifest correlation, cover-property selection, archive ordering) is pure graph wiring over these verbs; no component in this section mentions any document format above the container/codec level.

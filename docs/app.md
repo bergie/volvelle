@@ -1,7 +1,6 @@
-<!-- SPDX-License-Identifier: EUPL-1.2 -->
-# Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`90K`)
+# Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`)
 
-*Status: Volvelle UI & ROM convention (`90K`). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: https://wiki.xxiivv.com/site/varvara.html). Host graphs, RRCP spools, and Factotum contracts are defined in `uxn-utility.md` (`90K`).*
+*Status: Volvelle UI & ROM convention (`100K`). License: CC0 1.0 Universal (Public Domain). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: https://wiki.xxiivv.com/site/varvara.html). Host graphs, RRCP spools, and Factotum contracts are defined in `utility.md` (`100K`).*
 
 ## 1. Purpose and design targets
 
@@ -12,9 +11,9 @@ These guidelines describe how to write Varvara ROMs that:
 3. **Progressively enhance** across smartphones (touch + optional keyboard) and laptops/desktops (tiled multi-column layouts + pointer) using the exact same ROM binary.
 4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and **Plan 9 Acme** (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
 
-### Kelvin versioning (`90K`)
+### Kelvin versioning (`100K`)
 
-- Everything Volvelle follows **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications `90K` $<$ Volvelle platform `100K` (`0064`) $<$ utility bundles (`128K`).
+- Everything Volvelle follows **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications and platform, which ship together as one `100K` (`0064`) layer and cool together $<$ utility bundles (`128K`).
 - Declare Varvara `80K` in metadata field `56` (`0050`) and the target Volvelle platform degree in metadata field `57` (`0064`).
 
 ## 2. Core principles
@@ -50,9 +49,9 @@ Adapt at runtime from `Screen/width`, `Screen/height`, and observed `Mouse` even
 
 | Tier | Target & Condition | Inspiration & Behaviour |
 | --- | --- | --- |
-| **Compact** | **T-Deck Max** (`width <= 400` and `height <= 320`, e.g., `320x240`) | **PalmOS style:** Single full-screen pane at a time; Row 0 inverted header (`App/Account ▾` + `[ STATUS ]`); Row 1 per-view editable Acme tag line; no permanent footer or window borders; transient `?` shortcut overlay; 100% keyboard-driven (no trackball, no pointer affordances). |
-| **Regular** | **Smartphone** (`400 < width < 640`, or portrait `height > width`) | **Psion EPOC style:** In portrait, keeps single-pane stack navigation with more visible rows and an optional bottom softkey bar (`New  Reply  Sync  Menu`) once touch input is detected. In landscape (`width >= 480`), splits into two panes (list + preview/detail). |
-| **Large** | **Laptop / Desktop** (`width >= 640` and `height >= 480`) | **Plan 9 Acme style:** Multi-column tiled layout (account/folder tree + list + reader/editor open simultaneously); each pane carries its own editable/executable 1-row Acme tag line and 1-cell scrollbar track; full pointer + keyboard support. |
+| **Compact** | **T-Deck Max** (`width <= 400` and `height <= 320`, e.g., `320x240`) | **PalmOS style:** Single full-screen pane at a time; content owns the whole canvas — no persistent header, tag line, or footer (chrome discipline, HIG §2.2); `:` summons the per-view command bar, `?` the shortcut overlay; 100% keyboard-driven (no trackball, no pointer affordances). |
+| **Regular** | **Smartphone** (`400 < width < 800`, or portrait `height > width`) | **Psion EPOC style:** Single-pane stack navigation with more visible rows and an optional bottom softkey bar (`New  Reply  Sync  Menu`) once touch input is detected; landscape viewports below the Large threshold stay single-pane. |
+| **Large** | **Laptop / Desktop** (`width >= 800` and `height >= 600`, per HIG §2.1) | **Plan 9 Acme style:** Multi-column tiled layout (account/folder tree + list + reader/editor open simultaneously); each pane carries its own persistent editable/executable 1-row Acme tag line and 1-cell scrollbar track; full pointer + keyboard support. |
 
 ### 3.5 Scaling up
 
@@ -66,34 +65,36 @@ When extra space appears, apply it in this order:
 
 ### 4.1 Universal keyboard bindings
 
-Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home) and characters in `Controller/key`. Because hardware keyboards vary (and T-Deck Max has no trackball), every action must be reachable via plain keys or simple Ctrl chords:
+Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home) and characters in `Controller/key`. Hardware keyboards vary — the T-Deck Max has no Ctrl key, only `Alt` and `Sym` (HIG §5.1) — so every action must be reachable from plain keys and the ROM's manifest menu (`Alt+<letter>`, HIG §5.3). `Ctrl` chords are desktop/PWA conveniences that always have a menu or tag-verb equivalent:
 
 | Action | Binding | Behaviour |
 | --- | --- | --- |
-| Move selection / cursor | `Up` / `Down` / `Left` / `Right` (`J` / `K` when not editing text) | Moves list cursor or text caret; scrolls viewport smoothly. |
+| Move selection / cursor | `Up` / `Down` / `Left` / `Right` | Moves list cursor or text caret; scrolls viewport smoothly. On the Max the host synthesizes arrows from `Alt+H/J/K/L` (HIG §5.1); printable keys are never movement — they type-to-filter (HIG §5.3). |
 | Activate / open | `Enter` | Opens selected item, toggles checkbox, or executes active Acme tag command. |
 | Back / dismiss | `Esc` | Closes modal overlay, exits tag-line edit mode, or pops view stack. |
-| Cycle focus / switch account | `Tab` / `Shift+Tab` | Cycles focus between panes/fields; `Alt+1..9` or header trigger switches accounts (`internet` / `winlink`). |
-| Jump to Acme tag line | `:` (outside text inputs) or `Ctrl+T` | Moves focus to the active view's editable Acme tag line so verbs can be selected or arguments typed. |
+| Cycle focus / switch account | `Tab` / `Shift+Tab` | Cycles focus between panes/fields; `Alt+1..9` or the account picker (menu / command bar) switches accounts (`internet` / `winlink`). |
+| Jump to Acme tag line | `:` (outside text inputs) or `Ctrl+T` | Summons the active view's Acme command bar and focuses its editable side so verbs can be selected or arguments typed (§4.2). |
 | Shortcut overlay | `?` (outside text inputs) or `Ctrl+/` | Draws a centered 1px-bordered Psion/Palm shortcut reference modal; `Esc` or `?` dismisses and restores screen. |
-| Copy / Cut / Paste | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Reads/writes `.snarf` across text fields, readers, list rows, and tag lines (§4.3). |
+| Copy / Cut / Paste | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` (desktop/PWA); on the Max the same actions are menu bindings (`Copy` / `Cut` / `Paste`, HIG §5.3) | Reads/writes `.snarf` across text fields, readers, list rows, and command bars (§4.3). |
 
 ### 4.2 Per-view user-editable Acme tag lines
 
-Inspired by **Plan 9 Acme**, every view renders a 1-row editable command bar directly below the top status bar (Row 1 in Compact/Regular, or top of each pane in Large):
+Inspired by **Plan 9 Acme**, every view owns a 1-row editable command bar. On Compact/Regular it is **hidden until summoned** with `:` (chrome discipline, HIG §2.2) and renders as a transient bottom row; Large-tier panes carry it persistently at the top of each pane. Structure:
 
 - **Structure:** `<read-only-context> | <editable-verbs-and-args>`
   - Example (Mail Inbox): `internet/inbox | Sync  Compose  Filter  Snarf  Del`
   - Example (LXMF Thread): `4d12a8.. | Send  PaperSeal  SyncProp  Snarf`
   - Example (Weather): `Kawau 48h | ReqGrib 72h  Baro  Snarf`
-- **Keyboard execution:** Pressing `:` (or `Ctrl+T`) focuses the editable right side of the tag line. Moving the cursor onto a verb (or selecting a multi-word phrase like `ReqGrib 96h`) and pressing `Enter` executes that verb against the current view/selection, then returns focus to the content pane. Typing appends arguments directly (e.g., `Filter from:mark` + `Enter`).
+- **Keyboard execution:** Pressing `:` (or `Ctrl+T` on desktop/PWA) summons the command bar with focus on the editable right side. Moving the cursor onto a verb (or selecting a multi-word phrase like `ReqGrib 96h`) and pressing `Enter` executes that verb against the current view/selection, then dismisses the bar and returns focus to the content pane. Typing appends arguments directly (e.g., `Filter from:mark` + `Enter`). `Esc` dismisses the bar without executing.
 - **Pointer execution (Regular/Large):** Tapping or middle-clicking any word in the tag line executes that verb immediately.
 - **Persistence:** Each view initializes its tag line from ROM defaults; users may edit/customize each view's tag line, and changes persist per view in `prefs.tsv` when saved.
 - **Overflow:** On 40-column screens, long tag lines scroll horizontally with a `>` overflow glyph at column 39.
 
-### 4.3 Universal plaintext clipboard (`.snarf`)
+### 4.3 Host-level plaintext clipboard (`.snarf`)
 
-Every utility MUST support universal plain-text copy and paste via the `.snarf` file in the working directory:
+Every utility MUST support universal plain-text copy and paste through `.snarf`, the host-level clipboard:
+
+- **Scope:** On Volvelle hosts, the `.snarf` file in the ROM's working directory is a host-managed bridge to the **single system clipboard**, shared across all running ROMs and synced with the OS clipboard (PWA: `navigator.clipboard`; desktop: system selection). Cross-ROM clipboard transfer is a deliberate user-level action, not a capability channel: no secrets ever enter `.snarf` (`utility.md` §5.13), and Factotum capabilities never flow through it. On bare `uxnemu`, `.snarf` is an ordinary file in the working directory — copy/paste still works within the ROM.
 
 - **Format:** Raw UTF-8 / printable ASCII plain text with no headers, no `--end--` terminator, and no trailing NUL bytes, ensuring compatibility with stock Varvara ROMs (*Left*, *Nebu*, *Notepad*).
 - **Bounds:** Cap clipboard buffers at **4096 bytes**. If `.snarf` exceeds 4096 bytes on paste, read the first 4096 bytes and show a transient `[ SNARF TRUNCATED 4K ]` status badge.
@@ -101,7 +102,7 @@ Every utility MUST support universal plain-text copy and paste via the `.snarf` 
   - In a **text input / editor**: copies the active selection (or current line if no selection is active).
   - In a **read-only reader**: copies the active selection (or the entire visible message/record body if nothing is selected).
   - In a **list / table view**: copies the primary value of the highlighted row (e.g., destination hash, message ID, URL, or line text).
-- **Feedback:** On successful write to `.snarf`, briefly show `[ SNARFED ]` in the right side of Row 0 until the next key/timer tick.
+- **Feedback:** On successful write to `.snarf`, briefly show `[ SNARFED ]` as a transient inverted badge at the top-right of the content area until the next key/timer tick.
 
 ## 5. Typography, themes, and visual style
 
@@ -127,8 +128,8 @@ Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `ven
 ### 5.3 Shared UI primitives (`rom/lib/ui.tal` & `rom/lib/snarf.tal`)
 
 Utilities assemble their UI from small, zero-allocation Uxntal primitives using static structs:
-- `ui-header ( title* status* -- )`: Renders Row 0 inverted bar with Palm-style view/account trigger on the left and status badge (`[ LINK ]`, `[ STANDALONE ]`, `[ SNARFED ]`) on the right.
-- `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Row 1 Acme tag line (`prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
+- `ui-header ( title* status* -- )`: Renders the transient inverted title/status bar — in the toast position or while chrome is invoked — with a Palm-style view/account trigger on the left and status badge (`[ LINK ]`, `[ STANDALONE ]`, `[ SNARFED ]`) on the right; never rendered as a persistent row.
+- `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Acme command line (summoned with `:` in Compact/Regular, persistent per pane in Large; `prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
 - `ui-list ( list-struct* -- )`: Virtualized scrolling list over `.tsv` or directory buffers with inverted selection bar and 1-column right-edge scrollbar track.
 - `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with `.uf2` width-table wrapping and `.snarf` clipboard hooks.
 - `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
@@ -143,7 +144,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 
 ### 7.1 Metadata
 
-Register metadata as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes:
+The metadata structure is canonical in **HIG §8**; register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes:
 
 ```uxntal
 |0100
@@ -170,18 +171,19 @@ Register metadata as the **very first instruction** at `|0100` (`;meta #06 DEO2`
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
+- **Budget the `64 KB` address space.** Plan static allocations before adding atlases and buffers: a full 256-glyph `8x16` atlas costs ~`4 KB` (~`2 KB` at `8x8`; `16x24` and `16x16` display atlases ship as subsets), the `.snarf` buffer is `4096` bytes, and every bounded text/list buffer should stay ≤ `2 KB`. Keep total static buffers under ~`12 KB` beyond code so ROMs remain small and auditably static (HIG §7.5).
 - **Declare Forth-style stack signatures** `( before -- after )` on every routine.
 - **Generate `.uf2` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
 - **Verify non-UI logic headless via TAP** (`ok` / `not ok` to Console `0x18`, exit via `0x0f`) under `uxncli`.
 
 ## 9. Testing checklist
 
-- [ ] `320x240` Compact tier: 100% keyboard-driven, no mouse, no trackball assumed, dirty-row redraws verified
+- [ ] `320x240` Compact tier: 100% keyboard-driven, no mouse, no trackball assumed, no persistent header/tag line (chrome hidden until invoked), dirty-row redraws verified
 - [ ] Regular tier (smartphone portrait & landscape, touch softkeys) and Large tier (laptop tiled Acme columns + pointer)
 - [ ] Resizing while running recomputes layout cleanly
 - [ ] Monochrome / two-tone legibility with and without `.theme`
-- [ ] Per-view Acme tag line editing, argument entry, and token execution via keyboard (`:` + `Enter`) and pointer
-- [ ] Universal `.snarf` copy/cut/paste (`Ctrl+C`/`X`/`V` and `Snarf` tag verb) works in inputs, readers, and lists up to 4096 bytes
+- [ ] Per-view Acme command bar: `:` summon/dismiss, argument entry, and token execution via keyboard and pointer
+- [ ] Universal `.snarf` copy/cut/paste (`Ctrl+C`/`X`/`V` and `Snarf` tag verb; menu bindings on the Max) works in inputs, readers, and lists up to 4096 bytes
 - [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
 - [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`)

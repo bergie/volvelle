@@ -42,12 +42,12 @@ To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboa
 | Physical Input (T-Deck Max) | Physical Input (PWA / Desktop) | Varvara Event Delivered | Target VM & Action |
 | --- | --- | --- | --- |
 | `Alt + H / J / K / L` | `ArrowLeft/Down/Up/Right` or `Alt+HJKL` | `Controller/button` bits `0x40 / 0x20 / 0x10 / 0x80` (suppressing printable ASCII key) | Active VM directional navigation |
-| `Esc` (tap) | `Esc` | Host intercept → toggles `status.rom` strip visibility (and per-view command bars) | Reveal/hide system chrome (HIG §5.2); modal ROMs consume the first `Esc` themselves |
+| `Esc` (tap) | `Esc` | Delivered verbatim to the focused VM (`Controller/key` `0x1b`) | Back / cancel inside the ROM (HIG §5.2); never host-intercepted |
 | `Softkey 1–3` (tap) | Browser touch softkey strip | Host intercept → delivers `Controller/key` `#f1`–`#f3` to the focused VM | Positional menu-bar action (HIG §5.3, §7) |
-| `Esc` (hold ≥ 500 ms) or `Softkey 1` (hold) | `Esc` hold, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `/sys/roms/launcher.rom` into VM #2 | Return to Launcher |
-| `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → toggles keyboard focus between VM #2 and VM #1 | Focuses/unfocuses `status.rom` zone selector |
+| `Softkey 1` (hold), or `Alt+Esc` (PWA/desktop) | `Alt+Esc`, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `/sys/roms/launcher.rom` into VM #2 | Return to Launcher |
+| `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → shows/hides the `status.rom` strip and toggles keyboard focus between VM #2 and VM #1 | Toggle system chrome (HIG §5.2) |
 | `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `/sys/roms/lock.rom` | Immediate warm lock & sleep card |
-| Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`), `Esc` (`0x1b`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
+| Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
 | Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
 
 ---
@@ -149,7 +149,8 @@ watch:FORENOON
 
 * `/sys/factotum/ctl` (read/write):
 * Read returns `locked` or `unlocked <principal-id>`.
-* Write `unlock <passphrase>` or `ring <d0> <d1> <d2>` derives the session key into PSRAM/memory and unlocks the system.
+* Write `unlock <passphrase>` derives the session key into PSRAM/memory and unlocks the system.
+* Write `ring <d0> <d1> <d2>` is a **screen relock only**: it unlocks from the session key already resident in PSRAM (aligning the volvelle rings, `4096` combinations). When no session key is resident — after a warm lock (`lock` zeroes the keys) or deep sleep — the write is refused and only the passphrase unlock is accepted.
 * Write `lock` zeroes session keys and transitions the host to `lock.rom`.
 
 
@@ -166,7 +167,7 @@ watch:FORENOON
 
 ### 3.1 Geometry & Visual Layout (`W × 16`)
 
-`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Esc` tap toggles it (HIG §5.2). No home button is rendered; `Esc` held ≥ 500 ms or Softkey 1 (hold) returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
+`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Alt+Space` / `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered; `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 ```text
 0123456789012345678901234567890123456789
@@ -174,15 +175,11 @@ watch:FORENOON
 
 ```
 
-* **Cols `0..4` (`HH:MM`):** 24-hour local time from `/sys/clock/now` (`time:`); never seconds.
-* **Cols `7..11` (`NET`):** Active interfaces from `/sys/radio/state` and `/sys/net/state`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off); `+` suffix denotes an active RX/TX packet burst. On wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ`.
-
-
-* **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) counts from `/sys/rrcp/spool/stat`, or `SYNC` during an active transfer; hosts or fonts without arrow glyphs fall back to `u`/`d`. An `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
-
-
-* **Cols `24..33` (`CTX`):** Active foreground ROM slug from `/sys/app/active` (e.g., `mail`, `phone`) or a transient alert (`CALL`, `SMS!`).
-* **Cols `35..39` (`BAT`):** Battery percentage from `/sys/power/stat` (`pct:`) when discharging, `<pct>+` when charging, or `CHG` / `USB` (inverted video when `≤ 15%`).
+* Zone semantics (column ranges, tokens, and graphic equivalents) are canonical in **HIG §6.1**; this section records only the launcher-specific deltas:
+* **NET extension:** on wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `/sys/radio/state` and `/sys/net/state`).
+* **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
+* **BAT extension:** `<pct>+` when charging.
+* **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 
 
@@ -221,6 +218,7 @@ watch:FORENOON
 
 * On boot/unlock, reads all four `/sys/*/state` files, renders the full `W × 16` strip, and writes `+60` to `/sys/clock/ctl`.
 * Wakes exclusively when `/sys/clock/ctl` timer fires or a state file's mtime updates, redrawing only the modified zone's bounding rectangle.
+* **File-change wake (Volvelle host extension, `100K`):** Stock Varvara has no file-change event, so mtime wake is a named Volvelle host extension: the host watches the `/sys/` state files consumed by its resident ROMs (a filesystem watcher or bounded mtime poll) and wakes the owning VM when a watched file changes, delivering no ROM-visible device state — the ROM simply re-reads the file on its next poll. Hosts that do not implement the extension fall back to timer wake only, and ROMs MUST NOT depend on the extension for correctness (they re-check state files on every wake regardless of cause).
 
 ---
 
@@ -252,7 +250,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 ### 4.2 App Discovery, Naming & Ordering
 
 * Scans `/sys/app/` on startup and whenever `/sys/app/` directory mtime changes.
-* Each valid app directory `/sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun (`4..10` chars, distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
+* Each valid app directory `/sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
 * **Default View (Empty Filter Buffer):** Displays apps containing `/sys/app/<slug>/favorite`, sorted alphabetically (or by `/sys/config/launcher.txt` order if present). Selection index defaults to `0`.
 
 #### 4.2.1 M1 Web-Host Contract (Interim)
@@ -345,9 +343,10 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 
 
-2. **Concentric Volvelle Ring Mode (Touch / PWA):**
+2. **Concentric Volvelle Ring Mode (Touch / PWA) — screen relock only:**
 * Touching or dragging the center E6B / notched-C graphic rotates three concentric detents (`16` positions each, `4,096` combinations).
-* Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `/sys/factotum/ctl` for warm-session unlock without requiring an on-screen QWERTY keyboard.
+* Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `/sys/factotum/ctl`, which re-locks/unlocks the screen using the session key already resident in PSRAM — no on-screen QWERTY keyboard needed.
+* The ring never derives keys: with no session key resident (warm lock, deep sleep), the host refuses the write and only the passphrase path of §5.2.1 unlocks. The `4,096` combinations are therefore a convenience, never the root of trust.
 
 
 
