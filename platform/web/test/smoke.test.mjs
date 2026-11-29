@@ -252,15 +252,16 @@ async function testAppPwas() {
     const iconAddr = meta.fields[0x83]
     if (iconAddr) {
       const off = iconAddr - 0x100
-      const iconBytes = rom.slice(off, off + 72)
-      // every lit metadata bit must appear as a 1x1 rect in the generated svg
+      const iconBytes = rom.slice(off, off + 144)
+      // every lit metadata pixel must appear as a 1x1 rect in the generated svg
       let lit = 0
       for (let ty = 0; ty < 3; ty++) {
         for (let tx = 0; tx < 3; tx++) {
           for (let row = 0; row < 8; row++) {
-            const b = iconBytes[(ty * 3 + tx) * 8 + row]
+            const ch1 = iconBytes[(ty * 3 + tx) * 16 + row]
+            const ch2 = iconBytes[(ty * 3 + tx) * 16 + 8 + row]
             for (let col = 0; col < 8; col++) {
-              if ((b >> (7 - col)) & 1) {
+              if ((((ch2 >> (7 - col)) & 1) << 1) | ((ch1 >> (7 - col)) & 1)) {
                 lit++
                 const px = `${tx * 8 + col}`
                 const py = `${ty * 8 + row}`

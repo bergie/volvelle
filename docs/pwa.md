@@ -54,7 +54,7 @@ What the generator uses:
 
 - **Name** — the first line of the name string. Also drives the page `<title>`, manifest name, and the app id (lowercased, unless overridden with `--id`).
 - **Description** — if the ROM declares the Volvelle platform degree (`57`), the fourth string is used. ROMs that pack a Hundred-Rabbits-style name block (`name\nsubtitle\nauthor\ndate`) get their second line as the subtitle instead.
-- **Icon** — tag `83` points at a 24×24 2-tone icon: 72 bytes, nine 8×8 tiles in row-major order, one bit per pixel (set bit = ink). The generator extracts it and renders two SVGs: `icon.svg` (ink on transparent, `purpose: any`) and `icon-maskable.svg` (ink on paper, content scaled to 0.7 so it stays inside the maskable safe zone). ROMs without an `83` field get a monogram tile of the app name's first letter; you can also supply one with `--icon file.svg`.
+- **Icon** — tag `83` points at a 24×24 icon in the Varvara chr format (https://wiki.xxiivv.com/site/chr_format.html): 144 bytes, nine `8×8` `2bpp` tiles in row-major order (channel 1, then channel 2, per tile; zero = transparent, non-zero = ink). The generator extracts it and renders two SVGs: `icon.svg` (ink on transparent, `purpose: any`) and `icon-maskable.svg` (ink on paper, content scaled to 0.7 so it stays inside the maskable safe zone). ROMs without an `83` field get a monogram tile of the app name's first letter; you can also supply one with `--icon file.svg`.
 
 ROMs missing the Volvelle degree field still work — they just fall back to the subtitle heuristic and monogram icon. Declaring the full metadata is the preferred form.
 

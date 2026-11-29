@@ -91,4 +91,4 @@
 	03
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
-	83 =appicon ( 24x24 2-tone icon )
+	83 =appicon ( 24x24 2bpp chr icon )

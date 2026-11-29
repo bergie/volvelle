@@ -87,20 +87,24 @@ function parseMetadata(rom) {
 	return { version, name: strings[0] || '', author: strings[1] || '', date: strings[2] || '', description: strings[3] || '', fields }
 }
 
-// The metadata icon is 72 bytes: 9 8x8 tiles, row-major (ty, tx), 1 bit/pixel.
+// The metadata icon is 144 bytes in the Varvara chr format: 9 8x8 2bpp
+// tiles, row-major (ty, tx), channel 1 then channel 2 per tile; non-zero
+// pixel values map to ink.
 // Returns a Set of "x,y" lit-pixel coordinates, or null when absent/truncated.
 function extractIcon(rom, meta) {
 	const addr = meta.fields[0x83]
 	if (!addr) return null
 	const off = addr - 0x100
-	if (off < 0 || off + 72 > rom.length) return null
+	if (off < 0 || off + 144 > rom.length) return null
 	const set = new Set()
 	for (let ty = 0; ty < 3; ty++) {
 		for (let tx = 0; tx < 3; tx++) {
 			for (let row = 0; row < 8; row++) {
-				const b = rom[off + (ty * 3 + tx) * 8 + row]
+				const ch1 = rom[off + (ty * 3 + tx) * 16 + row]
+				const ch2 = rom[off + (ty * 3 + tx) * 16 + 8 + row]
 				for (let col = 0; col < 8; col++) {
-					if ((b >> (7 - col)) & 1) set.add(`${tx * 8 + col},${ty * 8 + row}`)
+					const value = (((ch2 >> (7 - col)) & 1) << 1) | ((ch1 >> (7 - col)) & 1)
+					if (value) set.add(`${tx * 8 + col},${ty * 8 + row}`)
 				}
 			}
 		}
