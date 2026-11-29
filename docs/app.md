@@ -23,6 +23,8 @@ These guidelines describe how to write Varvara ROMs that:
 - **Content grows, pixels do not.** On bigger screens show more rows, columns, or tiled panes. Never scale sprites or fonts inside the ROM; integer pixel zoom is the host emulator's job.
 - **Keyboard complete, pointer optional.** Every action MUST be reachable from the keyboard without a mouse or touchscreen. Touch/mouse affordances appear progressively only after real pointer input is observed.
 - **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
+- **Simple, descriptive naming.** ROM slugs use plain lowercase English words naming what the app is or does (`reader`, `logbook`, `weather`) — no cutesy, metaphor-stacked, or obscure names (HIG §1.1).
+- **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and `/sys/plumb` — never mega-ROMs (HIG §1.2).
 - **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 
@@ -30,7 +32,7 @@ These guidelines describe how to write Varvara ROMs that:
 
 ### 3.1 Grid
 
-At 320x240 with an 8x8 cell grid you have **40 x 30** cells (or **40 x 20** rows with an 8x12 font). Plan compact layouts in exact cell coordinates so chrome, tag lines, and lists align cleanly across tiers.
+At 320x240 you have **40 x 15** cells with the standard 8x16 font, or **40 x 30** with the 8x8 compact zoom step (HIG §4.2 is the canonical metrics table). Plan compact layouts in exact cell coordinates so chrome, tag lines, and lists align cleanly across tiers.
 
 ### 3.2 Requesting and reading the size
 
@@ -109,9 +111,9 @@ Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `ven
 
 | Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
-| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x12` (40x20) or `8x8` (40x30) | `8x12` or `8x16` | `8x16` (1:1 or host 2x zoom) |
-| **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `12px` (`16px` line height) | `16px` (`20px` line height) | `16px` (`20px` line height) |
-| **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16px` (1-line display banners only) | `16px` or `24px` | `24px` or `32px` |
+| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x16` (40x15); zoom steps `8x8` (40x30) and `16x16` (20x15) per HIG §4.2 | `8x16` | `8x16` |
+| **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x16` |
+| **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
 - **Proportional wrapping:** When rendering `Atkinson Hyperlegible Next`, calculate line wraps by summing each glyph's width byte from the `.uf2` 256-byte width table against the pane's pixel width—never assume fixed 8px character widths for proportional prose.
 - **Grid alignment:** Keep line heights in multiples of 8px or 12px so headers, tag lines, and list rows align cleanly across fonts.
@@ -119,7 +121,7 @@ Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `ven
 ### 5.2 Color, themes, and two-tone legibility
 
 - Load `.theme` (6 bytes encoding 4 RGB colors) at reset; fall back to built-in defaults when absent.
-- **Two-tone legibility (MUST):** Monochrome and e-paper hosts map colors `0` & `2` to background and `1` & `3` to foreground. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
+- **Two-tone legibility (MUST):** Text and interactive targets must remain fully legible using only colors `0` (canvas) and `1` (ink). Monochrome and e-paper hosts map `2` (hairline) and `3` (accent) to foreground ink or drop them entirely. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
 - **Selection:** Show active row/token selection by **video inversion**, never by color `2` or `3`.
 
 ### 5.3 Shared UI primitives (`rom/lib/ui.tal` & `rom/lib/snarf.tal`)
