@@ -47,6 +47,9 @@ import { getComponent as msgPackList } from './components/msg/PackList.js'
 import { getComponent as mailboxWatch } from './components/mailbox/Watch.js'
 import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
 
+// Generator components: environment-independent but resource-holding.
+import { getComponent as clockTick } from './components/clock/Tick.js'
+
 /**
  * @typedef {(name: string) => import('./lib/noflo.js').Component} ComponentLoaderFn
  */
@@ -91,6 +94,8 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 	'msg/GetBytes': msgGetBytes,
 	'msg/SetField': msgSetField,
 	'msg/PackList': msgPackList,
+
+	'clock/Tick': clockTick,
 })
 
 /**

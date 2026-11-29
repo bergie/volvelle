@@ -1,0 +1,36 @@
+{
+  "properties": {
+    "name": "volvelle-host",
+    "description": "Spool round trip: drains spool/out jobs and answers in spool/in"
+  },
+  "nodes": [
+    { "id": "tick", "component": "clock/Tick", "metadata": { "label": "poll timer" } },
+    { "id": "watch", "component": "mailbox/Watch", "metadata": { "label": "drain spool/out" } },
+    { "id": "action", "component": "msg/GetStr", "metadata": { "label": "action field" } },
+    { "id": "match", "component": "math/StrEqual", "metadata": { "label": "action == ping" } },
+    { "id": "pong", "component": "flow/Const", "metadata": { "label": "pong reply" } },
+    { "id": "set", "component": "msg/SetField", "metadata": { "label": "reply record" } },
+    { "id": "publish", "component": "mailbox/Publish", "metadata": { "label": "answer spool/in" } }
+  ],
+  "edges": [
+    { "source": { "id": "tick", "port": "pulse" }, "target": { "id": "watch", "port": "poll" } },
+    { "source": { "id": "watch", "port": "record" }, "target": { "id": "action", "port": "record" } },
+    { "source": { "id": "watch", "port": "record" }, "target": { "id": "set", "port": "record" } },
+    { "source": { "id": "action", "port": "value" }, "target": { "id": "match", "port": "value" } },
+    { "source": { "id": "match", "port": "yes" }, "target": { "id": "pong", "port": "trigger" } },
+    { "source": { "id": "pong", "port": "out" }, "target": { "id": "set", "port": "value" } },
+    { "source": { "id": "set", "port": "record" }, "target": { "id": "publish", "port": "record" } }
+  ],
+  "inits": [
+    { "data": 100, "target": { "id": "tick", "port": "intervalMs" } },
+    { "data": true, "target": { "id": "tick", "port": "enable" } },
+    { "data": "demo", "target": { "id": "watch", "port": "port" } },
+    { "data": "demo", "target": { "id": "watch", "port": "schema" } },
+    { "data": "action", "target": { "id": "action", "port": "key" } },
+    { "data": "ping", "target": { "id": "match", "port": "expected" } },
+    { "data": "pong", "target": { "id": "pong", "port": "value" } },
+    { "data": "action", "target": { "id": "set", "port": "key" } },
+    { "data": "demo", "target": { "id": "publish", "port": "port" } },
+    { "data": "demo", "target": { "id": "publish", "port": "schema" } }
+  ]
+}
