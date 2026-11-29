@@ -44,6 +44,8 @@ import { getComponent as msgSetField } from './components/msg/SetField.js'
 import { getComponent as msgPackList } from './components/msg/PackList.js'
 
 // Host-environment components: factories take the env object (fs port).
+import { getComponent as rrcpScanTree } from './components/rrcp/ScanTree.js'
+import { getComponent as rrcpApplyDelta } from './components/rrcp/ApplyDelta.js'
 import { getComponent as mailboxWatch } from './components/mailbox/Watch.js'
 import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
 import { getComponent as mailboxReadBlob } from './components/mailbox/ReadBlob.js'
@@ -137,6 +139,8 @@ export function componentsWithEnv(env) {
 		'mailbox/Publish': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxPublish(env)),
 		'mailbox/ReadBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxReadBlob(env)),
 		'mailbox/WriteBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxWriteBlob(env)),
+		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
+		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
 		'storage/WriteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageWriteKv(env)),
 		'storage/DeleteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageDeleteKv(env)),

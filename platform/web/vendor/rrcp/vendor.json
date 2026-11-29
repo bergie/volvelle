@@ -1,0 +1,15 @@
+{
+  "spdx-license-identifier": "CC0-1.0",
+  "$comment": "Vendored dependencies for the RRCP components of the platform component set. Sources unpacked from the pinned npm tarball (mirror release; the canonical distribution is signed rngit releases over Reticulum). Only the deep protocol modules are imported (spool, sync/*, envelope, paths, sha256) — transport.js and fs/node.js stay in place but untouched, since the RNS transport and Node filesystem adapter are not used by the NoFlo components (components inject their own fs adapters).",
+  "packages": [
+    {
+      "name": "@reticulum/rrcp",
+      "version": "0.1.0",
+      "path": "rrcp",
+      "license": "CC0-1.0",
+      "source": "https://registry.npmjs.org/@reticulum/rrcp/-/rrcp-0.1.0.tgz",
+      "sha256": "b8127b5f903e5e36c4d27d27ed3729d811741359d371b7f561613b38a9f15b79",
+      "justification": "RRCP spool, share index, scanner, and sync engine for the rrcp/* platform components (docs/components.md section 6)"
+    }
+  ]
+}
