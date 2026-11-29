@@ -181,3 +181,84 @@ test('msgfile round trips continuation lines and rows', () => {
 	assert.equal(parsed.value.body.text, 'line one\nline two')
 	assert.deepStrictEqual(parsed.value.body.rows, [['a', 'b']])
 })
+
+test('mailbox/ReadBlob streams chunks and completes', async () => {
+	const fs = new MemoryFs()
+	const loader = envLoader({ fs })
+	const payload = new Uint8Array(2500)
+	for (let i = 0; i < payload.length; i++) payload[i] = i & 0xff
+	fs.write('blobs/texts/ch1.txt', payload)
+	await runCase(loader('mailbox/ReadBlob'), {
+		inputs: { ref: 'texts/ch1.txt' },
+		expect: { done: { equals: 'texts/ch1.txt' }, error: [] },
+	}, 2000)
+	// chunk shape: 1024 + 1024 + 452 — verify via direct sockets
+	const blob = loader('mailbox/ReadBlob')
+	const { IP, internalSocket } = await import('../noflo/lib/noflo.js')
+	const got = []
+	const sChunk = internalSocket.createSocket(); sChunk.to = blob
+	sChunk.addEventListener('ip', (e) => got.push(e.detail.data))
+	blob.outPorts.chunk.attach(sChunk)
+	const sRef = internalSocket.createSocket(); sRef.from = blob
+	blob.inPorts.ref.attach(sRef)
+	const wait = () => new Promise((r) => { if (blob.load === 0) r(); else blob.addEventListener('deactivate', () => r(), { once: true }) })
+	sRef.post(new IP('data', 'texts/ch1.txt'))
+	await wait(); await new Promise((r) => setTimeout(r, 20))
+	assert.equal(got.length, 3)
+	assert.deepEqual(got.map((b) => b.length), [1024, 1024, 452])
+})
+
+test('mailbox/WriteBlob commits on the empty close; ReadBlob returns it', async () => {
+	const fs = new MemoryFs()
+	const loader = envLoader({ fs })
+	const write = loader('mailbox/WriteBlob')
+	const { IP, internalSocket } = await import('../noflo/lib/noflo.js')
+	const refs = []
+	const sOut = internalSocket.createSocket(); sOut.to = write
+	sOut.addEventListener('ip', (e) => { if (e.detail.type === 'data') refs.push(e.detail.data) })
+	write.outPorts.ref.attach(sOut)
+	const sRef = internalSocket.createSocket(); sRef.from = write
+	const sChunk = internalSocket.createSocket(); sChunk.from = write
+	write.inPorts.ref.attach(sRef)
+	write.inPorts.chunk.attach(sChunk)
+	const wait = (c) => new Promise((r) => { if (c.load === 0) r(); else c.addEventListener('deactivate', () => r(), { once: true }) })
+	sRef.post(new IP('data', 'notes/b.txt'))
+	await wait(write); await new Promise((r) => setTimeout(r, 10))
+	sChunk.post(new IP('data', new TextEncoder().encode('hello blob')))
+	await wait(write); await new Promise((r) => setTimeout(r, 10))
+	sChunk.post(new IP('data', new Uint8Array(0)))
+	await wait(write); await new Promise((r) => setTimeout(r, 10))
+	assert.deepEqual(refs, ['notes/b.txt'])
+	assert.ok(fs.read('blobs/notes/b.txt'))
+	// read it back through ReadBlob
+	await runCase(loader('mailbox/ReadBlob'), {
+		inputs: { ref: 'notes/b.txt' },
+		expect: { done: { equals: 'notes/b.txt' }, error: [] },
+	}, 2000)
+})
+
+test('mailbox/WriteBlob rejects missing ref and non-binary chunks', async () => {
+	const fs = new MemoryFs()
+	const loader = envLoader({ fs })
+	await runCase(loader('mailbox/WriteBlob'), {
+		inputs: { chunk: [new TextEncoder().encode('x')] },
+		expect: { error: { envelope: { code: 2, source: 'mailbox/WriteBlob' } }, ref: [] },
+	}, 2000)
+	await runCase(loader('mailbox/WriteBlob'), {
+		inputs: { ref: '../escape', chunk: [new TextEncoder().encode('x')] },
+		expect: { error: { envelope: { code: 2, source: 'mailbox/WriteBlob' } } },
+	}, 2000)
+})
+
+test('mailbox/ReadBlob errors on missing blobs and path escapes', async () => {
+	const fs = new MemoryFs()
+	const loader = envLoader({ fs })
+	await runCase(loader('mailbox/ReadBlob'), {
+		inputs: { ref: 'absent.bin' },
+		expect: { error: { envelope: { code: 3, source: 'mailbox/ReadBlob' } }, done: [], chunk: [] },
+	}, 2000)
+	await runCase(loader('mailbox/ReadBlob'), {
+		inputs: { ref: '../secrets' },
+		expect: { error: { envelope: { code: 2, source: 'mailbox/ReadBlob' } } },
+	}, 2000)
+})

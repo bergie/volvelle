@@ -46,6 +46,8 @@ import { getComponent as msgPackList } from './components/msg/PackList.js'
 // Host-environment components: factories take the env object (fs port).
 import { getComponent as mailboxWatch } from './components/mailbox/Watch.js'
 import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
+import { getComponent as mailboxReadBlob } from './components/mailbox/ReadBlob.js'
+import { getComponent as mailboxWriteBlob } from './components/mailbox/WriteBlob.js'
 
 // Generator components: environment-independent but resource-holding.
 import { getComponent as clockTick } from './components/clock/Tick.js'
@@ -133,6 +135,8 @@ export function componentsWithEnv(env) {
 		...COMPONENTS,
 		'mailbox/Watch': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxWatch(env)),
 		'mailbox/Publish': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxPublish(env)),
+		'mailbox/ReadBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxReadBlob(env)),
+		'mailbox/WriteBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxWriteBlob(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
 		'storage/WriteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageWriteKv(env)),
 		'storage/DeleteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageDeleteKv(env)),
