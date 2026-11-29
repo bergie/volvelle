@@ -1,206 +1,362 @@
-# Volvelle Launcher Specification (`dial.rom` — 100K)
+# Volvelle Built-In System ROMs Specification (`100K`)
 
-**Document Version:** 100K (Kelvin versioning, counting down toward 0K)
-
-**Target Artifact:** `/sys/roms/dial.rom`
-
-**License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementation)
-
----
-
-## 1. Overview & Design Principles
-
-`dial.rom` is the default foreground application launcher for **Volvelle**, a permacomputing personal computing environment combining a 16-bit Uxn/Varvara virtual machine, a Plan 9-inspired `/sys/` virtual filesystem, and event-driven NoFlo/MicroFlo host graphs.
-
-`dial.rom` renders a Niagara-style vertical favorites list, a thumb-driven right-edge alphabet wave rail, a prefix type-to-filter input prompt, and inline 1-bit Netpbm (`P4`) application status widgets. It executes strictly event-driven with zero idle CPU loops, operating identically across constrained monochrome e-ink hardware (LilyGO T-Deck Max at `320×240`, no trackball) and progressive web/desktop shells (phones, laptops, AR glasses).
+* **Version:** `100K` (Kelvin versioning; initial baseline specification, counting down toward `0K`)
+* **License:** CC0 1.0 Universal (Public Domain)
+* **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web/Desktop PWA shells)
+* **System Typography:** `/sys/font/atkinson-16.uf2` (proportional UI), `/sys/font/atkinson-mono-16.uf2` (tabular telemetry), `/sys/font/ceva-16.uf2` (display banners)
 
 ---
 
-## 2. Filesystem & Discovery Contract
+## 1. Architectural Overview & VM Lifecycle
 
-`dial.rom` discovers installed applications and configuration strictly through standard Varvara `File` device (`0xa0`/`0xb0`) operations against `/sys/`:
+Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `/sys/roms/`. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under `/sys/` and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`).
 
-| Path | Mode | Format & Purpose |
-| --- | --- | --- |
-| `/sys/app/<slug>/` | Read-only dir | Application root directory. `<slug>` matches `^[a-z0-9-]{1,12}$`. |
-| `/sys/app/<slug>/<slug>.rom` | Read-only file | Executable Uxn/Varvara ROM binary for `<slug>`. Presence registers the app. |
-| `/sys/app/<slug>/widget.pbm` | Read-only file | Optional `160×16` raw binary Netpbm (`P4`) status bitmap rendered beside the app label. |
-| `/sys/config/dial.txt` | Read/Write text | Newline-delimited list of pinned favorite `<slug>` entries in display order. |
-| `/sys/widget/epoch` | Read-only text | ASCII decimal counter incremented atomically by the host whenever any `widget.pbm` is replaced via `/sys/fs/mv`. |
-| `/sys/font/atkinson-16.uf2` | Read-only binary | Primary 16px proportional bitmap font (`8,448` bytes) for app labels and filter prompt. |
-| `/sys/font/atkinson-mono-16.uf2` | Read-only binary | 16px monospace bitmap font (`8,448` bytes) for alphabet rail and command bar. |
-| `/sys/ctl` | Write-only control | Host control endpoint. Writing `exec /sys/app/<slug>/<slug>.rom` replaces foreground VM #2 in-place. |
-| `/sys/plumb` | Write-only control | Plan 9-style message router. Receives raw text when `Enter` is pressed on an unmatched filter query. |
+### 1.1 Concurrent Dual-VM Topology
 
-### 2.1 Discovery & Sorting Rules
+The host maintains two isolated 64 KB Uxn VM instances with non-overlapping screen viewports and strict zero-idle execution (a VM executes only during its boot vector or when an external device/file/timer event fires):
 
-1. On startup or focus regain, `dial.rom` enumerates `/sys/app/` and collects every `<slug>` containing `<slug>.rom` (ignoring hidden entries starting with `.`).
-2. Entries are sorted lexicographically (`a`–`z`, `0`–`9`) into the **All Apps** table (max `128` entries in 64K Uxn RAM).
-3. `dial.rom` reads `/sys/config/dial.txt` to populate the **Favorites** list (max `32` entries). Any slug in `dial.txt` missing from `/sys/app/` is silently skipped. If `dial.txt` is absent or empty, the first `8` entries of **All Apps** serve as default favorites.
-
----
-
-## 3. Viewport & Layout Geometry
-
-`dial.rom` occupies foreground VM #2's viewport directly beneath the pinned `status.rom` top strip (`W × 16`). On a `320×240` T-Deck Max display, `dial.rom` receives a `320×224` logical framebuffer (`40×14` character cells at `8×16` glyph metrics) and scales proportionally on larger displays.
-
-```text
-0                  144                             304   320
-+-------------------+-------------------------------+-----+ 0
-| > [filter_prompt]                                 |  A  | 16
-+---------------------------------------------------+  C  |
-| [>] peer          | [ 160x16 widget.pbm bitmap ]  |  F  | 36
-|     mail          | [ 160x16 widget.pbm bitmap ]  |  G  | 56
-|     spool         | [ 160x16 widget.pbm bitmap ]  |  K  | 76
-|     logbook       | [ 160x16 widget.pbm bitmap ]  |  L  | 96
-|     chart         | [ 160x16 widget.pbm bitmap ]  |  M  | 116
-|     weather       | [ 160x16 widget.pbm bitmap ]  |  N  | 136
-|     tide          | [ 160x16 widget.pbm bitmap ]  |  P  | 156
-|     notes         | [ 160x16 widget.pbm bitmap ]  |  R  | 176
-|     reader        | [ 160x16 widget.pbm bitmap ]  |  S  | 196
-+---------------------------------------------------+-----+ 224
-
-```
-
-### 3.1 Pane Regions
-
-* **Filter Header (`x: 0..W-17`, `y: 0..17`):**
-* Displays `> ` followed by the active filter string and a solid 1-bit block cursor.
-* When the filter buffer is empty, displays subtle muted/stippled prompt `> type to filter` (or empty bar) above a `1px` horizontal rule at `y = 17`.
-
-
-* **Application List (`x: 0..W-17`, `y: 20..H-1`):**
-* Row height: `20px` (`16px` glyph/widget height + `4px` vertical padding), yielding `10` visible rows on a `320×224` screen.
-* **Selected Row (`index == cursor`):** Rendered with an inverted `1px`-padded pill (`#000000` fill, `#ffffff` foreground text) across `x: 2..138`, or a `>` marker at `x: 2`.
-* **App Label (`x: 12..136`):** `<slug>` rendered in `atkinson-16.uf2`, truncated cleanly at `124px` width.
-* **Inline Widget Slot (`x: 144..303`):** `160×16` region where `/sys/app/<slug>/widget.pbm` is blitted if present. If no widget exists, the area remains blank background.
-
-
-* **Alphabet Wave Rail (`x: W-16..W-1`, `y: 0..H-1`):**
-* Renders only the distinct uppercase initial letters (`A`–`Z`, `0`–`9`) present in **All Apps**, distributed evenly along the vertical height `H`.
-* Active initial letter of the currently highlighted app (or active filter prefix) is rendered inverted (`14×14` black square with white glyph).
-
-
-
----
-
-## 4. Inline Netpbm Widget Specification (`widget.pbm`)
-
-Applications and background NoFlo/MicroFlo graphs publish live launcher summaries by atomically replacing `/sys/app/<slug>/widget.pbm`.
-
-### 4.1 Binary Format Constraints
-
-* **Magic Number:** Raw binary PBM (`P4`) only. Plain ASCII `P1` is rejected to avoid decimal parsing overhead in Uxntal.
-* **Header Grammar:**
-```text
-P4\n
-<width> <height>\n
-<packed_1bit_raster_bytes>
-
-```
-
-
-* Optional `#` comment lines immediately after `P4\n` MUST be skipped by `dial.rom` up to `\n`.
-* **Dimensions:** `1 <= width <= 160` (must be a multiple of `8`, default `160`) and `1 <= height <= 16` (default `16`).
-* **Polarity:** Standard PBM polarity (`1` = foreground ink, `0` = background paper).
-* **Total Payload Size:** For `160×16`, exactly `320` raster bytes (`20` bytes per row × `16` rows).
-
-
-
-### 4.2 Atomic Update & Caching Protocol
-
-1. Producers (either an exiting `.rom` or a host `.fbp` graph node) MUST write to `/sys/app/<slug>/widget.pbm.tmp` and invoke `/sys/fs/mv` to `/sys/app/<slug>/widget.pbm`.
-2. The host increments `/sys/widget/epoch` upon any rename matching `*/widget.pbm`.
-3. `dial.rom` caches parsed `320`-byte bitmaps in an in-memory slot table (`32` slots × `320` bytes = `10,240` bytes in Uxn RAM) keyed by `<slug>` and last-seen `/sys/widget/epoch`, avoiding SD/flash reads during keyboard filtering or scrolling.
-
----
-
-## 5. Input & Navigation Model
-
-The host Hardware Abstraction Layer (HAL) normalizes physical inputs from the T-Deck Max (`TCA8418` matrix keyboard + capacitive touch, no trackball) and Web/Desktop shells into standard Varvara `Controller` (`0x80`) and `Mouse` (`0x90`) vectors:
-
-| Physical Input (T-Deck Max) | Physical Input (PWA / Desktop) | Varvara Event | `dial.rom` Behavior |
+| VM Slot | Active ROM | Logical Viewport (`W × H`) | Lifecycle & Focus Ownership |
 | --- | --- | --- | --- |
-| Printable `a`–`z`, `0`–`9`, `-` | Printable `a`–`z`, `0`–`9`, `-` | `Controller/key` | Append to filter buffer (max `16` chars); filter **All Apps** by case-insensitive prefix; reset `cursor = 0`. |
-| `Backspace` | `Backspace` | `Controller/key` `0x08` | Pop last char from filter buffer; if empty, set `cursor = 0`. |
-| `Esc` or `Alt+H` | `Esc` or `ArrowLeft` / `Alt+H` | `Controller/key` `0x1b` / `Left` | Clear entire filter buffer and return to **Favorites** list (`cursor = 0`). |
-| `Alt+J` | `ArrowDown` / `Alt+J` / Wheel Down | `Controller/button` `Down` (`0x20`) | Increment `cursor` (wraps at list end; scrolls viewport if `cursor >= visible_rows`). |
-| `Alt+K` | `ArrowUp` / `Alt+K` / Wheel Up | `Controller/button` `Up` (`0x10`) | Decrement `cursor` (wraps at `0`). |
-| `Alt+L` | `ArrowRight` / `Alt+L` | `Controller/button` `Right` (`0x80`) | Toggle pin/unpin of selected `<slug>` in `/sys/config/dial.txt`. |
-| `Enter` | `Enter` | `Controller/key` `0x0d` | If filtered list non-empty: write `exec /sys/app/<slug>/<slug>.rom` to `/sys/ctl`. If empty: write filter string to `/sys/plumb`. |
-| Touch tap on row `i` | Pointer click on row `i` | `Mouse` (`x < W-16`) | If `i == cursor`: launch `<slug>.rom`. Otherwise: set `cursor = i`. |
-| Touch press/drag on rail | Pointer drag on rail | `Mouse` (`x >= W-16`) | Map `y` coordinate to initial letter `L`, set filter buffer to `L`, and draw floating `24×24` letter callout box at `(W-48, clamp(y-12, 0, H-24))`. |
+| **VM #1 (System Chrome)** | `/sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `rest.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2. |
+| **VM #2 (Foreground)** | `/sys/roms/dial.rom` or `/sys/app/<slug>/<slug>.rom` | `W × (H - 16)` (`y: 16..H-1`) | Single active foreground slot (in-place replacement on launch). Defaults to `dial.rom` on unlock or exit to launcher. |
+| **Full-Screen Lock** | `/sys/roms/rest.rom` | `W × H` (`y: 0..H-1`) | Replaces both VM #1 and VM #2 when locked or entering deep sleep. |
 
-### 5.1 HAL Modifier Rule (`Alt+HJKL`)
+### 1.2 Display Scaling & Monochrome Palette Contract
 
-When `Alt` is held on the T-Deck Max or desktop browser, pressing `H`, `J`, `K`, or `L` MUST set the corresponding Varvara `Controller/button` directional bit (`Left`, `Down`, `Up`, `Right`) and MUST NOT populate `Controller/key` with an ASCII character.
+* **Color Model:** Strictly 1-bit / 4-color Varvara palette (`#FFFFFF` paper background, `#000000` primary ink, plus optional 2-bit highlight/dim roles). All built-in ROMs MUST remain legible in pure 1-bit monochrome without anti-aliasing.
+* **Viewport Scaling:**
+* **T-Deck Max (`320×240` physical):** `W = 320`, `H = 240` (`1:1` pixel mapping).
+* **Mobile / Desktop / AR Web PWA:** Host exposes logical dimensions `(W, H)` scaled at integer multiples (`2×`, `3×`) so `status.rom` always spans full width at `16` logical pixels high (`W × 16`) and `dial.rom` fills `W × (H - 16)`.
+
+
+* **E-Ink Refresh Discipline:**
+* Each ROM updates only dirty bounding boxes via `.Screen/auto` / host dirty-rect tracking so the e-ink driver triggers fast partial refreshes (`~150 ms`).
+* A full clean refresh is forced on `rest.rom` entry, on unlock, and automatically after every `32` partial refreshes to clear ghosting.
+
+
+
+### 1.3 Normalized Hardware Input Contract (HAL)
+
+To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboard + capacitive touch + 3 softkeys, **no trackball**) and Web/Desktop hosts, the host HAL normalizes platform inputs before delivering events to Varvara `Controller` (`0x80`) and `Mouse` (`0x90`):
+
+| Physical Input (T-Deck Max) | Physical Input (PWA / Desktop) | Varvara Event Delivered | Target VM & Action |
+| --- | --- | --- | --- |
+| `Alt + H / J / K / L` | `ArrowLeft/Down/Up/Right` or `Alt+HJKL` | `Controller/button` bits `0x40 / 0x20 / 0x10 / 0x80` (suppressing printable ASCII key) | Active VM directional navigation |
+| `Softkey 1` or `Alt + Esc` | `Alt + Esc` or Browser Back gesture | Host intercept → loads `/sys/roms/dial.rom` into VM #2 | Unconditional return to Launcher (preserves bare `Esc` for modal apps) |
+| `Softkey 2` or `Alt + Space` | `Alt + Space` | Host intercept → toggles keyboard focus between VM #2 and VM #1 | Focuses/unfocuses `status.rom` zone selector |
+| `Softkey 3` or `Alt + L` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `rest.rom` | Immediate warm lock & sleep card |
+| Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`), `Esc` (`0x1b`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
+| Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
 
 ---
 
-## 6. Lifecycle & Power Discipline
+## 2. Shared `/sys/` Virtual Filesystem Contract
 
-* **Zero-Idle Execution:** After completing a screen draw, `dial.rom` returns from its Varvara vector immediately (`BRK`). The host VM performs zero background polling.
-* **E-Ink Refresh Hints:**
-* Moving `cursor` or typing into the filter bar triggers a **fast partial refresh** (`~150 ms` on `GDEQ031T10`) bounded to the dirty rows.
-* Returning from an exited application or crossing `32` consecutive partial updates triggers a **full clean refresh** to clear e-ink ghosting.
+The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `/sys/`.
 
+### 2.1 `/sys/net/state` (Read-Only)
 
-* **In-Place App Replacement:** Launching an app writes `exec /sys/app/<slug>/<slug>.rom` to `/sys/ctl`. The host unloads `dial.rom` from VM #2, zeroes VM #2's 64K work RAM, loads `<slug>.rom` at `0x0100`, and invokes its reset vector (`<50 ms` cold start). Exiting an app (or tapping the Volvelle disc in `status.rom`) executes `/sys/roms/dial.rom` back into VM #2.
+Reports the active upstream IP/cellular/Wi-Fi bearer for display in `status.rom`:
 
----
-
-## 7. Minimal Uxntal `P4` Blitter Reference
-
-The following routine parses a `P4` widget buffer loaded at `.widget-buf` and blits `160×16` pixels at screen coordinates `(x, y)` using Varvara's `Screen` device (`0x20`):
-
-```tal
-( widget-buf -> x y -- )
-@blit-p4 ( x* y* -- )
-	.Screen/y DEO2
-	DUP2 ,&orig-x STR2
-	.Screen/x DEO2
-	;widget-buf
-	( verify "P4" magic )
-	LDA2 #5034 NEQ2 ?&done
-	INC2 INC2
-	( skip whitespace, comments, width & height lines )
-	,&skip-ws JSR
-	,&skip-line JSR
-	,&skip-ws JSR
-	,&skip-line JSR
-	( blit 16 rows x 20 bytes = 320 bytes )
-	#1000
-	&row-loop
-		[ LIT2 &orig-x $2 ] .Screen/x DEO2
-		#1400
-		&col-loop
-			LDAk ,&emit-byte JSR
-			INC2
-			INC GTHk ?&col-loop
-		POP2
-		.Screen/y DEI2 #0001 ADD2 .Screen/y DEO2
-		INC GTHk ?&row-loop
-	POP2
-	&done POP2 JMP2
-
-@&emit-byte ( byte -- )
-	#0800
-	&bit-loop
-		DUP2 NIP #80 SWP SFT AND #00 NEQ .Screen/pixel DEO
-		.Screen/x DEI2 #0001 ADD2 .Screen/x DEO2
-		INC GTHk ?&bit-loop
-	POP2 POP JMP2
-
-@&skip-ws ( addr* -- addr* )
-	LDAk #21 LTH ?&ws-next
-	LDAk #23 EQU ?&ws-comment
-	JMP2r
-	&ws-next INC2 !&skip-ws
-	&ws-comment ,&skip-line JSR !&skip-ws
-
-@&skip-line ( addr* -- addr* )
-	LDAk #0a EQU ?&line-end
-	INC2 !&skip-line
-	&line-end INC2 JMP2r
+```text
+bearer:cell
+label:Spark NZ
+tech:4G
+signal:3
+online:1
 
 ```
+
+* `bearer`: `cell` | `wifi` | `eth` | `none`
+* `label`: Carrier operator name (e.g., `Spark NZ`), Wi-Fi SSID (e.g., `Starlink`), or `OFF-GRID` when `bearer:none`. Maximum 16 UTF-8 bytes.
+* `tech`: `4G` | `5G` | `LTE` | `WiFi` | `LoRa` | `none`
+* `signal`: Integer `0..4`
+* `online`: `1` (IP route available) or `0`
+
+### 2.2 `/sys/radio/state` & `/sys/radio/ctl`
+
+* `/sys/radio/state` (read-only):
+```text
+lora:up
+peers:4
+rssi:-91
+mode:active
+
+```
+
+
+* `/sys/radio/ctl` (write-only): Accepts `active`, `rxonly`, or `off`.
+
+### 2.3 `/sys/rrcp/spool/stat` & `/sys/rrcp/spool/ctl`
+
+* `/sys/rrcp/spool/stat` (read-only):
+```text
+queued:3
+urgent:1
+active:0
+summary:A:2 G:0 W:1
+
+```
+
+
+* `/sys/rrcp/spool/ctl` (write-only): Accepts `flush` (triggers immediate spool drain over available bearers).
+
+### 2.4 `/sys/power/stat` (Read-Only)
+
+```text
+pct:84
+mv:4010
+state:discharging
+
+```
+
+* `state`: `discharging` | `charging` | `full` | `ac`
+
+### 2.5 `/sys/clock/now` & `/sys/clock/ctl`
+
+* `/sys/clock/now` (read-only):
+```text
+iso:2026-11-29T09:40:00+13:00
+utc:2026-11-28T20:40:00Z
+epoch:1795898400
+date:2026-11-29
+time:09:40
+watch:FORENOON
+
+```
+
+
+* `/sys/clock/ctl` (write-only):
+* `+60`: Arm next minute-boundary wakeup (`:00` seconds) while device is unlocked.
+* `+3600`: Arm next top-of-hour wakeup (`:00` minutes) while device is in deep sleep (`rest.rom`).
+* `quiet:2200-0600`: Suppress non-urgent sleep-screen clock refreshes during quiet hours.
+
+
+
+### 2.6 `/sys/widget/epoch` & `/sys/app/<slug>/`
+
+* `/sys/widget/epoch` (read-only): Monotonically increasing ASCII integer incremented atomically by the host whenever any `/sys/app/<slug>/widget.pbm` is replaced via `/sys/fs/mv`.
+* `/sys/app/<slug>/`:
+* `<slug>.rom`: Executable Uxn ROM binary (`<slug>` matches `^[a-z0-9-]{1,10}$`).
+* `favorite`: Optional empty marker file; presence pins the app to the default `dial.rom` home list.
+* `widget.pbm`: Optional Netpbm binary bitmap (`P4`) rendered on the app's launcher row.
+
+
+
+### 2.7 `/sys/factotum/ctl` & `/sys/ctl`
+
+* `/sys/factotum/ctl` (read/write):
+* Read returns `locked` or `unlocked <principal-id>`.
+* Write `unlock <passphrase>` or `ring <d0> <d1> <d2>` derives the session key into PSRAM/memory and unlocks the system.
+* Write `lock` zeroes session keys and transitions the host to `rest.rom`.
+
+
+* `/sys/ctl` (write-only):
+* `exec <path>`: Loads `<path>` into VM #2 (e.g., `exec /sys/app/mail/mail.rom`).
+* `home`: Loads `/sys/roms/dial.rom` into VM #2.
+* `sleep`: Suspends VM #1/VM #2, renders `rest.rom`, and enters low-power sleep.
+
+
+
+---
+
+## 3. `status.rom` — Pinned System Telemetry & Quick-Management Bar
+
+### 3.1 Geometry & Visual Layout (`W × 16`)
+
+`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). No home button is rendered; `Alt+Esc` or Softkey 1 handles returning to `dial.rom`.
+
+```text
++----------------------------------------+
+| Spark NZ   R:4 Q:3!         84% 09:40  |
++----------------------------------------+
+  ^          ^                ^   ^
+  |          |                |   +-- Zone 2b: Clock (x: W-40 .. W-1)
+  |          |                +------ Zone 2a: Power (x: W-80 .. W-41)
+  |          +----------------------- Zone 1:  Mesh & Spool (x: 104 .. 223)
+  +---------------------------------- Zone 0:  Bearer / App (x: 0 .. 95)
+
+```
+
+* **Zone 0 — Active Bearer / Context (`x: 0..95`, 12 chars max):**
+* Reads `label` from `/sys/net/state`. If `bearer` is `cell` or `wifi`, displays `label` (e.g., `Spark NZ`, `Starlink`).
+* If `bearer:none`, displays the active foreground ROM slug from `/sys/app/active` (e.g., `dial`, `mail`, `chart`) or `OFF-GRID`.
+* On wide viewports (`W >= 480`), displays both separated by a vertical rule: `Spark NZ | mail`.
+
+
+* **Zone 1 — Reticulum & RRCP Spool (`x: 104..223`):**
+* Formats `R:<peers>` from `/sys/radio/state` and `Q:<queued>` from `/sys/rrcp/spool/stat`.
+* If `urgent > 0` in `/sys/rrcp/spool/stat`, renders `Q:<queued>!` as an inverted white-on-black pill (`48×16` px).
+
+
+* **Zone 2 — Power & Clock (`x: W-80..W-1`):**
+* Power (`x: W-80..W-41`): `<pct>%` when discharging, `<pct>+` when charging.
+* Clock (`x: W-40..W-1`): `<time>` (`HH:MM`) from `/sys/clock/now`.
+
+
+
+### 3.2 User Management Dispatch & Quick-Toggle Overlay
+
+`status.rom` keeps resident memory minimal by dispatching management tasks to dedicated ROMs or a transient 1-row action strip:
+
+1. **Direct Zone Tap / Keyboard Activation:**
+* **Zone 0 (`Spark NZ` / `Starlink`):** Writes `exec /sys/app/net/net.rom` to `/sys/ctl` (bearer selection, Wi-Fi scan, cellular modem/APN toggle).
+* **Zone 1 (`R:4 Q:3!`):** Toggles a transient `W × 24` quick-action strip at `y: 16..39` (temporarily clipping the top 24px of VM #2):
+```text
++----------------------------------------+
+| [FLUSH SPOOL]  [LORA: ON]  [OPEN QUEUE]|
++----------------------------------------+
+
+```
+
+
+* `[FLUSH SPOOL]` writes `flush` to `/sys/rrcp/spool/ctl` and closes the strip.
+* `[LORA: ON/RX]` toggles `/sys/radio/ctl` between `active` and `rxonly`.
+* `[OPEN QUEUE]` writes `exec /sys/app/spool/spool.rom` to `/sys/ctl`.
+
+
+* **Zone 2 (`84% 09:40`):** Writes `exec /sys/app/power/power.rom` to `/sys/ctl` (duty-cycle profile, e-ink refresh cadence, timezone/UTC toggle).
+
+
+2. **Keyboard Focus Mode (`Alt+Space` or Softkey 2):**
+* Pressing `Alt+Space` highlights Zone 0 with an inverted cursor box.
+* `Left`/`Right` (`Alt+H`/`Alt+L`) cycles focus across Zone 0 → Zone 1 → Zone 2.
+* `Enter` activates the focused zone; `Esc` or `Alt+Space` dismisses focus back to VM #2.
+
+
+
+### 3.3 Wake & Refresh Policy
+
+* On boot/unlock, reads all four `/sys/*/state` files, renders the full `W × 16` strip, and writes `+60` to `/sys/clock/ctl`.
+* Wakes exclusively when `/sys/clock/ctl` timer fires or a state file's mtime updates, redrawing only the modified zone's bounding rectangle.
+
+---
+
+## 4. `dial.rom` — Niagara-Style Launcher & Netpbm Widget Host
+
+### 4.1 Geometry & Screen Layout (`W × (H - 16)`)
+
+On `320×240` hardware, `dial.rom` renders in the `320×224` pane below `status.rom`:
+
+```text
++--------------------------------------+
+| > re_                              A | <- Row 0 (y: 0..19): Filter bar
+| ---------------------------------- C |    (visible when filter non-empty)
+| [>] reader     [ widget.pbm 160x16 ] F | <- App Row 1 (selected)
+|     relay      [ widget.pbm 160x16 ] G | <- App Row 2
+|                                    K |
+|                                    L | <- Right rail (x: W-16..W-1):
+|                                    M |    Dynamic initial letters of
+|                                    N |    installed apps
+|                                    P |
+|                                    R | <- Active initial letter inverted
+|                                    S |
+|                                    T |
+|                                    W |
++--------------------------------------+
+
+```
+
+### 4.2 App Discovery, Naming & Ordering
+
+* Scans `/sys/app/` on startup and whenever `/sys/app/` directory mtime changes.
+* Each valid app directory `/sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun (`4..10` chars, distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
+* **Default View (Empty Filter Buffer):** Displays apps containing `/sys/app/<slug>/favorite`, sorted alphabetically (or by `/sys/config/dial.txt` order if present). Selection index defaults to `0`.
+* **Filtered View (Non-Empty Filter Buffer):** Searches **all** installed `/sys/app/<slug>/` entries (favorites and non-favorites) matching `strncasecmp(slug, filter_buf, filter_len) == 0`, sorted alphabetically, with selection index reset to `0`.
+
+### 4.3 Type-to-Filter & Navigation Behavior
+
+* **Prefix Type-to-Filter:**
+* Typing `[a-z0-9-]` appends to `filter_buf` (max 16 bytes), immediately narrows the visible list, highlights match `#0`, and renders the filter prompt `> <filter_buf>_` at the top of the pane.
+* `Backspace` pops the last character from `filter_buf` (or resets selection to `0` if `filter_buf` is already empty).
+* `Esc` clears `filter_buf` completely, returning to the pinned favorites list.
+* `Enter` launches the highlighted app by writing `exec /sys/app/<slug>/<slug>.rom` to `/sys/ctl`.
+* **Zero-Match Plumb Fallback:** If `filter_buf` matches zero apps, `dial.rom` displays `[no match — Enter to plumb]` and pressing `Enter` writes `filter_buf` directly to `/sys/plumb`.
+
+
+* **Directional Navigation:**
+* `Up` / `Down` (`Alt+K` / `Alt+J` on T-Deck Max) moves the row cursor up/down, scrolling the viewport window (`8` visible rows of `24px` height on `320×224`).
+* `Right` (`Alt+L`) focuses the selected row's widget (if interactive) or expands a role folder (`/sys/app/<slug>/group.txt`).
+
+
+* **Touch & Alphabet Wave Rail (`x >= W - 16`):**
+* Tapping a row selects it; tapping an already-selected row launches `<slug>.rom`.
+* Touching or dragging vertically along the rightmost `16px` column activates the **Niagara Alphabet Wave**: `dial.rom` maps `y` to the sorted set of unique first letters among installed apps, draws a floating `24×24` 1-bit letter badge (`[ M ]`) beside the thumb, and jumps the list to the first app starting with that letter. Releasing touch keeps that section visible for one-tap launch.
+
+
+
+### 4.4 Netpbm (`P4`) Inline Widget Protocol
+
+Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` on `320px` width; `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
+
+1. **File Format:** Raw binary Netpbm PBM (`P4`) at `/sys/app/<slug>/widget.pbm`:
+* Header: `P4\n<width> <height>\n` (ASCII decimal, `#` comment lines permitted).
+* Constraints: `width <= 160` (multiple of 8), `height <= 16`.
+* Payload: `ceil(width / 8) * height` bytes, MSB-first (`1` = foreground ink, `0` = transparent background).
+
+
+2. **Typography & Producers:**
+* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using shared `/sys/font/*.uf2` 1-bit glyph bitmaps alongside 1-bit primitives (sparklines, progress bars, inverted pills).
+* Producers MUST write to `widget.pbm.tmp` and atomically rename via `/sys/fs/mv` so `dial.rom` never reads a half-written frame.
+
+
+3. **Zero-Polling Invalidation:**
+* `dial.rom` caches the last seen integer from `/sys/widget/epoch`. It re-reads `widget.pbm` files only when gaining focus or when `/sys/widget/epoch` increments.
+
+
+
+---
+
+## 5. `rest.rom` — Persistent Lock Card, Wallpaper & Volvelle Unlock
+
+Because bistable e-ink holds its image at `0 mW` during deep sleep, `rest.rom` serves simultaneously as a persistent almanac/luggage card, an ambient status board, and the Factotum authentication gate.
+
+### 5.1 Full-Screen Layout (`W × H`, `320×240` Baseline)
+
+Rendered once upon lock/sleep entry with a clean full e-ink refresh:
+
+```text
++--------------------------------------+
+| [24x24]  VOLVELLE          LILLE O   | <- Header: volvelle-icn-24 + Ceva
+|          2026-11-29  FORENOON WATCH  |    + /sys/clock/now date & watch
++--------------------------------------+
+|                                      |
+|      [ E6B / Notched-C Graphic ]     | <- Concentric dial (interactive
+|      RNS: 4a8f..91c2  MMSI 211692440 |    on touch / static in sleep)
+|                                      |
++--------------------------------------+
+| SPOOL: 3 queued (A:2 G:0 W:1)        | <- /sys/rrcp/spool/stat summary
+| LAST:  mail "Arrived Opua" 08:12     | <- Optional /sys/state/last_note
++--------------------------------------+
+| [ passphrase or align rings ]        | <- Factotum unlock prompt
++--------------------------------------+
+
+```
+
+* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in `/sys/font/ceva-16.uf2`, vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
+* **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
+* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `/sys/rrcp/spool/stat` and an optional single-line status note from `/sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
+* **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
+
+### 5.2 Two-Mode Factotum Unlock
+
+1. **Keyboard Passphrase Mode (T-Deck Max / Desktop):**
+* Typing characters buffers the passphrase in zero-page memory (echoing `*` per glyph).
+* Pressing `Enter` writes `unlock <passphrase>` to `/sys/factotum/ctl`, immediately zeroes the Uxn zero-page buffer, and checks the response:
+* On `unlocked`: Host restores `status.rom` (VM #1) and `dial.rom` (VM #2) with a clean full refresh.
+* On `denied`: Flashes an inverted error bar (`[invalid key]`) and increments the failed-attempt counter.
+
+
+
+
+2. **Concentric Volvelle Ring Mode (Touch / PWA):**
+* Touching or dragging the center E6B / notched-C graphic rotates three concentric detents (`16` positions each, `4,096` combinations).
+* Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `/sys/factotum/ctl` for warm-session unlock without requiring an on-screen QWERTY keyboard.
+
+
+
+### 5.3 Deep-Sleep Refresh Cadence
+
+* **Entry:** Runs once on lock/sleep transition with a full e-ink refresh, then arms `/sys/clock/ctl` with `+3600` (top-of-hour) and enters deep sleep.
+* **Scheduled Sleep Wakeups:** At each top-of-hour RTC/ULP wake (outside `quiet:2200-0600`), updates only the header `watch` / `date` and `/sys/rrcp/spool/stat` lines via partial refresh and returns immediately to deep sleep.
+* **Radio Piggyback:** If the LoRa/Wi-Fi radio wakes for a scheduled RRCP sync or receives an urgent LXMF bundle, `rest.rom` refreshes the spool/bulletin strip during that same wake window so display updates add zero extra CPU wake cycles.
