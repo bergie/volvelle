@@ -71,7 +71,26 @@ export class VolvelleApp extends HTMLElement {
     }
     const stored = this.fs.read(path)
     if (!stored || stored.length !== bytes.length) this.fs.write(path, bytes)
+    // install the bundle's host graph when it ships one (rom-graph attribute)
+    const graphSrc = this.getAttribute('rom-graph')
+    if (graphSrc) await this.installGraph(id, graphSrc)
     if (this.persistable) await this.opfs.persist(this.fs)
+  }
+
+  // Optional per-bundle host graph, fetched from an advertised location.
+  async installGraph(id, graphSrc) {
+    try {
+      const res = await fetch(new URL(graphSrc, document.baseURI))
+      if (!res.ok) return
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      if (bytes.length === 0) return
+      const dest = `apps/${id}/graphs/host.json`
+      const stored = this.fs.read(dest)
+      if (stored && stored.length === bytes.length) return
+      this.fs.write(dest, bytes)
+    } catch {
+      // no graph: the app runs standalone
+    }
   }
 
   // Install bundled ROMs, overwriting stored copies whose size differs from
@@ -95,6 +114,16 @@ export class VolvelleApp extends HTMLElement {
       const stored = this.fs.read(path)
       if (stored && stored.length === bytes.length) continue
       this.fs.write(path, bytes)
+    }
+    // optional per-bundle host graphs ship next to the bundled ROMs; the
+    // graphs index is always generated, so its fetch never 404s
+    try {
+      const graphs = await fetch('roms/graphs.json').then((r) => r.json())
+      for (const id of graphs.graphs ?? []) {
+        await this.installGraph(id, `roms/${id}/graphs/host.json`)
+      }
+    } catch {
+      // no graphs index: no bundled app ships a host graph
     }
     for (const rom of index.roms ?? []) {
       if (rom.id === 'launcher') continue

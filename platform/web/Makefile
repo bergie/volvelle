@@ -54,6 +54,20 @@ sync-apps:
 			echo "warning: $${src} not found (is the $${id} repo checked out?)"; \
 		fi; \
 	done
+	@for entry in $(APP_SOURCES); do \
+		id=$${entry%%=*}; src=$${entry#*=}; \
+		graph=$$(dirname $${src})/../graphs/host.json; \
+		if [ -f "$${graph}" ]; then \
+			mkdir -p $(ROM_DIR)/$${id}/graphs; \
+			cp "$${graph}" $(ROM_DIR)/$${id}/graphs/host.json; \
+			echo "synced $${id} host graph from $${graph}"; \
+		fi; \
+	done
+	@ids=""; for entry in $(APP_SOURCES); do \
+		id=$${entry%%=*}; src=$${entry#*=}; \
+		if [ -f "$$(dirname $${src})/../graphs/host.json" ]; then ids="$${ids}\"$${id}\","; fi; \
+	done; \
+	echo "{\"graphs\": [$${ids%,}]}" > $(ROM_DIR)/graphs.json
 	node tools/rom-index.mjs $(ROM_NAMES) $(ROM_BINS) > $(ROM_INDEX)
 	node tools/app-pwa.mjs
 	rm -f $(APP_STAMP)
@@ -64,8 +78,8 @@ $(APP_STAMP): $(ROM_INDEX) tools/app-pwa.mjs js/rom-meta.js
 	touch $@
 
 clean:
-	rm -rf $(BUILD_DIR) $(ROMS) $(CHROME_ROMS) $(ROM_INDEX) $(APP_STAMP) apps \
-		$(wildcard $(ROM_DIR)/*/*.rom.sym) 
+	rm -rf $(BUILD_DIR) $(ROMS) $(CHROME_ROMS) $(ROM_INDEX) $(APP_STAMP) apps $(ROM_DIR)/graphs.json \
+		$(wildcard $(ROM_DIR)/*/*.rom.sym) $(wildcard $(ROM_DIR)/*/graphs)
 
 serve:
 	python3 -m http.server 8000

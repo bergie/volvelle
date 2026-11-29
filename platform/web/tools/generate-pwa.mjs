@@ -130,7 +130,8 @@ function monogramIconSvg(letter, { maskable = false } = {}) {
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>\n`
 }
 
-function appPage({ id, name, scripts, styleHref, romSrc }) {
+function appPage({ id, name, scripts, styleHref, romSrc, graphSrc }) {
+	const graphAttr = graphSrc ? ` rom-graph="${graphSrc}"` : ''
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -145,7 +146,7 @@ ${scripts}
 	<script type="module" src="${styleHref.replace(/style\.css$/, '')}js/main-rom.js"></script>
 </head>
 <body>
-	<volvelle-app rom="${id}" rom-src="${romSrc}"></volvelle-app>
+	<volvelle-app rom="${id}" rom-src="${romSrc}"${graphAttr}></volvelle-app>
 	<noscript>${name} needs JavaScript to run its Uxn runtime.</noscript>
 </body>
 </html>
@@ -243,10 +244,14 @@ export async function generateAppPwa(options) {
 
 	const base = mode === 'link' ? linkBase : './'
 	const romSrc = mode === 'link' ? `${linkBase}roms/${appId}/${appId}.rom` : `./${appId}.rom`
+	// the bundle's host graph, when the ROM ships one next to itself
+	const graphFsPath = join(dirname(romPath), 'graphs', 'host.json')
+	const hasGraph = existsSync(graphFsPath)
+	const graphSrc = mode === 'link' ? `${linkBase}roms/${appId}/graphs/host.json` : './graphs/host.json'
 	const scripts = RUNTIME_FILES.filter((f) => f.startsWith('vendor/')).map((f) => `	<script src="${base}${f}"></script>`).join('\n')
 
 	await mkdir(outDir, { recursive: true })
-	await writeFile(join(outDir, 'index.html'), appPage({ id: appId, name: appName, scripts, styleHref: `${base}style.css`, romSrc }))
+	await writeFile(join(outDir, 'index.html'), appPage({ id: appId, name: appName, scripts, styleHref: `${base}style.css`, romSrc, graphSrc: hasGraph ? graphSrc : null }))
 	await writeFile(join(outDir, 'manifest.webmanifest'), appManifest({ id: appId, name: appName, description: desc }))
 
 	const pixels = extractIcon(rom, meta)
@@ -275,6 +280,13 @@ export async function generateAppPwa(options) {
 			await copyFile(src, dest)
 		}
 		precache = RUNTIME_FILES.map((f) => `./${f}`)
+		// ship the bundle's host graph alongside the ROM when it has one; the
+		// shell installs it into the app working directory on boot
+		if (hasGraph) {
+			await mkdir(join(outDir, 'graphs'), { recursive: true })
+			await copyFile(graphFsPath, join(outDir, 'graphs', 'host.json'))
+			precache.push('./graphs/host.json')
+		}
 	}
 	await writeFile(join(outDir, 'sw.js'), appSw({ id: appId, romSrc, precache }))
 
