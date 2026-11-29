@@ -89,6 +89,8 @@ mailbox/ReadBlob & mailbox/WriteBlob
 format/Record & format/Table
  * format/Record: (latch) schema (Str) | (trigger) raw (Bytes) → formatted (Bytes), error (Bytes). Applies SI prefixes, 3-sig-digit precision, -- missing/stale substitution, age cues, and ASCII sanitization.
  * format/Table: (latch) schema (Str), offset (Int, def 0), count (Byte, def 10) | (trigger) rows (Bytes MsgPack array) → snapshot (Bytes MsgPack map with tab-separated row strings), error (Bytes).
+
+Display formatting conventions, normative for both variants: the schema Str is a 64-byte field list `key|key:type|...` with types `s` (string, ASCII-sanitized: control characters dropped, tab folded to space, non-ASCII `?`), `i` (plain decimal), `si` (3 significant digits, `.` decimal, SI prefixes k/M/G), and `t` (unix seconds rendered as an age cue — `now`, `N min`, `N h`, `N d` — against the latched `now` (Int); with `now` at 0 age cues render `--`). Fields missing from the record render `--`; record fields outside the schema are dropped; an unparseable schema, a non-map record, or a non-map row is an error with code 2, and a formatted record over 512 bytes (Record) or snapshot over 2048 bytes (Table, the mailbox boundary) is an error with code 4. The Record output is a MsgPack map of schema keys to display strings; the Table snapshot is `{rows: [tab-separated strings], offset, total}`.
 5. Reticulum Verb Components (rns/*)
 Every component is a single-purpose action verb operating on bounded C++ slots (4 links, 2 resources) and cooperative poll triggers.
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |

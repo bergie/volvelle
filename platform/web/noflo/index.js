@@ -51,6 +51,10 @@ import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
 import { getComponent as clockTick } from './components/clock/Tick.js'
 import { getComponent as clockReadTime } from './components/clock/ReadTime.js'
 
+// Pure formatting components.
+import { getComponent as formatRecord } from './components/format/Record.js'
+import { getComponent as formatTable } from './components/format/Table.js'
+
 // Host-environment components: factories take the env object (fs port).
 import { getComponent as storageReadKv } from './components/storage/ReadKV.js'
 import { getComponent as storageWriteKv } from './components/storage/WriteKV.js'
@@ -103,6 +107,9 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 
 	'clock/Tick': clockTick,
 	'clock/ReadTime': clockReadTime,
+
+	'format/Record': formatRecord,
+	'format/Table': formatTable,
 })
 
 /**
