@@ -92,7 +92,7 @@ Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`).
 
 ### 4.1 Canonical Font Families (Bitmap Atlases)
 
-All text rendering uses pre-rendered bitmap font atlases — vendored as Uxntal tile tables under `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `ceva-16x16.tal`) and as `.uf2` under `/sys/fonts/` for hosts that composite text themselves:
+All text rendering uses pre-rendered bitmap font atlases — vendored as Uxntal tile tables under `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `ceva-16x16.tal`) and as `.uf2` under `/sys/fonts/` for hosts that composite text themselves. Source TTFs are vendored under `vendor/fonts/` (SIL OFL 1.1) so every atlas is reproducible with `scripts/ttf-to-atlas.py`:
 
 1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default proportional UI typeface for lists, labels, dialogs, and prose reading. Line wraps are measured from the glyph width table — never assumed to be fixed-width.
 2. **Atkinson Hyperlegible Mono (`atkinson-mono-8x16`):** Fixed-width typeface for `status.rom`, Acme command bars, tabular logs, coordinates, and code/text editors (`edit.rom`).
@@ -104,14 +104,14 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 
 | Scale Step | Cell (`W × H` px) | Glyph Source | Grid at `320×240` | Status |
 | --- | --- | --- | --- | --- |
-| **`0` Compact** | `8 × 8` | 8 px cut of Atkinson Next/Mono (`scripts/build-fonts.py`) | `40 × 30` | pending |
-| **`1` Standard (Default)** | `8 × 16` | `lib/atkinson-8x16.tal`, `lib/atkinson-mono-8x16.tal` | `40 × 15` | shipped |
-| **`2` Large** | `16 × 16` | exact `2×` integer doubling of Standard tiles, or a 16 px cut (`scripts/ttf-to-uf2-16x16.py`) | `20 × 15` | pending |
+| **`0` Compact** | `8 × 8` | Atkinson cut at em 6, threshold 64 | `40 × 30` | shipped |
+| **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `40 × 15` | shipped |
+| **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `20 × 10` | shipped |
 | **Display (fixed, not a zoom step)** | `16 × 16` | `lib/ceva-16x16.tal` | `20 × 15` | shipped |
 
 * **Cell-derived layout:** ROMs plan layouts in these cell coordinates and derive row/column counts from `Screen/width` and `Screen/height` read-backs — never from hardcoded pixel arithmetic.
 * **Grid alignment:** Line heights and row pitches stay multiples of `8 px` so headers, tag lines, and list rows align cleanly across all steps.
-* **Zoom fidelity:** The Large step must be an exact `2×` integer zoom of the Standard tiles (or a metrically identical 16 px cut), so text advance widths stay consistent and layouts reflow predictably.
+* **Consistent letterforms:** All steps are cut from the same typefaces with em doubling per step (`6 → 12 → 18`), so cap height grows `4 → 8 → 12` px and glyph proportions stay constant; a `16 × 16` cell cannot hold text larger than Standard (ascenders plus descenders need 24 rows at em 18), which is why the Large step uses a `16 × 24` cell.
 
 ### 4.3 Psion-Style Three-Step Zoom (`Alt+T`)
 
@@ -121,7 +121,7 @@ Every text-bearing ROM supports dynamic font scaling triggered by the host `Alt+
 | --- | --- | --- |
 | **`0` (Compact)** | `40 × 30` cells | Dense tables, logs, stationary desk use. |
 | **`1` (Standard — Default)** | `40 × 15` cells | General navigation, messaging, editing. |
-| **`2` (Large)** | `20 × 15` cells | High-motion environments (underway at sea, walking) or low light. |
+| **`2` (Large)** | `20 × 10` cells | High-motion environments (underway at sea, walking) or low light. |
 
 ROMs that ship multiple atlases switch and re-layout on the signal; ROMs that ship only the Standard atlas keep working unchanged (the other steps are simply unavailable) — zoom must never be a breaking dependency.
 

@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FONTS = [
     ("font-atlas", "atkinson-next-8x16.tal"),
     ("font-atlas-mono", "atkinson-mono-8x16.tal"),
+    ("font-atlas-8", "atkinson-next-8x8.tal"),
+    ("font-atlas-mono-8", "atkinson-mono-8x8.tal"),
+    ("font-atlas-16", "atkinson-next-16x24.tal"),
+    ("font-atlas-mono-16", "atkinson-mono-16x24.tal"),
 ]
 
 
@@ -35,8 +39,10 @@ def atlas_bytes(path: Path) -> list[str]:
 def main() -> int:
     out = [
         "( Volvelle font atlas bundle - do not edit; regenerate with",
-        "  scripts/build-fonts.py. Labels: font-atlas (proportional, for",
-        "  labels and content) and font-atlas-mono (user-entered text). )",
+        "  scripts/build-fonts.py. Labels: font-atlas / font-atlas-mono",
+        "  (8x16 standard), font-atlas-8 / font-atlas-mono-8 (8x8 compact),",
+        "  font-atlas-16 / font-atlas-mono-16 (16x24 large). Cell metrics:",
+        "  docs/hig.md section 4.2. )",
         "",
     ]
     for label, name in FONTS:

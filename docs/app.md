@@ -111,8 +111,8 @@ Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `ven
 
 | Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
-| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x16` (40x15); zoom steps `8x8` (40x30) and `16x16` (20x15) per HIG §4.2 | `8x16` | `8x16` |
-| **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x16` |
+| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x16` (40x15); zoom steps `8x8` (40x30) and `16x24` (20x10) per HIG §4.2 | `8x16` | `8x16` |
+| **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x24` |
 | **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
 - **Proportional wrapping:** When rendering `Atkinson Hyperlegible Next`, calculate line wraps by summing each glyph's width byte from the `.uf2` 256-byte width table against the pane's pixel width—never assume fixed 8px character widths for proportional prose.
