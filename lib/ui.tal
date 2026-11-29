@@ -80,11 +80,15 @@ JMP2r
 	( paper: 15 cell rows of light color 1 )
 	#00 #00 #0f #28 #00 draw/fill-cell
 
-	( top bar and hint bar: dark fills with light text )
-	#00 #00 #01 #28 #01 draw/fill-cell
+	( hint bar: dark fill with light text )
 	#00 #0e #01 #28 #01 draw/fill-cell
 
+	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
+	( owns its own full canvas renders a title bar only when a title is set )
+	.ui-zp/title* LDZ2 #00 EQU2 ?&no-top
+	#00 #00 #01 #28 #01 draw/fill-cell
 	.ui-zp/title* LDZ2 #01 #00 #26 #00 draw/text-clip
+	&no-top
 	.ui-zp/ctx-open LDZ #00 NEQ ?&draw-ctx
 	.ui-zp/toast-ttl LDZ #00 NEQ ?&draw-toast
 		.ui-zp/hints* LDZ2 #01 #0e #26 #00 draw/text-clip
@@ -114,8 +118,13 @@ JMP2r
 @ui/draw-one ( widget* -> )
 	STH2
 	STH2kr #0001 ADD2 LDA #00 SWP #40 SFT2 .ui-zp/scroll-y LDZ2 SUB2
-	DUP2 #0010 LTH2 ?&skip
-	DUP2 #00d0 GTH2 ?&skip
+	( widgets may start at row 0 when the ROM leaves the top strip to )
+	( status.rom; skip anything outside the canvas or below the hint bar: )
+	( unsigned compare, so wrapped negatives fall out naturally )
+	DUP2 #00e0 LTH2 ?&draw-one-in
+	POP2
+	!&skip
+	&draw-one-in
 	#04 SFT2 NIP ;&vrow STA
 
 	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 EOR ;&fg STA ( focused=0 inverted, unfocused=1 ink )
@@ -211,7 +220,6 @@ JMP2r
 
 &t-number
 	POP
-	#04 DEI #21 STZ
 	( field: dotted border, mono value, caret when focused )
 	STH2kr #0002 ADD2 LDA #00 SWP #30 SFT2 .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
@@ -219,27 +227,25 @@ JMP2r
 	#000e
 	#02
 	draw/dotframe
-	#04 DEI #22 STZ
 	( value, or the in-progress scratch entry while this field is active )
 	;&num-ent-n LDA #00 NEQ
 	.ui-zp/focus* LDZ2 ;&num-ent-w LDA2 EQU2
 	AND ?&t-num-entry
 	STH2kr #0004 ADD2 LDA2 LDA2 num/fmt-dec
-	#04 DEI #25 STZ
 	!&t-num-draw
 	&t-num-entry
 	;&num-ent-v LDA2 num/fmt-dec
 	&t-num-draw
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-mono
-	#04 DEI #23 STZ
+	DUP2 ;&str-num STA2
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA
+	draw/text-mono
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
 	STH2kr #0002 ADD2 LDA INC #00 SWP #30 SFT2
-	;num-buf str/len #30 SFT2 ADD2
+	;&str-num LDA2 str/len #30 SFT2 ADD2
 	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP #40 SFT2 #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
 	#000a #01 draw/vline
 	&done-t-number
-	#04 DEI #20 STZ
 	POP2r
 JMP2r
 

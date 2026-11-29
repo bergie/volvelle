@@ -62,7 +62,8 @@
 	;ui/on-ptr .Mouse/vector DEO2
 	load-apps
 	apps-rebuild
-	;launcher-form ;title-str ;hints-str ui/init
+	( no title bar: the top strip is status.rom's in the dual-vm host )
+	;launcher-form #0000 ;hints-str ui/init
 	;w-list ui/focus
 BRK
 
@@ -208,12 +209,11 @@ JMP2r
 
 @launcher-form
 	( filter prompt: editable text field, display only in this ROM )
-	02 01 01 1a =buf-filter 0000 0000 0000
+	02 00 01 1a =buf-filter 0000 0000 0000
 	( app list: [count][sel][items*][flags*], activation = on-launch )
-	@w-list 07 02 01 1a =list-count =on-launch 0000 0000
+	@w-list 07 01 01 1a =list-count =on-launch 0000 0000
 	00
 
-@title-str "Volvelle 00
 @hints-str "type 20 20 "enter 20 "open 20 20 "esc 20 "exit 00
 @str-theme ".theme 00
 @theme-buf $6
