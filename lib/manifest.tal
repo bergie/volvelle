@@ -50,7 +50,15 @@
 	LDAk ?&next-have
 	POP2 #0000 JMP2r
 &next-have
-	JMP2r
+	NIP2 JMP2r
+
+( number of 6-byte entries in a category )
+@manifest/count ( cat* -- n^ )
+	LDAk #01 SUB #06 DIV #00 SWP NIP2 JMP2r
+
+( pointer to entry i of a category: cat + 3 + i * 6 )
+@manifest/entry ( cat* i* -- entry* )
+	#0006 MUL2 #0003 ADD2 ADD2 JMP2r
 
 ( workspace: the compared button/key short and the entry countdown )
 @manifest/wk $2
