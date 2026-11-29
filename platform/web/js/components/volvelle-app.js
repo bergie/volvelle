@@ -9,6 +9,8 @@
 import { VolvelleFs } from '../volvelle-fs.js'
 import { OpfsRoot } from '../opfs-fs.js'
 import { parseMetadata, displayName } from '../rom-meta.js'
+import { asFsPort } from '../host-graph.js'
+import { bootRns, identityHash } from '../rns.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
@@ -28,6 +30,14 @@ export class VolvelleApp extends HTMLElement {
   async boot() {
     this.persistable = await this.opfs.init()
     if (this.persistable) await this.opfs.load(this.fs)
+    // host-level RNS: identity + engine + gateway WebSocket. Boots in the
+    // background — an unreachable gateway leaves the shell fully usable.
+    bootRns({ fs: asFsPort(this.fs) })
+      .then(({ identity, gateway }) => {
+        this.rnsIdentity = identity
+        console.log(`volvelle: rns identity ${identityHash(identity)}${gateway ? ` via ${gateway}` : ' (offline)'}`)
+      })
+      .catch((error) => console.warn('volvelle: rns boot failed', error))
     if (this.romId) {
       await this.installSingle()
       this.launchRom(this.romId)

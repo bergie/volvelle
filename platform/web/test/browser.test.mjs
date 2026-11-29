@@ -60,16 +60,24 @@ try {
 
   await page.goto(`http://localhost:${port}/index.html`, { waitUntil: 'domcontentloaded' })
 
-  // the launcher ROM boots into its own working directory
+  // the launcher ROM boots into its own working directory; the host-level
+  // RNS identity persists in the shared tree
   const canvas = page.locator('canvas#display')
   await canvas.waitFor({ timeout: 5000 })
   await page.waitForTimeout(300)
   const state = await page.evaluate(() => {
     const app = window.__volvelle()
-    return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive }
+    return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive, rnsIdentity: app.rnsIdentity != null }
   })
   check('launcher ROM is running', state.romActive === true)
   check('launcher workdir is apps/launcher', state.workdir === 'apps/launcher')
+  // host-level RNS boots in the background (WebCrypto identity generation)
+  try {
+    await page.waitForFunction(() => window.__volvelle().rnsIdentity != null, { timeout: 10000 })
+    check('RNS identity generated for the host', true)
+  } catch {
+    check('RNS identity generated for the host', false)
+  }
 
   // the launcher ROM must actually render: header bar + list glyphs
   const lit = await canvas.evaluate((c) => {

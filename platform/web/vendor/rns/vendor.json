@@ -1,0 +1,15 @@
+{
+  "spdx-license-identifier": "CC0-1.0",
+  "$comment": "Vendored dependencies for the RNS transport of the web host. Sources unpacked from the pinned npm tarball (mirror release; the canonical distribution is signed rngit releases over Reticulum). The engine is browser-portable (WebCrypto only); the WebSocket client interface connects to the configured gateway. @reticulum/dacar and @reticulum/node follow when the Factotum keystore and direct transports are needed.",
+  "packages": [
+    {
+      "name": "@reticulum/core",
+      "version": "0.10.2",
+      "path": "core",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@reticulum/core/-/core-0.10.2.tgz",
+      "sha256": "8aa6af9db8846d44b5826568055e79d9a48fb10eaafc2c3b6e68da47f42879ef",
+      "justification": "Reticulum engine: Identity, Destination, Link, Resource, storage adapter, and the WebSocket client interface used to reach the RNS gateway"
+    }
+  ]
+}
