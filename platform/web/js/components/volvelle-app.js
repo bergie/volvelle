@@ -119,7 +119,7 @@ export class VolvelleApp extends HTMLElement {
       this.showDomLauncher()
       return
     }
-    if (this.runner?.connected) {
+    if (this.runner?.isConnected) {
       this.runner.stop()
       this.runner.remove()
     }
@@ -155,7 +155,7 @@ export class VolvelleApp extends HTMLElement {
   // Fallback view when the launcher ROM itself cannot run: the DOM launcher
   // lists bundled ROMs directly and opens .rom files from the host.
   showDomLauncher() {
-    if (this.runner?.connected) {
+    if (this.runner?.isConnected) {
       this.runner.stop()
       this.runner.remove()
     }
@@ -163,7 +163,7 @@ export class VolvelleApp extends HTMLElement {
     if (!this.launcher) {
       this.launcher = document.createElement('volvelle-launcher')
       this.launcher.addEventListener('load-rom', (event) => {
-        if (this.runner?.connected) this.runner.stop()
+        if (this.runner?.isConnected) this.runner.stop()
         this.runner = null
         const node = document.createElement('volvelle-runner')
         this.main.replaceChildren(node)

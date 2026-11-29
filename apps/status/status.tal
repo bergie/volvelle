@@ -169,8 +169,8 @@ JMP2r
 	&fp-strip
 		#0000 ;fp-x STA2
 		&fp-chunk
-			( remaining = W - fp-x )
-			.Screen/width DEI2 ;fp-x LDA #00 SWP SUB2 ;fp-rem STA2
+			( remaining = W - fp-x; LDA2: fp-x is 16-bit and wraps at 256 )
+			.Screen/width DEI2 ;fp-x LDA2 SUB2 ;fp-rem STA2
 			;fp-rem LDA2 #0000 EQU2 ?&fp-done
 			;fp-x LDA2 .Screen/x DEO2
 			;fp-y LDA #00 SWP .Screen/y DEO2

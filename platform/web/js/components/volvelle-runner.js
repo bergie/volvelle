@@ -70,8 +70,9 @@ export class VolvelleRunner extends HTMLElement {
   }
 
   splitHeight() {
-    // foreground viewport height in split mode, null when full-screen
-    return this.chrome ? this.statusHeight() : null
+    // foreground viewport height in split mode, null when full-screen: the
+    // pane is the shell viewport minus the 16px status strip (W×(H-16))
+    return this.chrome ? Math.max(8, (this.screenArea?.clientHeight ?? 240) - 16) : null
   }
 
   statusHeight() {
