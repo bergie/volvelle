@@ -129,6 +129,39 @@ Showing how math/Compare, logic/Or, flow/Switch, and rns/RequestPath compose wit
    [rns/RequestPath] ──▶ resolved ──▶ [rns/DialLink] ──▶ link ──▶ [rrcp/Drain]
 
 If demand < 1 (i.e., grade 0 immediate bundle queued) OR the user queued a send-now job in the ROM (mailbox/Watch drained a mail/imap job from spool/out/), flow/Gate opens, passes dest to rns/RequestPath, dials rns/DialLink once resolved fires, and feeds the active link slot back into rrcp/Drain.
+9. Streaming Codec, Document, Text & Image Components (`codec/*`, `xml/*`, `data/*`, `doc/*`, `text/*`, `image/*`) — PROPOSED FOR THE SET
+
+Motivation: parsing and transcoding container/document/raster formats is the canonical "heavy work" a graph should do, but today the set has no way to express it, pushing bundles into custom components. This section generalizes the needs of real bundles (e.g. device-local ePub distillation) into generic, format-level components: nothing here knows about ePub; a zip reader knows zip, an HTML-to-text component knows HTML, and the document-specific orchestration stays in graph JSON (data, not components).
+
+Streaming conventions for this section (apply to every `data`/`end` input below):
+ * A stream consumer has two trigger inports: `data` (Bytes, up to 512 B per packet) and `end` (Bang) to finalize the stream.
+ * Result payloads are emitted as Bytes packets of at most 512 B followed by `done` (Bang) when the stream is fully consumed and checked; `error` on any fault terminates the stream.
+ * One component instance processes one stream at a time; sending `data` of a new stream implicitly resets state.
+
+| Component | (latch) Inports | (trigger) Inports | Outports | Action |
+|---|---|---|---|---|
+| codec/ZipRead | maxEntry (Int, def 1048576) | data (Bytes), end (Bang) | entry (Bytes MsgPack {name, method Byte, size Int}), stored (Bytes), deflate (Bytes), entryEnd (Str), done (Bang), error (Bytes) | Parses a ZIP byte stream sequentially via local file headers (incl. data descriptors); emits an `entry` record per member then its raw payload on `stored` (method 0) or `deflate` (method 8), `entryEnd` after each member; rejects encryption markers, method other than 0/8, and members above `maxEntry`. |
+| codec/Inflate | — | data (Bytes), end (Bang) | out (Bytes), done (Bang), error (Bytes) | DEFLATE (raw, RFC 1951) decoder in puff style: no decode tables, no heap, fixed 32 KB sliding window in component state; emits decompressed chunks. |
+| xml/Scan | — | data (Bytes), end (Bang) | event (Bytes), done (Bang), error (Bytes) | Streaming XML tokenizer: emits MsgPack event records {type Byte: 0 open, 1 close, 2 text, 3 pi, 4 comment; name Str; attrs Bytes MsgPack map; text Str} with the five built-in XML entities and numeric references resolved in `text`; no DOM, no namespace resolution, no validation beyond well-formedness. |
+| data/Dict | maxEntries (Byte, def 32) | put (Bytes MsgPack [key, value]), get (Str key), clear (Bang) | value (Str), missing (Bang), stored (Bang), count (Byte) | Bounded in-memory string dictionary: `put` stores/replaces one entry, `get` emits the value or `missing`; used for manifest id-to-href joins, config keys, contact lookup. |
+| doc/HtmlText | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Converts semantic HTML/XHTML to plain text with a fixed mapping (not configurable): h1..h6 → `#`..`######` heading lines, p → paragraph blank line, br → newline, blockquote → `> ` prefix, hr → `* * *`, em/i → `<i>..</i>`, strong/b → `<b>..</b>`, tables flattened to rows with `|` separators; drops style/script/head/nav content and all attributes; output UTF-8, one paragraph per line group. |
+| text/FoldAscii | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Folds UTF-8 to ASCII for 256-glyph bitmap renderers: Latin letters via built-in transliteration table (e→e, ö→o, ...), typographic punctuation (quotes→straight, dashes, ellipsis), control characters other than newline dropped, anything else → `?`. |
+| image/JpegDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | Baseline sequential JPEG decode (no FPU required); inputs above either latch bound are rejected before decode; emits one `raster` record {width Int, height Int, stride Int, format Byte 0=8-bit greyscale} then row-order greyscale `pixels` chunks. |
+| image/PngDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | PNG decode (greyscale/RGB inputs greyscaled; reuses codec/Inflate internally for image data; interlaced rejected); emits the same `raster` + `pixels` stream shape as image/JpegDecode. |
+| image/Thumbnail | width (Int, def 96), height (Int, def 128) | data (Bytes — first packet a `raster` record, then `pixels` chunks), end (Bang) | meta (Bytes), pbm (Bytes), done (Bang), error (Bytes) | Box-filter downscale of a greyscale raster to the latch target (aspect-preserving, letterboxed on greyscale-0 paper), Floyd–Steinberg dithering to 1 bit with a 2-row error buffer, and Netpbm P4 encoding (`meta` record with final dims, then `pbm` chunks of the P4 byte stream). |
+
+Graph pattern: ePub distillation without an ePub component —
+```text
+mailbox/ReadBlob ──▶ codec/ZipRead ──┬─ stored ──────────────────────┐
+                    │                └─ deflate ─▶ codec/Inflate ──┤─▶ (container.xml path: xml/Scan → entry into META-INF; OPF path: xml/Scan → data/Dict for id→href, spine order assembled with msg/* + flow/Switch)
+                    └─ error ─▶ ...
+OPF spine ─▷ per-chapter: content ─▶ doc/HtmlText ─▶ text/FoldAscii ─▶ mailbox/WriteBlob (books/<id>/NNN.txt)
+cover ─▷ image/JpegDecode or image/PngDecode ─▶ image/Thumbnail ─▶ mailbox/WriteBlob (cover.pbm)
+```
+The EPUB-specific logic (container.xml lookup, OPF spine/manifest correlation, cover-property selection, archive ordering) is pure graph wiring over these verbs; no component in this section mentions any document format above the container/codec level.
+
+C++ feasibility note: codec/Inflate is the classical `puff` reference decoder (~700 lines, zero heap, one 32 KB window — sized for ESP32-S3 PSRAM), doc/HtmlText and text/FoldAscii are small table-driven state machines, and image/JpegDecode can build on a TJpgDec-class baseline decoder; all stream chunk-by-chunk inside the cooperative MicroFlo runTick budget.
+
 Ready for Integration
 Every component in this catalog uses:
  * Action-verb naming (LoadIdentity, RequestPath, DialLink, SendPacket, ScanTree, ApplyDelta).
