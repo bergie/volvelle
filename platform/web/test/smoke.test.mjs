@@ -286,9 +286,52 @@ async function testAppPwas() {
   }
 }
 
+// --- manifest table parsing (metadata tag 0xa0) -----------------------------
+
+async function testManifestParsing() {
+  const rom = new Uint8Array(await readFile(join(webDir, 'test/manifest-fixture.rom')))
+  const { parseMetadata, parseManifest, formatBinding, displayName } = await import(join(webDir, 'js/rom-meta.js'))
+
+  const meta = parseMetadata(rom)
+  check('fixture metadata parses', meta && displayName(meta) === 'Test')
+  check('fixture manifest present', !!meta.manifest)
+  const cats = meta.manifest?.categories ?? []
+  check('fixture has two categories', cats.length === 2)
+  check('category names decode', cats[0]?.name === 'Main' && cats[1]?.name === 'Edit')
+
+  const main = cats[0]?.entries ?? []
+  check('Main category has two entries', main.length === 2)
+  check('Alt+E entry decodes', main[0]?.mod === 0x02 && main[0]?.key === 0x65 && main[0]?.label === 'Edit')
+  check('Alt+S entry decodes', main[1]?.mod === 0x02 && main[1]?.key === 0x73 && main[1]?.label === 'Save')
+
+  const edit = cats[1]?.entries ?? []
+  check('Edit category has arrow and letter entries', edit.length === 2)
+  check('Ctrl+X entry decodes', edit[0]?.mod === 0x01 && edit[0]?.key === 0x78 && edit[0]?.label === 'Cut')
+  check('Up arrow entry decodes', edit[1]?.mod === 0x10 && edit[1]?.key === 0x00 && edit[1]?.label === 'Up')
+
+  check('formatBinding renders Alt+E', formatBinding(main[0]) === 'Alt+E')
+  check('formatBinding renders Ctrl+X', formatBinding(edit[0]) === 'Ctrl+X')
+  check('formatBinding renders arrow buttons', formatBinding(edit[1]) === 'Up')
+
+  // direct parseManifest API and malformed-table hardening
+  const tableAddr = meta.fields[0xa0]
+  check('manifest field points at the table', parseManifest(rom, tableAddr) !== null)
+  check('parseManifest rejects out-of-range pointer', parseManifest(rom, 0xffff) === null)
+  const truncated = rom.slice(0, tableAddr - 0x100 + 3)
+  check('parseManifest survives a truncated table', (parseManifest(truncated, tableAddr)?.categories?.length ?? 0) <= 1)
+  const garbage = rom.slice()
+  garbage[tableAddr - 0x100] = 0xff
+  check('parseManifest survives a bogus length byte', parseManifest(garbage, tableAddr) !== undefined)
+
+  // ROMs without a manifest field parse cleanly with manifest = null
+  const launcher = new Uint8Array(await readFile(join(webDir, 'roms/launcher/launcher.rom')))
+  check('launcher has no manifest yet', parseMetadata(launcher)?.manifest === null)
+}
+
 try {
   await testFileDevice()
   await testSmokeRom()
+  await testManifestParsing()
   await testLauncherRom()
   await testAppPwas()
 } catch (err) {
