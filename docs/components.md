@@ -132,6 +132,12 @@ factotum/* components call the host Factotum engine in memory over typed ports (
 | storage/DeleteKV | ns (Str) | key (Str) | deleted (Str key), error (Bytes) | Removes key from durable store. |
 | clock/ReadTime | — | trigger (Bang) | unix (Int sec), isoUtc (Str), local (Str), error (Bytes) | Emits monotonic wall time (YYYY-MM-DD HH:MM / Z); fails with CLOCK_UNSET if RTC/NTP invalid. |
 | clock/Tick | intervalMs (Int) | enable (Bool, def true) | tick (Int unix sec), pulse (Bang) | Cooperative timer firing tick and pulse every intervalMs when enable == true. |
+
+Component semantics for storage/* and clock/*, normative for both variants:
+ * storage/* entries live under `.kv/<ns>/<key>` in the working root (files on file-backed hosts, NVS keys on device); a value is stored MsgPack-encoded so any wire-safe type round-trips, and is delivered as the decoded value per §1 on NoFlo. Namespace and key must be plain path segments (non-empty, no `/`, no leading dot); violations are error envelopes with code 2 (ERR_BAD_INPUT), as is a stored value that no longer decodes. ReadKV emits `missing` (Bang) for absent keys; DeleteKV reports success for absent keys too — the end state is what matters.
+ * clock/ReadTime error code 7 is CLOCK_UNSET; `local` is local ship time with no zone specifier, `isoUtc` is `YYYY-MM-DDTHH:MM:SSZ`.
+ * clock/Tick only runs while an `enable` packet has arrived and is true (IIP at network start on MicroFlo, IIP or component wire on NoFlo); it is a generator component and releases its timer at network shutdown.
+
 8. Concrete Graph Pattern: Conditional Low-Battery / High-Backlog Flush
 Showing how math/Compare, logic/Or, flow/Switch, and rns/RequestPath compose without custom components:
 [mailbox/Watch: "mail/imap"] ──▶ record ──▶ [flow/ToBang] ──────────────────┐
