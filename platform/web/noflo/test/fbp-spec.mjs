@@ -129,6 +129,7 @@ export async function runSuite(suite, load, options = {}) {
  * @returns {Promise<void>} rejects with an Error describing the failure
  */
 export async function runCase(component, spec, timeoutMs) {
+	const debug = process.env.VOLVELLE_FBPSPEC_DEBUG === '1'
 	/** @type {Map<string, unknown[]>} */
 	const received = new Map()
 	/** @type {internalSocket.InternalSocket[]} */
@@ -140,6 +141,7 @@ export async function runCase(component, spec, timeoutMs) {
 		const list = []
 		received.set(port, list)
 		socket.addEventListener('ip', (event) => {
+			if (debug) console.log(`[fbpspec] ${spec.name} <- ${port} ${event.detail?.type} ${JSON.stringify(event.detail?.data)}`)
 			if (event.detail?.type === 'data') list.push(event.detail.data)
 		})
 		component.outPorts[port].attach(socket)
@@ -194,28 +196,27 @@ export async function runCase(component, spec, timeoutMs) {
  */
 async function postPacket(component, socket, value, timeoutMs) {
 	if (!socket) throw new Error('socket missing')
-	await new Promise((resolve, reject) => {
-		/** @type {ReturnType<typeof setTimeout> | undefined} */
-		let timer
-		const settle = () => {
-			if (timer !== undefined) clearTimeout(timer)
-			component.removeEventListener('deactivate', onDeactivate)
-			resolve()
-		}
-		const onDeactivate = () => settle()
-		component.addEventListener('deactivate', onDeactivate, { once: false })
-		timer = setTimeout(() => {
-			component.removeEventListener('deactivate', onDeactivate)
-			reject(new Error(`case stalled: no deactivation within ${timeoutMs}ms (activation left open?)`))
-		}, timeoutMs)
-		socket.post(new IP('data', value))
-		// synchronous completions never emit deactivate again
-		if (component.load === 0) {
-			if (timer !== undefined) clearTimeout(timer)
-			component.removeEventListener('deactivate', onDeactivate)
-			resolve()
-		}
-	})
+	const debug = process.env.VOLVELLE_FBPSPEC_DEBUG === '1'
+	if (debug) console.log(`[fbpspec] posting ${JSON.stringify(value)} load=${component.load}`)
+	socket.post(new IP('data', value))
+	// NoFlo 2.x schedules activations through macrotask "offers"
+	// (makeAsync), so await one macrotask, then (when an activation is
+	// running) its deactivation, then one more macrotask for async
+	// delivery stragglers.
+	await new Promise((resolve) => setImmediate(resolve))
+	if (component.load > 0) {
+		await new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				component.removeEventListener('deactivate', onDeactivate)
+				reject(new Error(`case stalled: no deactivation within ${timeoutMs}ms (activation left open?)`))
+			}, timeoutMs)
+			const onDeactivate = () => {
+				clearTimeout(timer)
+				resolve()
+			}
+			component.addEventListener('deactivate', onDeactivate)
+		})
+	}
 	await new Promise((resolve) => setImmediate(resolve))
 }
 

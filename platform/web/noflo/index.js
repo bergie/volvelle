@@ -7,8 +7,8 @@
 // NoFlo 2.x loading: platform/web has no npm node_modules — this registry is
 // the component loader. Pure components are loaded eagerly at import time
 // (side-effect-free modules), so a network boot simply resolves ids to
-// instances. Host-environment components (mailbox/*, rns/*) are added with
-// createRegistry({ fs, ... }) once their adapters exist.
+// instances. Host-environment components (mailbox/*, storage/*, rns/*) are
+// added with envLoader({ fs, ... }) once their adapters exist.
 
 // @ts-check
 
@@ -43,12 +43,21 @@ import { getComponent as msgGetBytes } from './components/msg/GetBytes.js'
 import { getComponent as msgSetField } from './components/msg/SetField.js'
 import { getComponent as msgPackList } from './components/msg/PackList.js'
 
+// Host-environment components: factories take the env object (fs port).
+import { getComponent as mailboxWatch } from './components/mailbox/Watch.js'
+import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
+
 /**
  * @typedef {(name: string) => import('./lib/noflo.js').Component} ComponentLoaderFn
  */
 
 /**
  * @typedef {Record<string, () => import('./lib/noflo.js').Component>} ComponentMap
+ */
+
+/**
+ * @typedef {Object} HostEnv
+ * @property {import('./lib/fs-port.js').FsPort} fs filesystem port shared with the ROM working directory
  */
 
 const COMPONENTS = /** @type {ComponentMap} */ ({
@@ -62,10 +71,12 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 	'flow/DropRepeat': flowDropRepeat,
 	'flow/ToBang': flowToBang,
 	'flow/Const': flowConst,
+
 	'logic/Not': logicNot,
 	'logic/And': logicAnd,
 	'logic/Or': logicOr,
 	'logic/Xor': logicXor,
+
 	'math/Compare': mathCompare,
 	'math/InRange': mathInRange,
 	'math/StrEqual': mathStrEqual,
@@ -73,6 +84,7 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 	'math/Sub': mathSub,
 	'math/Clamp': mathClamp,
 	'math/Count': mathCount,
+
 	'msg/GetInt': msgGetInt,
 	'msg/GetStr': msgGetStr,
 	'msg/GetBool': msgGetBool,
@@ -89,6 +101,20 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
  */
 export function componentsById() {
 	return { ...COMPONENTS }
+}
+
+/**
+ * Registry with host-environment components bound to an env (fs port).
+ *
+ * @param {HostEnv} env
+ * @returns {ComponentMap}
+ */
+export function componentsWithEnv(env) {
+	return {
+		...COMPONENTS,
+		'mailbox/Watch': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxWatch(env)),
+		'mailbox/Publish': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxPublish(env)),
+	}
 }
 
 /**
@@ -112,4 +138,14 @@ export function createLoader(map) {
  */
 export function defaultLoader() {
 	return createLoader(componentsById())
+}
+
+/**
+ * Loader with host-environment components bound to an env (fs port).
+ *
+ * @param {HostEnv} env
+ * @returns {ComponentLoaderFn}
+ */
+export function envLoader(env) {
+	return createLoader(componentsWithEnv(env))
 }
