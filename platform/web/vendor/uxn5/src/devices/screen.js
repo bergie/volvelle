@@ -23,8 +23,8 @@ function Screen(emu)
 	this.x1 = this.y1 = this.x2 = this.y2 = 0
 	this.vector = 0
 
-	this.init = () => {
-		this.display = document.getElementById("display");
+	this.init = (canvas) => {
+		this.display = canvas ?? document.getElementById("display");
 		this.displayctx = this.display.getContext("2d", {alpha: false})
 		this.display.addEventListener("pointermove", emu.mouse.on_move)
 		this.display.addEventListener("pointerdown", emu.mouse.on_down)

@@ -34,7 +34,19 @@ export class VolvelleApp extends HTMLElement {
       return
     }
     await this.installBundled()
+    this.statusRom = await this.loadStatusRom()
     this.launchRom('launcher')
+  }
+
+  // The dual-VM host's status strip ROM (VM #1): full-shell only — per-app
+  // PWAs render their ROM over the whole canvas without system chrome.
+  async loadStatusRom() {
+    try {
+      const bytes = new Uint8Array(await (await fetch('roms/status/status.rom')).arrayBuffer())
+      return bytes.length > 0 ? bytes : null
+    } catch {
+      return null
+    }
   }
 
   // Fetch the bundled ROM and install it under the shared `apps/<id>/` layout,
@@ -111,6 +123,10 @@ export class VolvelleApp extends HTMLElement {
       this.runner.stop()
       this.runner.remove()
     }
+    // tell the status strip which ROM owns the foreground before it boots
+    if (this.statusRom) {
+      this.fs.write('apps/status/status.txt', new TextEncoder().encode(`ctx:${id}\n`))
+    }
     this.runner = document.createElement('volvelle-runner')
     this.runner.addEventListener('exit', () => this.launchRom(this.romId ?? 'launcher'))
     // app switching only exists in the full shell; a single-ROM app ignores
@@ -119,7 +135,13 @@ export class VolvelleApp extends HTMLElement {
       this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id))
     }
     this.main.replaceChildren(this.runner)
-    await this.runner.run(bytes, `apps/${id}`, { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
+    await this.runner.run(bytes, `apps/${id}`, {
+      fs: this.fs,
+      opfs: this.opfs,
+      persistable: this.persistable,
+      chrome: this.statusRom && !this.romId ? { rom: this.statusRom, workdir: 'apps/status' } : null
+    })
+    if (this.statusRom && !this.romId) this.runner.wakeChrome()
   }
 
   // Single-ROM mode fallback: the bundled ROM is unreachable.

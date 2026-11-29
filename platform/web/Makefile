@@ -14,6 +14,9 @@ UXNASM_WASM := $(BUILD_DIR)/uxnasm.wasm
 ROM_NAMES := smoke launcher
 # built-in apps: ROMs vendored from their own repositories (see sync-apps)
 ROM_BINS := edit calculator ui-gallery
+# system chrome ROM: resident status strip, not launchable (excluded from
+# the launcher index and the per-app PWA generation)
+CHROME_ROMS := $(ROM_DIR)/status/status.rom
 ROMS := $(foreach name,$(ROM_NAMES),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_BIN_FILES := $(foreach name,$(ROM_BINS),$(ROM_DIR)/$(name)/$(name).rom)
 ROM_INDEX := $(ROM_DIR)/index.json
@@ -32,7 +35,7 @@ APP_STAMP := apps/.stamp
 
 .PHONY: all clean check serve sync-apps
 
-all: $(UXNASM_JS) $(ROMS) $(ROM_BIN_FILES) $(ROM_INDEX) $(APP_STAMP)
+all: $(UXNASM_JS) $(ROMS) $(CHROME_ROMS) $(ROM_BIN_FILES) $(ROM_INDEX) $(APP_STAMP)
 
 check: all
 	node test/smoke.test.mjs
@@ -61,7 +64,7 @@ $(APP_STAMP): $(ROM_INDEX) tools/app-pwa.mjs js/rom-meta.js
 	touch $@
 
 clean:
-	rm -rf $(BUILD_DIR) $(ROMS) $(ROM_INDEX) $(APP_STAMP) apps \
+	rm -rf $(BUILD_DIR) $(ROMS) $(CHROME_ROMS) $(ROM_INDEX) $(APP_STAMP) apps \
 		$(wildcard $(ROM_DIR)/*/*.rom.sym) 
 
 serve:
@@ -100,3 +103,9 @@ $(ROM_DIR)/launcher/launcher.rom: \
 		$(REPO_ROOT)/lib/volvelle-fonts.tal \
 		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(REPO_ROOT)/apps/launcher && node $(CURDIR)/tools/assemble.mjs launcher.tal $(CURDIR)/$(ROM_DIR)/launcher/launcher.rom
+
+$(ROM_DIR)/status/status.rom: \
+		$(REPO_ROOT)/apps/status/status.tal \
+		$(REPO_ROOT)/lib/atkinson-mono-8x16.tal \
+		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
+	cd $(REPO_ROOT)/apps/status && node $(CURDIR)/tools/assemble.mjs status.tal $(CURDIR)/$(ROM_DIR)/status/status.rom
