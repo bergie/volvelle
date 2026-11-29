@@ -77,21 +77,30 @@ JMP2r
 @ui/draw-bg ( -> )
 	#0000 .Screen/x DEO2
 	#0000 .Screen/y DEO2
-	( paper: 15 cell rows of light color 1 )
-	#00 #00 #0f #28 #00 draw/fill-cell
+	( paper: the whole canvas, grid derived from the read-back viewport )
+	( so the ROM lays out in whatever pane the host exposes )
+	#00 #00 .Screen/height DEI2 #04 SFT2 NIP .Screen/width DEI2 #03 SFT2 NIP #00 draw/fill-cell
 
-	( hint bar: dark fill with light text )
-	#00 #0e #01 #28 #01 draw/fill-cell
+	( hint bar: dark fill with light text, on the last grid row )
+	#00 .Screen/height DEI2 #04 SFT2 NIP #01 SUB #01 .Screen/width DEI2 #03 SFT2 NIP #01 draw/fill-cell
 
 	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
 	( owns its own full canvas renders a title bar only when a title is set )
-	.ui-zp/title* LDZ2 #00 EQU2 ?&no-top
+	.ui-zp/title* LDZ2 #0000 EQU2 ?&no-top
 	#00 #00 #01 #28 #01 draw/fill-cell
 	.ui-zp/title* LDZ2 #01 #00 #26 #00 draw/text-clip
 	&no-top
 	.ui-zp/ctx-open LDZ #00 NEQ ?&draw-ctx
 	.ui-zp/toast-ttl LDZ #00 NEQ ?&draw-toast
-		.ui-zp/hints* LDZ2 #01 #0e #26 #00 draw/text-clip
+		( hints text on the last grid row: row = (height>>4) - 1 )
+		.ui-zp/hints* LDZ2
+		( row = (height>>4) - 1; compute before the col so the SUB2's
+		  4-byte a-operand span doesn't swallow the col byte,
+		  then park the row on the return stack to slot the col beneath it )
+		.Screen/height DEI2 #04 SFT2 #0001 SUB2 NIP
+		STH
+		#01 STHr
+		#26 #00 draw/text-clip
 		JMP2r
 	&draw-toast
 		.ui-zp/toast* LDZ2 #01 #0e #26 #00 draw/text-clip
@@ -386,7 +395,6 @@ JMP2r
 JMP2r
 
 @ui/hit-test ( -> )
-&col $1 &row $1 &ht-w $2
 	ui/num-commit
 	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 #03 SFT2 NIP ;&col STA
 	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 #04 SFT2 NIP ;&row STA
@@ -411,19 +419,24 @@ JMP2r
 	&miss
 	POP2
 JMP2r
+&miss-bare
+JMP2r
+&col $1 &row $1 &ht-w $2
 
-	( list widgets span several rows: map the tap to an item index, )
-	( select it, and activate when the already-selected row is tapped )
+	( list widgets span several rows: map the tap to an item index,
+	  select it, and activate when the already-selected row is tapped )
 	&list-hit
-		;&ht-w STA2
-		;&row LDA #00 SWP ;&ht-w LDA2 #0002 ADD2 LDA #00 SWP SUB2
-		DUP2 #8000 LTH2 ?&ht-skip
+		( keep the loop's widget pointer: the STA2 below must not eat it,
+		  or a list miss leaves the hit-test loop with nothing to advance )
+		DUP2 ;&ht-w STA2
+		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
+		DUP2 #8000 GTH2 ?&ht-skip
 		DUP2 #000a LTH2 ?&ht-range
-		&ht-skip POP2 !&miss
+		&ht-skip POP2 !&next-hit-test
 		&ht-range
 		;&tl-top LDA #00 SWP ADD2 ( idx = rel + window top )
 		DUP2 ;&tl-count LDA #00 SWP LTH2 ?&ht-live
-		POP2 !&miss
+		POP2 !&next-hit-test
 		&ht-live
 		( remember whether the tapped row was already selected )
 		;&tl-rec LDA2 INC2 LDA #00 SWP OVR2 EQU2 STH
@@ -1081,7 +1094,7 @@ JMP2r
 @str/nth ( list* idx -> str* )
 	( walks idx option strings forward; the index lives in scratch so the
 	  byte index never sits on top of the list pointer's short )
-	;&nth-idx STA
+	;&nth-idx STA ( byte index: absolute store keeps list* on the stack )
 	&loop-nth
 		;&nth-idx LDA #00 EQU ?&done-nth
 		;&nth-idx LDA #01 SUB ;&nth-idx STA

@@ -30,10 +30,10 @@
 |0100 ( -> )
 	;meta #06 DEO2
 
-	( Two-tone e-ink palette: c0 paper default, c1 paper fill, c2 ink/dark fills, c3 light-on-dark )
-	#4a0f .System/r DEO2
-	#4a0f .System/g DEO2
-	#4a0f .System/b DEO2
+	( Two-tone e-ink palette roles per HIG: c0 canvas, c1 primary ink, c2 hairline, c3 accent )
+	#4af0 .System/r DEO2
+	#08f0 .System/g DEO2
+	#72f0 .System/b DEO2
 
 	;on-frame .Screen/vector DEO2
 	;ui/on-key .Controller/vector DEO2
@@ -103,16 +103,17 @@ BRK
 	@w-list 07 08 01 26 =val-list 0000 0000 0000
 
 	( 7. HEADER + BUTTONS: Action triggers )
-	01 0a 00 28 =hdr-actions 0000 0000 0000
-	@w-btn1 06 0b 01 0b =btn-save =on-save 0000 0000
-	@w-btn2 06 0b 0d 0b =btn-reset =on-reset 0000 0000
-	@w-btn3 06 0b 19 0b =btn-quit =on-quit 0000 0000
+	01 0c 00 28 =hdr-actions 0000 0000 0000
+	@w-btn1 06 0d 01 0b =btn-save =on-save 0000 0000
+	@w-btn2 06 0d 0d 0b =btn-reset =on-reset 0000 0000
+	@w-btn3 06 0d 19 0b =btn-quit =on-quit 0000 0000
 
 	00
 
 ( --- Widget Backing Data --- )
 
-@buf-text 18 0a 0a "Hello 20 "Uxn! 00
+( cap 0x18: header 3B + 24 chars + NUL = 28B reserved )
+@buf-text 18 0a 0a "Hello 20 "Uxn! 00 $0e
 @last-theme 00
 @val-toggle 01
 @val-select 00
@@ -120,8 +121,8 @@ BRK
 @lim-number 0000 0064 ( 0..100 )
 
 @palettes
-	4a0f 4a0f 4a0f ( Day: c0 paper f, c1 ink 0, c2 grey a, c3 charcoal 4 )
-	c5f0 c5f0 c5f0 ( Night: c0 black 0, c1 white f, c2 grey 5, c3 silver c )
+	4af0 08f0 72f0 ( Day: c0 paper, c1 ink, c2 hairline, c3 accent — via Varvara r/g/b decode )
+	04f0 4af0 72f0 ( Night: inverted )
 
 @opt-theme
 	02
