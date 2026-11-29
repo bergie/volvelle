@@ -17,7 +17,7 @@ The host maintains two isolated 64 KB Uxn VM instances with non-overlapping scre
 
 | VM Slot | Active ROM | Logical Viewport (`W × H`) | Lifecycle & Focus Ownership |
 | --- | --- | --- | --- |
-| **VM #1 (System Chrome)** | `/sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `lock.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2. |
+| **VM #1 (System Chrome)** | `/sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `lock.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2 (hold). |
 | **VM #2 (Foreground)** | `/sys/roms/launcher.rom` or `/sys/app/<slug>/<slug>.rom` | `W × (H - 16)` (`y: 16..H-1`) | Single active foreground slot (in-place replacement on launch). Defaults to `launcher.rom` on unlock or exit to launcher. |
 | **Full-Screen Lock** | `/sys/roms/lock.rom` | `W × H` (`y: 0..H-1`) | Replaces both VM #1 and VM #2 when locked or entering deep sleep. |
 
@@ -43,8 +43,9 @@ To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboa
 | --- | --- | --- | --- |
 | `Alt + H / J / K / L` | `ArrowLeft/Down/Up/Right` or `Alt+HJKL` | `Controller/button` bits `0x40 / 0x20 / 0x10 / 0x80` (suppressing printable ASCII key) | Active VM directional navigation |
 | `Esc` (tap) | `Esc` | Host intercept → toggles `status.rom` strip visibility (and per-view command bars) | Reveal/hide system chrome (HIG §5.2); modal ROMs consume the first `Esc` themselves |
-| `Esc` (hold ≥ 500 ms) or `Softkey 1` | `Esc` hold, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `/sys/roms/launcher.rom` into VM #2 | Return to Launcher |
-| `Softkey 2` or `Alt + Space` | `Alt + Space` | Host intercept → toggles keyboard focus between VM #2 and VM #1 | Focuses/unfocuses `status.rom` zone selector |
+| `Softkey 1–3` (tap) | Browser touch softkey strip | Host intercept → delivers `Controller/key` `#f1`–`#f3` to the focused VM | Positional menu-bar action (HIG §5.3, §7) |
+| `Esc` (hold ≥ 500 ms) or `Softkey 1` (hold) | `Esc` hold, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `/sys/roms/launcher.rom` into VM #2 | Return to Launcher |
+| `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → toggles keyboard focus between VM #2 and VM #1 | Focuses/unfocuses `status.rom` zone selector |
 | `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `/sys/roms/lock.rom` | Immediate warm lock & sleep card |
 | Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`), `Esc` (`0x1b`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
 | Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
@@ -165,7 +166,7 @@ watch:FORENOON
 
 ### 3.1 Geometry & Visual Layout (`W × 16`)
 
-`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Esc` tap toggles it (HIG §5.2). No home button is rendered; `Esc` held ≥ 500 ms or Softkey 1 returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
+`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Esc` tap toggles it (HIG §5.2). No home button is rendered; `Esc` held ≥ 500 ms or Softkey 1 (hold) returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 ```text
 0123456789012345678901234567890123456789
@@ -209,7 +210,7 @@ watch:FORENOON
 * **BAT / Clock (`84% 09:40`):** Writes `exec /sys/app/power/power.rom` to `/sys/ctl` (duty-cycle profile, e-ink refresh cadence, timezone/UTC toggle).
 
 
-2. **Keyboard Focus Mode (`Alt+Space` or Softkey 2):**
+2. **Keyboard Focus Mode (`Alt+Space` or Softkey 2 held):**
 * Pressing `Alt+Space` highlights the NET zone with an inverted cursor box.
 * `Left`/`Right` (`Alt+H`/`Alt+L`) cycles focus across NET → SPL → CTX → BAT.
 * `Enter` activates the focused zone; `Esc` or `Alt+Space` dismisses focus back to VM #2.

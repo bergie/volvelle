@@ -153,12 +153,14 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | --- | --- | --- |
 | **`Esc` (tap)** *(or `Alt+Q`)* | Toggle System Chrome | Shows/hides the `status.rom` strip (and, in ROMs that hide it, the view's Acme command bar). Second tap dismisses. *(In modal editors, `Esc` exits `INSERT` to `NORMAL` mode first; a second `Esc` toggles the chrome.)* |
 | **`Esc` (hold ≥ `500 ms`)** | Return to `launcher.rom` | Flushes pending `kv`/spool writes and switches immediately to the launcher. |
-| **`Softkey 1`** | Alias of `Esc` hold | Return to `launcher.rom`. |
-| **`Softkey 2` / `Alt+Space`** | Toggle Chrome Focus | Moves keyboard focus between the foreground VM and the `status.rom` strip. |
+| **`Softkey 1–3` (tap)** | Run Menu Item 1–3 | Delivered to the foreground VM as `Controller/key` `#f1`–`#f3`; menu-bar ROMs dispatch positionally (§5.3, §7). |
+| **`Softkey 1` (hold)** | Alias of `Esc` hold | Return to `launcher.rom`. |
+| **`Softkey 2` (hold) / `Alt+Space`** | Toggle Chrome Focus | Moves keyboard focus between the foreground VM and the `status.rom` strip. |
 | **`Softkey 3` (hold)** | Warm Lock | Zeroes Factotum session keys and loads `lock.rom`. |
-| **`Alt + S`** | Pull-to-Refresh Sync Pulse | Wakes Wi-Fi, Cellular (if enabled), and LoRa radios to flush `/sys/rrcp/spool`. |
 | **`Alt + T`** | Cycle 3-Step Font Zoom | Cycles `Compact` → `Standard` → `Large` globally (§4.3). |
 | **`Alt + I`** | Invert Monochrome Polarity | Toggles Day / Night palette (`Index 0` ↔ `Index 1`). |
+
+* **No sync chord:** Radio sync lives in the `status.rom` SPL quick-action strip (`docs/launcher.md` §3.2), not on a global chord — this frees `Alt+S` for ROM menus (Save). |
 
 ### 5.3 Tier B: Standard `lib/ui.tal` & ROM Chords
 
@@ -171,7 +173,8 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | **`Ctrl+C` / `Ctrl+X` / `Ctrl+V`** | Snarf / Cut / Paste | Reads/writes the shared Varvara clipboard (`snarf` buffer); `Ctrl+X` clears the focused field. |
 | **`Ctrl+S`** | Save | Flushes form state to the ROM's working directory (`kv-save` hook). |
 | **`Ctrl+Z` / `Ctrl+Y`** | Undo / Redo | Reserved (planned): reverts or reapplies recent state mutations in memory. |
-| **`Alt + [A–Z]`** *(unreserved)* | Flat ROM Mnemonics | Single-level Psion-style action shortcuts (e.g., `Alt+N` New, `Alt+D` Archive/Delete, `Alt+R` Reply). The letters `H`, `J`, `K`, `L`, `Q`, `S`, `T`, `I` are reserved by HAL synthesis and Tier A chords and must not be bound by ROMs. |
+| **`Alt + <letter>`** | Run Menu Action | Executes the entry bound to that letter in the active view's manifest menu (§7): Psion-style flat single-level shortcuts (`Alt+E` Edit, `Alt+S` Save, `Alt+N` New). Letters follow the first-letter convention and are unique within a menu; `H`, `J`, `K`, `L`, `Q`, `T`, `I` are reserved by HAL synthesis and Tier A chords. Bindings live in the ROM's manifest table (§8.1) and are never remapped by users. |
+| **`Softkey 1–3` (tap, T-Deck)** | Run Menu Item 1–3 | Positional dispatch of the first three visible menu-bar entries; touch hosts instead tap the word directly (§5.4). |
 | **Printable Keys (`0x20–0x7e`)** | Type-to-Filter / Input | When a `LIST` or `launcher.rom` has focus, typing filters items live (Niagara-style). When a `TEXT` field has focus, inserts characters. |
 
 ### 5.4 Pointer & Touch Parity
@@ -184,7 +187,7 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 
 ## 6. System Bars & Canonical ROM Wireframes (`40 × 15` Grid)
 
-All wireframes below illustrate the Compact `320 × 240` px viewport at Standard (`8 × 16` px) scale (`40` columns × `15` rows). Inverse-video selection bars are shown as `[ > ... < ]`. Wireframes are schematic **text sketches for specification purposes only** — the display is a pixel-addressed 1-bit surface (§2.3), and implementations may render any zone graphically (icons, pills, bars) provided the same information survives two-tone legibility (§3).
+All wireframes below illustrate the Compact `320 × 240` px viewport at Standard (`8 × 16` px) scale (`40` columns × `15` rows). Inverse-video selection bars are shown as `[ > ... < ]`. In menu-bar wireframes, the capital letter inside a word marks its `Alt+<letter>` binding (`cAll` → `Alt+A`). Wireframes are schematic **text sketches for specification purposes only** — the display is a pixel-addressed 1-bit surface (§2.3), and implementations may render any zone graphically (icons, pills, bars) provided the same information survives two-tone legibility (§3).
 
 ### 6.1 `status.rom` (`W × 16` Top Strip)
 
@@ -246,7 +249,7 @@ phone  cell:4G-OK               [alt+n]
 
 ----------------------------------------
 > +64215550192_
-[1:call] [2:sms] [3:read] [4:plumb]
+ Call Sms Read Plumb
 
 ```
 
@@ -254,10 +257,11 @@ phone  cell:4G-OK               [alt+n]
 * Typing digits (`Sym + key`) populates the dial/filter line at the prompt row; pressing `Enter` places a voice call via SIMCom A7682E (`ES8311` codec), while `Alt+M` opens an inline SMS compose buffer queued to the spool.
 * Incoming calls (`GPIO7` wakeup) immediately surface a full-width inverted banner with `[enter: answer]` and `[esc: reject]`.
 * `Alt+B` toggles Cellular radio power (`ON` ↔ `OFF` / LoRa-only Airplane mode) without leaving `phone.rom`.
+* The bottom menu bar renders the phone menu category (`Call Sms Read Plumb` — the capital letter marks the `Alt` binding); softkey taps dispatch positionally (§7).
 
 ### 6.4 `lock.rom` (Idle Lock Screen & Passive Telemetry)
 
-Activated on idle timeout, `Softkey 3`, or `/sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`docs/launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — both write to `/sys/factotum/ctl`, and a failed unlock flashes an inverted `[invalid key]` bar.
+Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`docs/launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — both write to `/sys/factotum/ctl`, and a failed unlock flashes an inverted `[invalid key]` bar.
 
 ```text
 0123456789012345678901234567890123456789
@@ -288,8 +292,9 @@ Activated on idle timeout, `Softkey 3`, or `/sys/ctl` `sleep`, before e-ink deep
 3. **Zero-Modal Auto-Save:** Widgets write mutations immediately to memory and flush to `kv` (`kv-save`/`kv-load` in the ROM's working directory) on idle/blur/exit. Confirmation dialogs (`"Are you sure?"`) are restricted exclusively to **irreversible destructive actions** (e.g., wiping cryptographic keys or purging unsent spools) — the "dangerous commands may require more user action" clause of §1.3.
 4. **Toasts over Dialogs:** Transient status feedback (`ui/toast`, e.g. `[ SNARFED ]`, `Sent to /sys/plumb`) renders in the chrome for a bounded frame count instead of acknowledgement dialogs.
 5. **Static Memory Footprint:** All widget tables, `LIST` row pointers, and `TEXT` buffers are statically allocated within the ROM's `64 KB` address space at assembly time.
-6. **Hint Bar:** ROMs declare a static hint string rendered on the last grid row (e.g. `type  enter open  esc exit`), surfacing the one-tap primary commands per §1.3; a title bar is drawn only when a ROM owns the full canvas.
+6. **Hint Bar / Menu Bar:** ROMs declare a static hint string rendered on the last grid row (e.g. `type  enter open  esc exit`), surfacing the one-tap primary commands per §1.3; a title bar is drawn only when a ROM owns the full canvas.
 7. **Graphical Primitives:** `lib/ui.tal` exposes 1-bit drawing helpers (`fill`, `frame`, dotted underline, check) alongside the widgets; ROMs compose pictographs from these shared routines instead of ASCII art, and hosts blit Netpbm `P4` bitmaps (e.g., `widget.pbm`) directly (§2.3).
+8. **Menu Bar (planned, after the current `ui.tal` work):** The bottom bar renders the active view's manifest category (§8.1) as visible entries — verb words with their binding letter, Psion-style (wireframes mark the binding with a capital: `cAll` = `Alt+A`). It is user-editable Acme-style: editing the line changes which entries are visible and in what order (persisted per view in `prefs.tsv`, per `docs/app.md` §4.2) — never the bindings themselves. The visible category follows the active view or mode (list, edit, preview). Dispatch paths: `Alt+<letter>`, softkey tap 1–3 positionally, and direct word tap on touch hosts (§5.4); rare or argument-taking actions stay in the per-view command bar (§1.3).
 
 ---
 
@@ -313,18 +318,20 @@ parses and `launcher.rom` consumes):
 * `0x56` — Varvara degree (`0x50` = 80K)
 * `0x57` — Volvelle platform degree (`0x64` = 100K)
 * `0x83` — `24×24` `1bpp` app icon address, tile layout per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`. If omitted, `launcher.rom` renders a default ROM glyph.
+* `0xa0` — Manifest table address (upstream `manifest.tal` standard): points at the ROM's `@manifest/dat` table of `(modifier, key, routine, label)` entries grouped into named categories — the ROM's complete action vocabulary. `rom-meta.js` walks the table statically so `launcher.rom` and the app PWAs can list a ROM's verbs without running it.
 
-3. **Control & Softkey Bindings (planned extension):**
-* Lines declaring flat `Alt+<key>` mnemonics and numbered `[1..4]` softkey labels (e.g., `1:Call`, `2:SMS`, `Alt+B:Toggle Cell`), so the host `Esc` command bar can render contextual softkey hints automatically.
-* **Not yet parsed** by `rom-meta.js`; ROMs declaring them must not rely on host rendering until this lands.
-
-4. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
+3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
 * `Layout: responsive | compact-only` — indicates whether the ROM adapts to split-pane desktop viewports.
 * `Plumb: <scheme-or-mime>` — registers automatic `/sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`).
 * `Capabilities: <dacar-scopes>` — declares required `/sys/` and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
 * Same caveat: not yet parsed; a future revision may also add a machine-readable `License:` field.
 
+Keybindings and softkey labels are **not** metadata lines: they are declared in the manifest table (`0xa0`) and rendered by the ROM's own menu bar (§7), so they stay user-editable and context-aware. The previously planned `1:Call`-style metadata lines are dropped.
+
+* **Field encoding variance:** Upstream ROMs may encode tagged field values as ROM addresses (e.g. `56 =Varvara/version`, where the byte at that address holds the degree) rather than literal shorts (`56 0050`); the parser must accept both. `0x83` and `0xa0` are always addresses.
+
 ### 8.2 Compatibility Fallback
 
 * Upstream Varvara ROMs (e.g., `Left`, `Nasu`, `Orca`) that implement standard `System/metadata` without Volvelle-specific `Key: Value` lines are indexed using their native title, icon, and control descriptions.
+* Upstream ROMs that ship a manifest table (tag `0xa0`, e.g. `Nebu`) additionally have their menu categories and verbs listed by the launcher.
 * Third-party ROMs without `System/metadata` fall back cleanly to their filename (`foo.rom` $\to$ `Foo`) and generic ROM glyph.
