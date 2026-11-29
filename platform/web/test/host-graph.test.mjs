@@ -93,3 +93,28 @@ test('host graph leaves unmatched jobs drained without a reply', async () => {
 		await stopHostGraph(network)
 	}
 })
+
+test('host graph boot maintains spool/ctl; teardown removes it', async () => {
+	const fs = new VolvelleFs()
+	fs.write('apps/demo/graphs/host.json', new TextEncoder().encode(JSON.stringify(graphJson)))
+	fs.write('apps/demo/spool/out/mail/imap/00000001.msg', encoder.encode('schema: mail/imap\n\naction: ping\n--end--\n'))
+	const handle = await startAppHostGraph(fs, { workdir: 'apps/demo' })
+	assert.ok(handle)
+	try {
+		const bytes = fs.read('apps/demo/spool/ctl')
+		assert.ok(bytes, 'spool/ctl written')
+		const text = new TextDecoder().decode(bytes)
+		assert.match(text, /^status=local$/m)
+		assert.match(text, /^route=mail\/imap state=local$/m)
+	} finally {
+		await stopAppHostGraph(handle)
+	}
+	assert.equal(fs.read('apps/demo/spool/ctl'), null, 'spool/ctl removed on teardown')
+})
+
+test('apps without graphs stay standalone (no spool/ctl)', async () => {
+	const fs = new VolvelleFs()
+	const handle = await startAppHostGraph(fs, { workdir: 'apps/edit' })
+	assert.equal(handle, null)
+	assert.equal(fs.read('apps/edit/spool/ctl'), null)
+})

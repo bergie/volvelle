@@ -31,6 +31,14 @@ export function asFsPort(fs) {
 				.filter((name) => !name.startsWith('.'))
 				.sort()
 		},
+		listEntries(path) {
+			const entries = fs.list(path)
+			if (!entries) return []
+			return entries
+				.map(([name, entry]) => ({ name, dir: entry?.dir ?? false }))
+				.filter((entry) => !entry.name.startsWith('.'))
+				.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+		},
 		read(path) {
 			return fs.read(path)
 		},
@@ -44,6 +52,54 @@ export function asFsPort(fs) {
 			return fs.stat(path) !== null
 		},
 	}
+}
+
+/**
+ * Collect spool route names under `spool/out` by walking the route tree.
+ *
+ * @param {import('../noflo/lib/fs-port.js').FsPort} fs
+ * @param {string} prefix path relative to the app root ("spool/out" to start)
+ * @param {string[]} into accumulator
+ * @returns {string[]}
+ */
+function collectRoutes(fs, prefix, into) {
+	for (const entry of fs.listEntries(prefix)) {
+		if (!entry.dir) continue
+		const path = `${prefix}/${entry.name}`
+		const route = path.slice('spool/out/'.length)
+		if (fs.listFiles(path).some((name) => name.endsWith('.msg'))) {
+			into.push(route)
+		} else {
+			collectRoutes(fs, path, into)
+		}
+	}
+	return into
+}
+
+/**
+ * Maintain `spool/ctl`, the ROM-facing capability file: written when a host
+ * graph serves the app (status=local, one route line per pending spool/out
+ * route) and removed when the host goes away, so ROMs can distinguish
+ * `[ STANDALONE ]` from hosted operation (docs/utility.md section 7.6).
+ *
+ * @param {import('../noflo/lib/fs-port.js').FsPort} fs app-rooted fs port
+ * @returns {void}
+ */
+export function writeSpoolCtl(fs) {
+	const routes = collectRoutes(fs, 'spool/out', []).sort()
+	const lines = ['status=local']
+	for (const route of routes) lines.push(`route=${route} state=local`)
+	fs.write('spool/ctl', new TextEncoder().encode(`${lines.join('\n')}\n`))
+}
+
+/**
+ * Remove `spool/ctl` when the host stops serving the app.
+ *
+ * @param {import('../noflo/lib/fs-port.js').FsPort} fs app-rooted fs port
+ * @returns {void}
+ */
+export function removeSpoolCtl(fs) {
+	fs.remove('spool/ctl')
 }
 
 /**
@@ -69,10 +125,12 @@ export async function startAppHostGraph(envFs, { workdir = '' } = {}) {
 	}
 	try {
 		const network = await startHostGraph(graphJson, { fs: asFsPort(appFs) })
+		writeSpoolCtl(asFsPort(appFs))
 		return {
 			network,
 			stop: async () => {
 				await stopHostGraph(network)
+				removeSpoolCtl(asFsPort(appFs))
 			},
 		}
 	} catch (error) {

@@ -18,8 +18,15 @@
 // @ts-check
 
 /**
+ * @typedef {Object} FsEntry
+ * @property {string} name
+ * @property {boolean} dir
+ */
+
+/**
  * @typedef {Object} FsPort
  * @property {(path: string) => string[]} listFiles file names only, sorted; dotfiles skipped
+ * @property {(path: string) => FsEntry[]} listEntries direct children with a dir flag, sorted; dotfiles skipped
  * @property {(path: string) => Uint8Array | null} read null when missing
  * @property {(path: string, data: Uint8Array) => void} write creates parent directories
  * @property {(path: string) => void} remove
@@ -43,16 +50,27 @@ export class MemoryFs {
 	 * @returns {string[]}
 	 */
 	listFiles(path) {
+		return this.listEntries(path).filter((entry) => !entry.dir).map((entry) => entry.name)
+	}
+
+	/**
+	 * @param {string} path
+	 * @returns {{ name: string, dir: boolean }[]}
+	 */
+	listEntries(path) {
 		const prefix = path === '' ? '' : `${path}/`
-		/** @type {string[]} */
-		const out = []
+		/** @type {Map<string, boolean>} */
+		const seen = new Map()
 		for (const key of this.files.keys()) {
 			if (!key.startsWith(prefix)) continue
 			const rest = key.slice(prefix.length)
-			if (rest.includes('/') || rest.startsWith('.')) continue
-			out.push(rest)
+			if (rest === '' || rest.startsWith('.')) continue
+			const first = rest.split('/')[0]
+			if (!seen.has(first)) seen.set(first, rest.includes('/'))
 		}
-		return out.sort()
+		return [...seen.entries()]
+			.map(([name, dir]) => ({ name, dir }))
+			.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 	}
 
 	/**
