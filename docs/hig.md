@@ -73,7 +73,7 @@ These conditions are the **normative tier definitions** for the whole doc set (`
 Volvelle is **not a character terminal**: the Varvara Screen is a pixel-addressed 1-bit canvas, and the character grid (§4.2) is a layout convention — not a rendering constraint.
 
 * Where a 1-bit graphic communicates faster than text, draw it: battery/signal pills, unread dots, progress bars, sparklines, `24×24` app icons (metadata field `0x83`, §8), and Netpbm (`P4`) `widget.pbm` telemetry strips in launcher rows.
-* Every status-bar zone defines a minimum text footprint (§6.1); a zone may swap its text token for a graphic of the same or smaller footprint (e.g., a segmented battery glyph for `BAT`), returning to text whenever the graphic would be ambiguous at Standard scale.
+* Every status-bar zone defines a minimum text footprint (§6.1); a zone SHOULD swap its text token for a graphic of the same or smaller footprint — an **icon beats a word, and both beat a single-letter identifier** (`L+W` is the defined minimum, not the target rendering) — returning to text only when the graphic would be ambiguous at Standard scale.
 * Graphics obey the same rules as text: 1bpp only, legible in pure two-tone (§3), `8 px`-aligned bounding boxes for e-ink partial refresh (§2.2), and never the sole carrier of information — pair with a text fallback in the hint or command bar when space allows.
 * Shared pictographs belong in a common sprite atlas `~include`d per ROM, keeping ROMs small; do not embed one-off icon rasters per ROM.
 
@@ -235,7 +235,7 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 * **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
 * **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
 * **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
-* **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — a segmented battery pill for `BAT`, signal arcs for `NET`, an inverted unread dot for `SPL` — the wireframe's text tokens define the minimum information, not the pixels (§2.3).
+* **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — the wireframe's text tokens define the minimum information, not the pixels (§2.3). Preferred renderings: `NET` draws one glyph per radio — Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular signal bars, airplane — plus a filled mesh dot with peer count for RNS; `SPL` draws the up/down arrows or an inverted unread pill; `BAT` draws a segmented battery pill (inverted under `15%`). Single-letter identifiers (`L`, `W`, `u`, `d`) are the floor, never the goal; glyphs come from the shared pictograph atlas (§2.3) and obey two-tone legibility (§3).
 
 ### 6.2 `launcher.rom` (Niagara-Style Homescreen)
 

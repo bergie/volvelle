@@ -217,6 +217,7 @@ cursor: 1037
 * **NET extension:** on wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
 * **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
 * **BAT extension:** `<pct>+` when charging.
+* **Graphic-first rendering (HIG §2.3, §6.1):** zones render as glyphs wherever a graphic carries the state faster than words — the radio set (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular bars, airplane), a mesh dot with peer count for RNS, spool arrows, and the segmented battery pill. The text tokens are the defined minimum footprint; glyphs come from the shared pictograph atlas.
 * **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 
@@ -226,7 +227,7 @@ cursor: 1037
 `status.rom` keeps resident memory minimal by dispatching management tasks to the platform system apps (`system-apps.md`: `net`, `power`, `spool`) or a transient 1-row action strip:
 
 1. **Direct Zone Tap / Keyboard Activation:**
-* **NET (`L+W`):** Writes `exec sys/app/net/net.rom` to `sys/ctl` (bearer selection, Wi-Fi scan, cellular modem/APN toggle).
+* **NET (`L+W`):** Opens the transient `W × 24` quick strip at `y: 16..39` (the SPL strip pattern, temporarily clipping the top 24px of VM #2): one glyph toggle per radio — Wi-Fi, Bluetooth, LoRa, Cellular — reading live state from `sys/radio/state` and writing `sys/radio/ctl` directly, plus a `[NET…]` entry that writes `exec sys/app/net/net.rom` for full management (bearer priority, credentials, RNS interface configuration — `system-apps.md` §3).
 * **SPL (`↑2↓1`):** Toggles a transient `W × 24` quick-action strip at `y: 16..39` (temporarily clipping the top 24px of VM #2):
 ```text
 +----------------------------------------+
