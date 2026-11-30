@@ -100,6 +100,7 @@ def ttf_to_atlas(
     mode: str = "mono",
     ss: int = 8,
     pen_origin: bool = False,
+    baseline: int | None = None,
 ) -> bytes:
     if cell_w % 8 != 0 or cell_w < 8 or cell_w > 24:
         raise SystemExit("cell width must be 8, 16 or 24")
@@ -110,8 +111,12 @@ def ttf_to_atlas(
     font = ImageFont.truetype(ttf_path, em)
     ascent, descent = font.getmetrics()
     total = ascent + descent
-    if total > cell_h:
-        raise SystemExit(f"line height {total} exceeds {cell_h} rows; lower em")
+    # --baseline pins the baseline row (0 = top) instead of drawing from
+    # the cell top, letting a larger em use the full cell (ink that falls
+    # outside clips, corpus-style; check the rendered result).
+    y_off = 0 if baseline is None else baseline - ascent
+    if baseline is None and total > cell_h:
+        raise SystemExit(f"line height {total} exceeds {cell_h} rows; lower em or use --baseline")
     big = ImageFont.truetype(ttf_path, em * ss) if mode == "ss" else None
     stride = cell_w // 8
     count = LAST_CODE - FIRST_CODE + 1
@@ -138,11 +143,11 @@ def ttf_to_atlas(
                 x_off = max(0, int((cell_w - adv) // 2))
             if mode == "ss":
                 hi = Image.new("L", (cell_w * ss, cell_h * ss), 0)
-                ImageDraw.Draw(hi).text((x_off * ss, 0), chr(code), font=big, fill=255)
+                ImageDraw.Draw(hi).text((x_off * ss, y_off * ss), chr(code), font=big, fill=255)
                 canvas = hi.resize((cell_w, cell_h), Image.BOX)
             else:
                 ImageDraw.Draw(canvas).text(
-                    (x_off, 0), chr(code), font=font, fill=1 if mode == "mono" else 255
+                    (x_off, y_off), chr(code), font=font, fill=1 if mode == "mono" else 255
                 )
         px = canvas.load()
         base = (code - FIRST_CODE) * cell_h * stride
@@ -205,6 +210,13 @@ if __name__ == "__main__":
         help="draw glyphs at the pen origin (proportional UFX companions)",
     )
     ap.add_argument(
+        "--baseline",
+        type=int,
+        default=None,
+        help="pin the baseline to this cell row (0 = top); enables cuts "
+        "whose ascent+descent exceed the cell (ink outside the cell clips)",
+    )
+    ap.add_argument(
         "--ufx-dir",
         default=None,
         help="directory for the sibling .ufX binary (default: next to the atlas)",
@@ -215,11 +227,14 @@ if __name__ == "__main__":
     w_s, _, h_s = args.cells.partition("x")
     cell_w, cell_h = int(w_s), int(h_s)
     src, dst = args.src, args.dst
-    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin)
+    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline)
     out = Path(dst)
     comment = (
         f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
-        f"(em={em}, mode={args.mode}" + (f", threshold={threshold}" if args.mode != "mono" else "") + ")"
+        f"(em={em}, mode={args.mode}"
+        + (f", threshold={threshold}" if args.mode != "mono" else "")
+        + (f", baseline={args.baseline}" if args.baseline is not None else "")
+        + ")"
     )
     emit_tal(atlas, out, comment)
     # sibling UFX font next to the atlas, size stripped from the stem;
