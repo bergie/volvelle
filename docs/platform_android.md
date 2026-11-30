@@ -6,8 +6,8 @@ Android enforces strict per-UID application sandboxing (`/data/data/<package>`),
 
 | Setup | What it is | Where |
 | --- | --- | --- |
-| Full Volvelle (`org.volvelle.shell`) | One APK containing the full shell, launcher ROM, status bar ROM, shared `/sys/` tree, and **Pinned Home-Screen Shortcuts** for individual ROMs | `platform/android/` |
-| Single-ROM APK (`org.volvelle.<id>`) | Standalone APK bundling one `.rom` as an independent Android app with its own isolated `/sys/apps/<id>/` sandbox — no launcher | `platform/android/apps/<id>/` (platform) or any ROM repo's own output |
+| Full Volvelle (`org.volvelle.shell`) | One APK containing the full shell, launcher ROM, status bar ROM, shared `sys/` system tree, and **Pinned Home-Screen Shortcuts** for individual ROMs | `platform/android/` |
+| Single-ROM APK (`org.volvelle.<id>`) | Standalone APK bundling one `.rom` as an independent Android app with its own isolated `sys/apps/<id>/` sandbox — no launcher | `platform/android/apps/<id>/` (platform) or any ROM repo's own output |
 
 Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroReticulum`, `monocypher`) via the Android NDK (r30 LTS, `arm64-v8a` + `x86_64`) into `libvolvelle_host.so`, rendered onto a single `SurfaceView` via SDL2 Android (`SDLActivity`). No WebView or JavaScript VM is used.
 
@@ -16,8 +16,8 @@ Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroRetic
 In the Full Volvelle APK (`org.volvelle.shell`), installing a ROM via RRCP spool or `.rom` intent does not require building another APK:
 
 1. **Launcher icons (`ShortcutManager`)** — The shell extracts the ROM's `24×24` tag `83` bitmap into an adaptive Android `Icon` and calls `ShortcutManager.requestPinShortcut()` with intent `volvelle://launch/<id>`.
-2. **Separate Android Recents tasks** — The host activity declares `android:documentLaunchMode="intoExisting"`, so each pinned ROM opens as its own task card in Android's task switcher while sharing the exact same `/sys/` directory, Factotum keyring, and single-owner USB/BLE LoRa transport inside `org.volvelle.shell`.
-3. **External `/sys/` sync via Storage Access Framework (SAF)** — Users can bind an external folder (e.g. `Documents/Volvelle/` synced via Syncthing) via `ACTION_OPEN_DOCUMENT_TREE`. The Kotlin wrapper passes the resolved tree file descriptors (`/proc/self/fd/<fd>`) to `libvolvelle_host.so` so Termux, Obsidian, and Volvelle share live Markdown notes and RRCP spools.
+2. **Separate Android Recents tasks** — The host activity declares `android:documentLaunchMode="intoExisting"`, so each pinned ROM opens as its own task card in Android's task switcher while sharing the exact same `sys/` tree, Factotum keyring, and single-owner USB/BLE LoRa transport inside `org.volvelle.shell`.
+3. **External `sys/` sync via Storage Access Framework (SAF)** — Users can bind an external folder (e.g. `Documents/Volvelle/` synced via Syncthing) via `ACTION_OPEN_DOCUMENT_TREE`. The Kotlin wrapper passes the resolved tree file descriptors (`/proc/self/fd/<fd>`) to `libvolvelle_host.so` so Termux, Obsidian, and Volvelle share live Markdown notes and RRCP spools.
 
 Single-ROM APKs remain available for distributing an individual ROM as a standalone F-Droid / Obtainium APK without requiring the Volvelle shell.
 
@@ -116,7 +116,7 @@ node generate-android.mjs <rom> <outDir> [--runtime dir] [--link base]
 | `--runtime dir` | Android NDK + Kotlin runtime dir to copy from; defaults to the generator's own directory |
 | `--link base` | Link mode: point `CMakeLists.txt` and `sourceSets` at `base` instead of copying |
 | `--package-id id` | Android `applicationId` (defaults to `org.volvelle.<id>`) |
-| `--id x` | Override short app id used for `/sys/apps/<id>/` |
+| `--id x` | Override short app id used for `sys/apps/<id>/` |
 | `--name x` / `--description x` | Override Android manifest strings |
 | `--icon file.svg` | Replacement vector icon when the ROM has no `83` field |
 | `--fbp file.json` | MicroFlo sidecar graph manifest to bundle in `assets/` |
@@ -128,4 +128,4 @@ The generator is also a library: `import { generateAppAndroid } from './generate
 
 * **F-Droid & Obtainium** — Generated Gradle projects contain zero proprietary Google Play Services dependencies and produce deterministic NDK builds suitable for F-Droid metadata recipes and GitHub/Codeberg APK releases tracked by Obtainium.
 * `platform/android/test/project.test.mjs` verifies generated `AndroidManifest.xml`, `build.gradle.kts`, and adaptive icon XML vectors against the ROM's metadata block.
-* `platform/android/test/instrumentation.test.mjs` runs `connectedAndroidTest` on an Android emulator (`arm64-v8a` / `x86_64`) to verify ROM boot, `ShortcutManager` pinning, SAF `/sys/` mounting, and `Alt+Esc` restart-on-halt.
+* `platform/android/test/instrumentation.test.mjs` runs `connectedAndroidTest` on an Android emulator (`arm64-v8a` / `x86_64`) to verify ROM boot, `ShortcutManager` pinning, SAF `sys/` mounting, and `Alt+Esc` restart-on-halt.

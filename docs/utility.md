@@ -10,7 +10,7 @@ A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI),
 Specifications, the Volvelle platform component set, and utility bundles use **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything starts at a somewhat high temperature:
 - **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is cut, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
 - **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
-- **Utilities:** Start at `128K` and count down in integer Kelvin degrees in their signed manifest `version=<degree>K` and ROM metadata, staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
+- **Utilities:** Start at `128K` and count down in integer Kelvin degrees, declared in the signed manifest's `version=<degree>K` line (ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`), staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
 
 Related context documents, to load alongside this one:
 
@@ -75,7 +75,7 @@ Follow this order. Keep the person's attention on the problem.
 7. **Fixed platform component set (`100K`).** Graphs use only the audited set. No dynamic component loading.
 8. **No mode flags** on components or in the ROM. Layout and pointer affordances derive dynamically from `Screen/width`, `Screen/height`, and observed input (`app.md` §3.4).
 9. **All external effects go through adapters.** Logic components never touch OS files outside configured roots, network, storage, or Reticulum directly.
-10. **Portable ROM only:** standard Varvara devices (`80K`); no reserved devices, no process spawning, no absolute paths built from untrusted data, and no absolute paths in utility bundles at all — `/sys/...` is the privileged exception, reserved to the platform's own system ROMs (`100K`, never utility ROMs).
+10. **Portable ROM only:** standard Varvara devices (`80K`); no reserved devices, no process spawning, and no absolute paths anywhere in a bundle — not even built from untrusted data. Host services are reached through relative working-directory paths: the bundle's own data files, `spool/`, `blobs/`, `factotum/`, and the host-synthesized, policy-gated `sys/` system tree (e.g. `sys/plumb`, `sys/ui/font-scale`; `launcher.md` §2). System ROMs and utilities differ in mount breadth and policy, never in path form.
 11. **Small screen first:** `320x240` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`app.md` §3.4).
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
 13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
@@ -252,6 +252,8 @@ MUST follow `app.md` (`100K`):
 │   └── tmp/             host staging area for atomic rename into spool/in/ and Maildir new/
 ├── blobs/               large payloads sent by reference (attachments, sub-grids)
 ├── factotum/            synthetic VFS served by host: cryptographic sessions (§7.14)
+├── sys/                 host-synthesized system tree, policy-gated: `sys/plumb`,
+│                        `sys/ui/font-scale`, etc. (`launcher.md` §2)
 ├── .theme               Varvara theme (`app.md` §5.2)
 └── .snarf               host-level clipboard bridge (`app.md` §4.3; standalone: plain file)
 ```
@@ -261,6 +263,7 @@ MUST follow `app.md` (`100K`):
 2. **Host-materialized tables (`forecast.tsv`, `peers.tsv`, `accounts.tsv`):** Written atomically by host via `spool/tmp/` + `rename`; read-only to ROM.
 3. **ROM-owned working files (`drafts/`, user notes):** Written by ROM; synced by `rrcp-sync` on save/idle.
 4. **Multi-account utilities (A39, D22):** Separate each account into `<working-root>/<account-id>/` (e.g., `internet/`, `winlink/`) listed in `accounts.tsv`, and tag `spool/out/` jobs with `account: <account-id>`.
+5. **`sys/` system tree:** Host-owned and synthesized per ROM; ROMs write only its documented writable control files (`sys/plumb`, `sys/factotum/ctl`) and read the rest.
 
 **`spool/ctl` capability discovery (A40):**
 ```
@@ -288,7 +291,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ### 7.10 Security basics
 - ROMs and bundle graphs are untrusted data (A33). `rrcp-spool` validates every `spool/out/` message against its JSON Schema and attaches provenance before routing on NoFlo hosts; the constrained-device graph forwards jobs unvalidated over RRCP and the companion validates them on arrival.
-- Third-party/unsigned ROMs run in isolated sandbox directories with no `factotum/` or external `spool/` routes unless explicitly granted by user policy.
+- Third-party/unsigned ROMs run in isolated sandbox directories with no `factotum/`, `sys/` services, or external `spool/` routes unless explicitly granted by user policy.
 - ROMs validate `--end--` and bounds-check every inbound file read and `.snarf` paste (4096-byte cap).
 
 ### 7.11 Testing
@@ -364,7 +367,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 - [ ] `npm run check` passes with no `any` outside vendored boundaries.
 - [ ] `npm test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
-- [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`).
+- [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`); the bundle Kelvin degree is declared in the signed manifest's `version=` line.
 - [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, chrome hidden until invoked), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.

@@ -3,13 +3,13 @@
 * **Version:** `100K` (Kelvin versioning; initial baseline specification, counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
 * **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web/Desktop PWA shells)
-* **System Typography:** canonical UFX companions under `/sys/fonts/` — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, hand-tuned cut: cap 7, x-height 5), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 15), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 24), proportional width tables, drawn at pen origin; display companions `ceva.uf2` (`16×16`, em 14) and `ceva.uf3` (`24×24`, em 23) — plus the HIG-cell atlases from `fonts/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
+* **System Typography:** canonical UFX companions under `sys/fonts/` in the system tree — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, hand-tuned cut: cap 7, x-height 5), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 15), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 24), proportional width tables, drawn at pen origin; display companions `ceva.uf2` (`16×16`, em 14) and `ceva.uf3` (`24×24`, em 23) — plus the HIG-cell atlases from `fonts/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
 
 ---
 
 ## 1. Architectural Overview & VM Lifecycle
 
-Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `/sys/roms/`. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under `/sys/` and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`).
+Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
 
 ### 1.1 Concurrent Dual-VM Topology
 
@@ -17,9 +17,9 @@ The host maintains two isolated 64 KB Uxn VM instances with non-overlapping scre
 
 | VM Slot | Active ROM | Logical Viewport (`W × H`) | Lifecycle & Focus Ownership |
 | --- | --- | --- | --- |
-| **VM #1 (System Chrome)** | `/sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `lock.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2 (hold). |
-| **VM #2 (Foreground)** | `/sys/roms/launcher.rom` or `/sys/app/<slug>/<slug>.rom` | `W × (H - 16)` (`y: 16..H-1`) | Single active foreground slot (in-place replacement on launch). Defaults to `launcher.rom` on unlock or exit to launcher. |
-| **Full-Screen Lock** | `/sys/roms/lock.rom` | `W × H` (`y: 0..H-1`) | Replaces both VM #1 and VM #2 when locked or entering deep sleep. |
+| **VM #1 (System Chrome)** | `sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `lock.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2 (hold). |
+| **VM #2 (Foreground)** | `sys/roms/launcher.rom` or `sys/app/<slug>/<slug>.rom` | `W × (H - 16)` (`y: 16..H-1`) | Single active foreground slot (in-place replacement on launch). Defaults to `launcher.rom` on unlock or exit to launcher. |
+| **Full-Screen Lock** | `sys/roms/lock.rom` | `W × H` (`y: 0..H-1`) | Replaces both VM #1 and VM #2 when locked or entering deep sleep. |
 
 ### 1.2 Display Scaling & Monochrome Palette Contract
 
@@ -44,19 +44,19 @@ To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboa
 | `Alt + H / J / K / L` | `ArrowLeft/Down/Up/Right` or `Alt+HJKL` | `Controller/button` bits `0x40 / 0x20 / 0x10 / 0x80` (suppressing printable ASCII key) | Active VM directional navigation |
 | `Esc` (tap) | `Esc` | Delivered verbatim to the focused VM (`Controller/key` `0x1b`) | Back / cancel inside the ROM (HIG §5.2); never host-intercepted |
 | `Softkey 1–3` (tap) | Browser touch softkey strip | Host intercept → delivers `Controller/key` `#f1`–`#f3` to the focused VM | Positional menu-bar action (HIG §5.3, §7) |
-| `Softkey 1` (hold), or `Alt+Esc` (PWA/desktop) | `Alt+Esc`, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `/sys/roms/launcher.rom` into VM #2 | Return to Launcher |
+| `Softkey 1` (hold), or `Alt+Esc` (PWA/desktop) | `Alt+Esc`, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `sys/roms/launcher.rom` into VM #2 | Return to Launcher |
 | `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → shows/hides the `status.rom` strip and toggles keyboard focus between VM #2 and VM #1 | Toggle system chrome (HIG §5.2) |
-| `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `/sys/roms/lock.rom` | Immediate warm lock & sleep card |
+| `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `sys/roms/lock.rom` | Immediate warm lock & sleep card |
 | Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
 | Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
 
 ---
 
-## 2. Shared `/sys/` Virtual Filesystem Contract
+## 2. Shared `sys/` Virtual Filesystem Contract
 
-The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `/sys/`.
+The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `sys/`, the system tree each ROM reads relative to its own working directory (§1).
 
-### 2.1 `/sys/net/state` (Read-Only)
+### 2.1 `sys/net/state` (Read-Only)
 
 Reports the active upstream IP/cellular/Wi-Fi bearer for display in `status.rom`:
 
@@ -75,9 +75,9 @@ online:1
 * `signal`: Integer `0..4`
 * `online`: `1` (IP route available) or `0`
 
-### 2.2 `/sys/radio/state` & `/sys/radio/ctl`
+### 2.2 `sys/radio/state` & `sys/radio/ctl`
 
-* `/sys/radio/state` (read-only):
+* `sys/radio/state` (read-only):
 ```text
 lora:up
 peers:4
@@ -87,11 +87,11 @@ mode:active
 ```
 
 
-* `/sys/radio/ctl` (write-only): Accepts `active`, `rxonly`, or `off`.
+* `sys/radio/ctl` (write-only): Accepts `active`, `rxonly`, or `off`.
 
-### 2.3 `/sys/rrcp/spool/stat` & `/sys/rrcp/spool/ctl`
+### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
-* `/sys/rrcp/spool/stat` (read-only):
+* `sys/rrcp/spool/stat` (read-only):
 ```text
 queued:3
 urgent:1
@@ -101,9 +101,9 @@ summary:A:2 G:0 W:1
 ```
 
 
-* `/sys/rrcp/spool/ctl` (write-only): Accepts `flush` (triggers immediate spool drain over available bearers).
+* `sys/rrcp/spool/ctl` (write-only): Accepts `flush` (triggers immediate spool drain over available bearers).
 
-### 2.4 `/sys/power/stat` (Read-Only)
+### 2.4 `sys/power/stat` (Read-Only)
 
 ```text
 pct:84
@@ -114,9 +114,9 @@ state:discharging
 
 * `state`: `discharging` | `charging` | `full` | `ac`
 
-### 2.5 `/sys/clock/now` & `/sys/clock/ctl`
+### 2.5 `sys/clock/now` & `sys/clock/ctl`
 
-* `/sys/clock/now` (read-only):
+* `sys/clock/now` (read-only):
 ```text
 iso:2026-11-29T09:40:00+13:00
 utc:2026-11-28T20:40:00Z
@@ -128,35 +128,35 @@ watch:FORENOON
 ```
 
 
-* `/sys/clock/ctl` (write-only):
+* `sys/clock/ctl` (write-only):
 * `+60`: Arm next minute-boundary wakeup (`:00` seconds) while device is unlocked.
 * `+3600`: Arm next top-of-hour wakeup (`:00` minutes) while device is in deep sleep (`lock.rom`).
 * `quiet:2200-0600`: Suppress non-urgent sleep-screen clock refreshes during quiet hours.
 
 
 
-### 2.6 `/sys/widget/epoch` & `/sys/app/<slug>/`
+### 2.6 `sys/widget/epoch` & `sys/app/<slug>/`
 
-* `/sys/widget/epoch` (read-only): Monotonically increasing ASCII integer incremented atomically by the host whenever any `/sys/app/<slug>/widget.pbm` is replaced via `/sys/fs/mv`.
-* `/sys/app/<slug>/`:
+* `sys/widget/epoch` (read-only): Monotonically increasing ASCII integer incremented atomically by the host whenever any `sys/app/<slug>/widget.pbm` is replaced via `sys/fs/mv`.
+* `sys/app/<slug>/`:
 * `<slug>.rom`: Executable Uxn ROM binary (`<slug>` matches `^[a-z0-9-]{1,10}$`).
 * `favorite`: Optional empty marker file; presence pins the app to the default `launcher.rom` home list.
 * `widget.pbm`: Optional Netpbm binary bitmap (`P4`) rendered on the app's launcher row.
 
 
 
-### 2.7 `/sys/factotum/ctl` & `/sys/ctl`
+### 2.7 `sys/factotum/ctl` & `sys/ctl`
 
-* `/sys/factotum/ctl` (read/write):
+* `sys/factotum/ctl` (read/write):
 * Read returns `locked` or `unlocked <principal-id>`.
 * Write `unlock <passphrase>` derives the session key into PSRAM/memory and unlocks the system.
 * Write `ring <d0> <d1> <d2>` is a **screen relock only**: it unlocks from the session key already resident in PSRAM (aligning the volvelle rings, `4096` combinations). When no session key is resident — after a warm lock (`lock` zeroes the keys) or deep sleep — the write is refused and only the passphrase unlock is accepted.
 * Write `lock` zeroes session keys and transitions the host to `lock.rom`.
 
 
-* `/sys/ctl` (write-only):
-* `exec <path>`: Loads `<path>` into VM #2 (e.g., `exec /sys/app/mail/mail.rom`).
-* `home`: Loads `/sys/roms/launcher.rom` into VM #2.
+* `sys/ctl` (write-only):
+* `exec <path>`: Loads `<path>` into VM #2 (e.g., `exec sys/app/mail/mail.rom`); paths are relative to the system tree root.
+* `home`: Loads `sys/roms/launcher.rom` into VM #2.
 * `sleep`: Suspends VM #1/VM #2, renders `lock.rom`, and enters low-power sleep.
 
 
@@ -167,7 +167,7 @@ watch:FORENOON
 
 ### 3.1 Geometry & Visual Layout (`W × 16`)
 
-`status.rom` occupies `y: 0..15` using the `atkinson-mono-8x16` atlas (`fonts/atkinson-mono-8x16.tal`, 8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Alt+Space` / `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered; `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
+`status.rom` occupies `y: 0..15` using the `atkinson-mono-8x16` atlas (`fonts/atkinson-mono-8x16.tal`, 8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Alt+Space` / `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered; `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 ```text
 0123456789012345678901234567890123456789
@@ -176,10 +176,10 @@ watch:FORENOON
 ```
 
 * Zone semantics (column ranges, tokens, and graphic equivalents) are canonical in **HIG §6.1**; this section records only the launcher-specific deltas:
-* **NET extension:** on wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `/sys/radio/state` and `/sys/net/state`).
+* **NET extension:** on wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
 * **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
 * **BAT extension:** `<pct>+` when charging.
-* **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
+* **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 
 
@@ -188,7 +188,7 @@ watch:FORENOON
 `status.rom` keeps resident memory minimal by dispatching management tasks to dedicated ROMs or a transient 1-row action strip:
 
 1. **Direct Zone Tap / Keyboard Activation:**
-* **NET (`L+W`):** Writes `exec /sys/app/net/net.rom` to `/sys/ctl` (bearer selection, Wi-Fi scan, cellular modem/APN toggle).
+* **NET (`L+W`):** Writes `exec sys/app/net/net.rom` to `sys/ctl` (bearer selection, Wi-Fi scan, cellular modem/APN toggle).
 * **SPL (`↑2↓1`):** Toggles a transient `W × 24` quick-action strip at `y: 16..39` (temporarily clipping the top 24px of VM #2):
 ```text
 +----------------------------------------+
@@ -198,13 +198,13 @@ watch:FORENOON
 ```
 
 
-* `[FLUSH SPOOL]` writes `flush` to `/sys/rrcp/spool/ctl` and closes the strip.
-* `[LORA: ON/RX]` toggles `/sys/radio/ctl` between `active` and `rxonly`.
-* `[OPEN QUEUE]` writes `exec /sys/app/spool/spool.rom` to `/sys/ctl`.
+* `[FLUSH SPOOL]` writes `flush` to `sys/rrcp/spool/ctl` and closes the strip.
+* `[LORA: ON/RX]` toggles `sys/radio/ctl` between `active` and `rxonly`.
+* `[OPEN QUEUE]` writes `exec sys/app/spool/spool.rom` to `sys/ctl`.
 
 
-* **CTX (`mail`):** Writes `home` to `/sys/ctl` (returns to `launcher.rom`).
-* **BAT / Clock (`84% 09:40`):** Writes `exec /sys/app/power/power.rom` to `/sys/ctl` (duty-cycle profile, e-ink refresh cadence, timezone/UTC toggle).
+* **CTX (`mail`):** Writes `home` to `sys/ctl` (returns to `launcher.rom`).
+* **BAT / Clock (`84% 09:40`):** Writes `exec sys/app/power/power.rom` to `sys/ctl` (duty-cycle profile, e-ink refresh cadence, timezone/UTC toggle).
 
 
 2. **Keyboard Focus Mode (`Alt+Space` or Softkey 2 held):**
@@ -216,9 +216,9 @@ watch:FORENOON
 
 ### 3.3 Wake & Refresh Policy
 
-* On boot/unlock, reads all four `/sys/*/state` files, renders the full `W × 16` strip, and writes `+60` to `/sys/clock/ctl`.
-* Wakes exclusively when `/sys/clock/ctl` timer fires or a state file's mtime updates, redrawing only the modified zone's bounding rectangle.
-* **File-change wake (Volvelle host extension, `100K`):** Stock Varvara has no file-change event, so mtime wake is a named Volvelle host extension: the host watches the `/sys/` state files consumed by its resident ROMs (a filesystem watcher or bounded mtime poll) and wakes the owning VM when a watched file changes, delivering no ROM-visible device state — the ROM simply re-reads the file on its next poll. Hosts that do not implement the extension fall back to timer wake only, and ROMs MUST NOT depend on the extension for correctness (they re-check state files on every wake regardless of cause).
+* On boot/unlock, reads all four `sys/*/state` files, renders the full `W × 16` strip, and writes `+60` to `sys/clock/ctl`.
+* Wakes exclusively when `sys/clock/ctl` timer fires or a state file's mtime updates, redrawing only the modified zone's bounding rectangle.
+* **File-change wake (Volvelle host extension, `100K`):** Stock Varvara has no file-change event, so mtime wake is a named Volvelle host extension: the host watches the `sys/` state files consumed by its resident ROMs (a filesystem watcher or bounded mtime poll) and wakes the owning VM when a watched file changes, delivering no ROM-visible device state — the ROM simply re-reads the file on its next poll. Hosts that do not implement the extension fall back to timer wake only, and ROMs MUST NOT depend on the extension for correctness (they re-check state files on every wake regardless of cause).
 
 ---
 
@@ -249,14 +249,14 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 
 ### 4.2 App Discovery, Naming & Ordering
 
-* Scans `/sys/app/` on startup and whenever `/sys/app/` directory mtime changes.
-* Each valid app directory `/sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
-* **Default View (Empty Filter Buffer):** Displays apps containing `/sys/app/<slug>/favorite`, sorted alphabetically (or by `/sys/config/launcher.txt` order if present). Selection index defaults to `0`.
+* Scans `sys/app/` on startup and whenever `sys/app/` directory mtime changes.
+* Each valid app directory `sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
+* **Default View (Empty Filter Buffer):** Displays apps containing `sys/app/<slug>/favorite`, sorted alphabetically (or by `sys/config/launcher.txt` order if present). Selection index defaults to `0`.
 
 #### 4.2.1 M1 Web-Host Contract (Interim)
 
-Until the `/sys` host ships, the web platform implements a reduced launcher contract (see `apps/launcher/launcher.tal`): the shell writes `apps.txt` (one app id per line) and `apps.meta` (`id TAB display name TAB flags`, extracted from each ROM's metadata — ROMs carrying the Volvelle platform degree `0x57` are marked first-class) into the launcher ROM's working directory; `Enter` writes the selected id to `launch`; `Esc` exits via `System/state`. The `/sys/app/` discovery, `widget.pbm` rows, and alphabet wave rail activate when the `/sys` host lands.
-* **Filtered View (Non-Empty Filter Buffer):** Searches **all** installed `/sys/app/<slug>/` entries (favorites and non-favorites) matching `strncasecmp(slug, filter_buf, filter_len) == 0`, sorted alphabetically, with selection index reset to `0`.
+Until the system-tree host ships, the web platform implements a reduced launcher contract (see `apps/launcher/launcher.tal`): the shell writes `apps.txt` (one app id per line) and `apps.meta` (`id TAB display name TAB flags`, extracted from each ROM's metadata — ROMs carrying the Volvelle platform degree `0x57` are marked first-class) into the launcher ROM's working directory; `Enter` writes the selected id to `launch`; `Esc` exits via `System/state`. The `sys/app/` discovery, `widget.pbm` rows, and alphabet wave rail activate when the system-tree host lands.
+* **Filtered View (Non-Empty Filter Buffer):** Searches **all** installed `sys/app/<slug>/` entries (favorites and non-favorites) matching `strncasecmp(slug, filter_buf, filter_len) == 0`, sorted alphabetically, with selection index reset to `0`.
 
 ### 4.3 Type-to-Filter & Navigation Behavior
 
@@ -264,13 +264,13 @@ Until the `/sys` host ships, the web platform implements a reduced launcher cont
 * Typing `[a-z0-9-]` appends to `filter_buf` (max 16 bytes), immediately narrows the visible list, highlights match `#0`, and renders the filter prompt `> <filter_buf>_` at the top of the pane.
 * `Backspace` pops the last character from `filter_buf` (or resets selection to `0` if `filter_buf` is already empty).
 * `Esc` clears `filter_buf` completely, returning to the pinned favorites list.
-* `Enter` launches the highlighted app by writing `exec /sys/app/<slug>/<slug>.rom` to `/sys/ctl`.
-* **Zero-Match Plumb Fallback:** If `filter_buf` matches zero apps, `launcher.rom` displays `[no match — Enter to plumb]` and pressing `Enter` writes `filter_buf` directly to `/sys/plumb`.
+* `Enter` launches the highlighted app by writing `exec sys/app/<slug>/<slug>.rom` to `sys/ctl`.
+* **Zero-Match Plumb Fallback:** If `filter_buf` matches zero apps, `launcher.rom` displays `[no match — Enter to plumb]` and pressing `Enter` writes `filter_buf` directly to `sys/plumb`.
 
 
 * **Directional Navigation:**
 * `Up` / `Down` (`Alt+K` / `Alt+J` on T-Deck Max) moves the row cursor up/down, scrolling the viewport window (`8` visible rows of `24px` height on `320×224`).
-* `Right` (`Alt+L`) focuses the selected row's widget (if interactive) or expands a role folder (`/sys/app/<slug>/group.txt`).
+* `Right` (`Alt+L`) focuses the selected row's widget (if interactive) or expands a role folder (`sys/app/<slug>/group.txt`).
 
 
 * **Touch & Alphabet Wave Rail (`x >= W - 16`):**
@@ -283,19 +283,19 @@ Until the `/sys` host ships, the web platform implements a reduced launcher cont
 
 Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` on `320px` width; `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
 
-1. **File Format:** Raw binary Netpbm PBM (`P4`) at `/sys/app/<slug>/widget.pbm`:
+1. **File Format:** Raw binary Netpbm PBM (`P4`) at `sys/app/<slug>/widget.pbm`:
 * Header: `P4\n<width> <height>\n` (ASCII decimal, `#` comment lines permitted).
 * Constraints: `width <= 160` (multiple of 8), `height <= 16`.
 * Payload: `ceil(width / 8) * height` bytes, MSB-first (`1` = foreground ink, `0` = transparent background).
 
 
 2. **Typography & Producers:**
-* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using the shared 1-bit glyph atlases (`fonts/atkinson-*.tal`, half-major tile layout) or canonical `/sys/fonts/*.uf1` companions alongside 1-bit primitives (sparklines, progress bars, inverted pills).
-* Producers MUST write to `widget.pbm.tmp` and atomically rename via `/sys/fs/mv` so `launcher.rom` never reads a half-written frame.
+* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using the shared 1-bit glyph atlases (`fonts/atkinson-*.tal`, half-major tile layout) or canonical `sys/fonts/*.uf1` companions alongside 1-bit primitives (sparklines, progress bars, inverted pills).
+* Producers MUST write to `widget.pbm.tmp` and atomically rename via `sys/fs/mv` so `launcher.rom` never reads a half-written frame.
 
 
 3. **Zero-Polling Invalidation:**
-* `launcher.rom` caches the last seen integer from `/sys/widget/epoch`. It re-reads `widget.pbm` files only when gaining focus or when `/sys/widget/epoch` increments.
+* `launcher.rom` caches the last seen integer from `sys/widget/epoch`. It re-reads `widget.pbm` files only when gaining focus or when `sys/widget/epoch` increments.
 
 
 
@@ -312,31 +312,31 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 ```text
 +--------------------------------------+
 | [24x24]  VOLVELLE          LILLE O   | <- Header: volvelle-icn-24 + Ceva
-|          2026-11-29  FORENOON WATCH  |    + /sys/clock/now date & watch
+|          2026-11-29  FORENOON WATCH  |    + sys/clock/now date & watch
 +--------------------------------------+
 |                                      |
 |      [ E6B / Notched-C Graphic ]     | <- Concentric dial (interactive
 |      RNS: 4a8f..91c2  MMSI 211692440 |    on touch / static in sleep)
 |                                      |
 +--------------------------------------+
-| SPOOL: 3 queued (A:2 G:0 W:1)        | <- /sys/rrcp/spool/stat summary
-| LAST:  mail "Arrived Opua" 08:12     | <- Optional /sys/state/last_note
+| SPOOL: 3 queued (A:2 G:0 W:1)        | <- sys/rrcp/spool/stat summary
+| LAST:  mail "Arrived Opua" 08:12     | <- Optional sys/state/last_note
 +--------------------------------------+
 | [ passphrase or align rings ]        | <- Factotum unlock prompt
 +--------------------------------------+
 
 ```
 
-* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt` (c_lang spelling — Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and `date` + `watch` from `/sys/clock/now`.
+* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `sys/config/identity.txt` (c_lang spelling — Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and `date` + `watch` from `sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
-* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `/sys/rrcp/spool/stat` and an optional single-line status note from `/sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
+* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
 
 ### 5.2 Two-Mode Factotum Unlock
 
 1. **Keyboard Passphrase Mode (T-Deck Max / Desktop):**
 * Typing characters buffers the passphrase in zero-page memory (echoing `*` per glyph).
-* Pressing `Enter` writes `unlock <passphrase>` to `/sys/factotum/ctl`, immediately zeroes the Uxn zero-page buffer, and checks the response:
+* Pressing `Enter` writes `unlock <passphrase>` to `sys/factotum/ctl`, immediately zeroes the Uxn zero-page buffer, and checks the response:
 * On `unlocked`: Host restores `status.rom` (VM #1) and `launcher.rom` (VM #2) with a clean full refresh.
 * On `denied`: Flashes an inverted error bar (`[invalid key]`) and increments the failed-attempt counter.
 
@@ -345,13 +345,13 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 2. **Concentric Volvelle Ring Mode (Touch / PWA) — screen relock only:**
 * Touching or dragging the center E6B / notched-C graphic rotates three concentric detents (`16` positions each, `4,096` combinations).
-* Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `/sys/factotum/ctl`, which re-locks/unlocks the screen using the session key already resident in PSRAM — no on-screen QWERTY keyboard needed.
+* Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `sys/factotum/ctl`, which re-locks/unlocks the screen using the session key already resident in PSRAM — no on-screen QWERTY keyboard needed.
 * The ring never derives keys: with no session key resident (warm lock, deep sleep), the host refuses the write and only the passphrase path of §5.2.1 unlocks. The `4,096` combinations are therefore a convenience, never the root of trust.
 
 
 
 ### 5.3 Deep-Sleep Refresh Cadence
 
-* **Entry:** Runs once on lock/sleep transition with a full e-ink refresh, then arms `/sys/clock/ctl` with `+3600` (top-of-hour) and enters deep sleep.
-* **Scheduled Sleep Wakeups:** At each top-of-hour RTC/ULP wake (outside `quiet:2200-0600`), updates only the header `watch` / `date` and `/sys/rrcp/spool/stat` lines via partial refresh and returns immediately to deep sleep.
+* **Entry:** Runs once on lock/sleep transition with a full e-ink refresh, then arms `sys/clock/ctl` with `+3600` (top-of-hour) and enters deep sleep.
+* **Scheduled Sleep Wakeups:** At each top-of-hour RTC/ULP wake (outside `quiet:2200-0600`), updates only the header `watch` / `date` and `sys/rrcp/spool/stat` lines via partial refresh and returns immediately to deep sleep.
 * **Radio Piggyback:** If the LoRa/Wi-Fi radio wakes for a scheduled RRCP sync or receives an urgent LXMF bundle, `lock.rom` refreshes the spool/bulletin strip during that same wake window so display updates add zero extra CPU wake cycles.

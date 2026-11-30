@@ -6,7 +6,7 @@ Instead of packaging each 12 KB Varvara ROM as its own Flatpak with separate OST
 
 | Component | Role |
 | --- | --- |
-| `org.volvelle.Shell` | Single Flatpak containing `volvelle-host`, `status.rom`, `launcher.rom`, bundled core ROMs, and the shared `/sys/` tree |
+| `org.volvelle.Shell` | Single Flatpak containing `volvelle-host`, `status.rom`, `launcher.rom`, bundled core ROMs, and the shared `sys/` system tree |
 | MIME & URI registration | Registers `application/x-uxn-rom` (`*.rom`) and `x-scheme-handler/volvelle` on the host desktop |
 | Dynamic desktop launchers | Uses `org.freedesktop.portal.DynamicLauncher` (with XDG fallback) to install `.desktop` files and icons for individual ROMs |
 
@@ -15,8 +15,8 @@ The Flatpak runs on the native C/C++ host binary (`volvelle-host`): `libuxn` (Va
 ## Why a Single Shell Flatpak
 
 - **Zero per-ROM packaging friction** — Anyone can distribute a `.rom` over HTTP, Gemini, Git, or an RRCP spool without writing a Flatpak manifest, AppStream XML, or running `flatpak-builder`.
-- **Single sandbox & shared `/sys/`** — All launched ROMs execute inside `org.volvelle.Shell`'s sandbox (`~/.var/app/org.volvelle.Shell/data/volvelle/sys/`), natively sharing user documents (`apps/<id>/`), RRCP spools (`/sys/rrcp/spool/`), ROM store packages, and the Factotum keyring.
-- **Single hardware transport owner** — Multiple open windows (`volvelle-host` instances) coordinate inside the same sandbox over `$XDG_RUNTIME_DIR/volvelle/`: the first window acquires `flock()` on `transport.lock`, owns USB-Serial/BLE LoRa devices, and serves `rns.sock`, while additional windows attach as local clients and watch `/sys/` changes via `inotify`.
+- **Single sandbox & shared `sys/` tree** — All launched ROMs execute inside `org.volvelle.Shell`'s sandbox (`~/.var/app/org.volvelle.Shell/data/volvelle/sys/` — the on-disk home of the system tree, never visible to ROM code), natively sharing user documents (`apps/<id>/`), RRCP spools (`sys/rrcp/spool/`), ROM store packages, and the Factotum keyring.
+- **Single hardware transport owner** — Multiple open windows (`volvelle-host` instances) coordinate inside the same sandbox over `$XDG_RUNTIME_DIR/volvelle/`: the first window acquires `flock()` on `transport.lock`, owns USB-Serial/BLE LoRa devices, and serves `rns.sock`, while additional windows attach as local clients and watch `sys/` tree changes via `inotify`.
 
 ## Sandbox Permissions (`finish-args`)
 
@@ -51,10 +51,10 @@ finish-args:
 ### Launch Modes
 
 * **Full shell (`volvelle-host`)** — Boots `launcher.rom` beneath the `320×16` `status.rom` bar. `Alt+Esc` returns from an active app to `launcher.rom`.
-* **Single-ROM mode (`volvelle-host --app <path-or-id>`)** — Boots the specified ROM directly with working directory mapped to `/sys/apps/<id>/`, compositing `status.rom` (`320×16`) above the `320×224` app viewport.
+* **Single-ROM mode (`volvelle-host --app <path-or-id>`)** — Boots the specified ROM directly with working directory mapped to the data root's `sys/apps/<id>/`, compositing `status.rom` (`320×16`) above the `320×224` app viewport.
 * Restarts the ROM when it halts (`System/state` written) instead of opening `launcher.rom`.
 * **Alt+Esc** restarts the ROM; bare `Esc` is always delivered to the ROM.
-* When opened from an external Document Portal path (`/run/user/.../doc/`), `volvelle-host` runs it immediately and offers an **"Install to Volvelle"** action to copy it into `/sys/roms/<id>.rom` and create a desktop launcher.
+* When opened from an external Document Portal path (`/run/user/.../doc/`), `volvelle-host` runs it immediately and offers an **"Install to Volvelle"** action to copy it into `sys/roms/<id>.rom` and create a desktop launcher.
 
 
 
@@ -66,7 +66,7 @@ When a user pins or installs a ROM inside Volvelle (from `launcher.rom`, an RRCP
 2. **Request user confirmation (`PrepareInstall`)** — Calls `org.freedesktop.portal.DynamicLauncher.PrepareInstall` over D-Bus with the app name, `GBytesIcon`, and target desktop ID (`org.volvelle.Shell.<id>.desktop`). The host desktop displays a native confirmation prompt and returns a one-time `token`.
 3. **Register launcher (`Install`)** — Calls `DynamicLauncher.Install` with the `token` and a generated `.desktop` payload whose `Exec=` line invokes:
 ```ini
-Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app /sys/roms/<id>.rom
+Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app sys/roms/<id>.rom
 
 ```
 
@@ -87,7 +87,7 @@ platform/linux/
     main.c                          volvelle-host CLI, flock/rns.sock election, SDL2 loop
     portal_launcher.c               D-Bus client for org.freedesktop.portal.DynamicLauncher
     rom_meta.c                      |0100 metadata + tag 83 2bpp .chr -> PNG renderer
-  roms/                             bundled status.rom, launcher.rom, dial.rom, rest.rom
+  roms/                             bundled status.rom, launcher.rom, phone.rom, lock.rom
 
 ```
 

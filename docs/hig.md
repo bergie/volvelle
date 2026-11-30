@@ -12,7 +12,7 @@ Volvelle interfaces are engineered for **permacomputing**, **Solarpunk repairabi
 
 1. **Zen of Palm (Minimal Taps & Zero Ceremony):** Users interact in 15–30 second bursts. ROMs cold-boot into an active, focused view in under `50 ms`, accept input immediately, auto-persist state continuously to Maildir/RRCP spools or `kv` stores, and never block on network I/O or modal *"Save changes?"* prompts. Following the PalmOS UI guideline, most information about a piece of data must be reachable in **one or two taps** from wherever it is displayed, and frequently used commands must be faster to reach than rare ones (§1.3).
 2. **Psion SIBO / EPOC (Keyboard-First Monochrome):** Every function is reachable from the keyboard without a pointing device, using flat single-level `Alt+<key>` mnemonics, the three-step bitmap font zoom (§4), and predictable hardware-normalized navigation.
-3. **Plan 9 Acme (Plaintext Plumbing & Editable Command Bars):** Data is inspectable plaintext. Every view exposes an editable command bar (invoked on demand) and supports universal plaintext **snarf** (copy) and **plumb** (dispatch token/path to `/sys/plumb`).
+3. **Plan 9 Acme (Plaintext Plumbing & Editable Command Bars):** Data is inspectable plaintext. Every view exposes an editable command bar (invoked on demand) and supports universal plaintext **snarf** (copy) and **plumb** (dispatch token/path to `sys/plumb`).
 4. **c-base Aesthetics:** High-contrast 1-bit monochrome legibility (`#000000` and `#ffffff` primary polarity) without decorative window frames, drop shadows, or unnecessary chrome.
 
 ### 1.1 Simple, Descriptive Naming
@@ -28,7 +28,7 @@ System ROM slugs and first-party app slugs use **simple, descriptive lowercase E
 Every ROM has exactly **one clear use case**. Mega-ROMs bundling several workflows (mail + contacts + calendar, dialer + settings) are prohibited.
 
 * ROMs cooperate through the **filesystem** — plain-text files and Maildirs under each ROM's working directory — and through **RRCP spools**, never through shared in-process state or private APIs.
-* Cross-workflow jumps dispatch through `/sys/plumb` (a reader plumbs a phone number to `phone.rom`; an editor plumbs a path to `edit.rom`), and long-running work is delegated to host NoFlo/MicroFlo graphs via spool jobs.
+* Cross-workflow jumps dispatch through `sys/plumb` (a reader plumbs a phone number to `phone.rom`; an editor plumbs a path to `edit.rom`), and long-running work is delegated to host NoFlo/MicroFlo graphs via spool jobs.
 * Rationale: the `64 KB` Uxn address space and static-allocation discipline (§7) favor small ROMs; permacomputing repairability favors independently replaceable parts; and a single-purpose view stays legible on a `40 × 15` grid.
 * A proposed feature that introduces a second mental model gets a **second ROM**, wired by spool and plumb — never a tab, mode flag, or mega-menu inside an existing ROM.
 
@@ -120,7 +120,7 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 
 ### 4.3 Psion-Style Three-Step Zoom (`Alt+T`)
 
-Every text-bearing ROM supports dynamic font scaling triggered by the host `Alt+T` chord (which updates `/sys/ui/font-scale` and sends a resize/redraw signal):
+Every text-bearing ROM supports dynamic font scaling triggered by the host `Alt+T` chord (which updates `sys/ui/font-scale` and sends a resize/redraw signal):
 
 | Scale Step | Compact Grid (`320×240`) | Intended Use Case |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 | **`Up / Down / Left / Right`** | Move Selection / Cursor | Navigates list items, widget focus, or text cursor. |
 | **`Tab` / `Shift+Tab`** | Focus Traversal | Moves focus sequentially across interactive `lib/ui.tal` controls. |
 | **`Enter` (`#0d`)** | Primary Action | Activates focused button, toggles checkbox, or opens selected list/spool entry. |
-| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `/sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
+| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
 | **`Ctrl+C` / `Ctrl+X` / `Ctrl+V`** | Snarf / Cut / Paste | Reads/writes the shared Varvara clipboard (`snarf` buffer, bridged to the OS clipboard; `app.md` §4.3); `Ctrl+X` clears the focused field. On the Max, the same actions are menu bindings (`Copy` / `Cut` / `Paste`) and tag verbs. |
 | **`Ctrl+S`** | Save | Flushes form state to the ROM's working directory (`kv-save` hook); on the Max this is the `Save` menu binding (`Alt+S`). |
 | **`Ctrl+Z` / `Ctrl+Y`** | Undo / Redo | Reserved (planned): reverts or reapplies recent state mutations in memory. Desktop/PWA only. |
@@ -205,11 +205,11 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 
 ```
 
-* **Cols `0..4` (`HH:MM`):** 24-hour local time from `/sys/clock` (never displays seconds).
-* **Cols `7..11` (`NET`):** Active interfaces from `/sys/radio`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off); `+` suffix denotes active RX/TX packet burst.
-* **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `/sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
+* **Cols `0..4` (`HH:MM`):** 24-hour local time from `sys/clock` (never displays seconds).
+* **Cols `7..11` (`NET`):** Active interfaces from `sys/radio`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off); `+` suffix denotes active RX/TX packet burst.
+* **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
 * **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
-* **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `/sys/power` (renders in inverted video when `≤ 15%`).
+* **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
 * **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — a segmented battery pill for `BAT`, signal arcs for `NET`, an inverted unread dot for `SPL` — the wireframe's text tokens define the minimum information, not the pixels (§2.3).
 
 ### 6.2 `launcher.rom` (Niagara-Style Homescreen)
@@ -236,13 +236,13 @@ Boot target and `Softkey 1`-hold / `Alt+Esc` destination. A vertical app list po
 
 * **Interaction Rules:**
 * Typing `[a-z0-9-]` immediately filters the list (`> lx` narrows to `LXMF Mail`); `Backspace` pops a character; `Esc` clears the filter, and `Esc` on an empty filter exits to the host (`Esc` is the launcher's *back* — at the top level, back means exit).
-* `Up/Down` (`Alt+K/J`) moves the inverted selection row; `Enter` launches the highlighted ROM in `< 50 ms`. With zero matches, `Enter` plumbs the filter text to `/sys/plumb` instead.
+* `Up/Down` (`Alt+K/J`) moves the inverted selection row; `Enter` launches the highlighted ROM in `< 50 ms`. With zero matches, `Enter` plumbs the filter text to `sys/plumb` instead.
 * `Button B` plumbs the selected app id. Right-aligned badge counts reflect live Maildir/RRCP spool activity without opening the app (M1 web host: badge column reserved, unpopulated).
-* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided; on `/sys` hosts each row may additionally render a `160×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `launcher.md` §4).
+* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided; on system-tree hosts each row may additionally render a `160×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `launcher.md` §4).
 
 ### 6.3 `phone.rom` (Cellular Voice & SMS Client)
 
-Single-purpose interface over the `/sys/radio/cell` state files and the `sms` RRCP spool route. Opens directly into recent threads/calls with type-to-dial or type-to-filter ready on the first keystroke.
+Single-purpose interface over the `sys/radio/cell` state files and the `sms` RRCP spool route. Opens directly into recent threads/calls with type-to-dial or type-to-filter ready on the first keystroke.
 
 ```text
 0123456789012345678901234567890123456789
@@ -265,7 +265,7 @@ Single-purpose interface over the `/sys/radio/cell` state files and the `sms` RR
 
 ### 6.4 `lock.rom` (Idle Lock Screen & Passive Telemetry)
 
-Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — ring alignment is a **screen relock only**: it writes to `/sys/factotum/ctl` and succeeds only while the session key is still resident in PSRAM; once keys are zeroed (warm lock, deep sleep), only the passphrase unlock is accepted (`launcher.md` §5.2). A failed unlock flashes an inverted `[invalid key]` bar.
+Activated on idle timeout, `Softkey 3` (hold), or `sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`launcher.md` §5): unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings — ring alignment is a **screen relock only**: it writes to `sys/factotum/ctl` and succeeds only while the session key is still resident in PSRAM; once keys are zeroed (warm lock, deep sleep), only the passphrase unlock is accepted (`launcher.md` §5.2). A failed unlock flashes an inverted `[invalid key]` bar.
 
 ```text
 0123456789012345678901234567890123456789
@@ -294,7 +294,7 @@ Activated on idle timeout, `Softkey 3` (hold), or `/sys/ctl` `sleep`, before e-i
 1. **Standard Primitives:** Interactive ROMs compose views from `lib/ui.tal` primitives — `HEADER`, `TEXT`, `TOGGLE`, `SELECT`, `NUMBER`, `BUTTON`, `LIST` — declared as static 12-byte widget descriptors assembled at compile time (`type`, column, row, width, data pointer, callback), never ad-hoc hit-testing.
 2. **Focus Indication:** Focused controls render with **1-bit inverted video** (`Index 1` fill, `Index 0` text); editable fields (`TEXT`, `NUMBER`) render ink-on-paper with a dotted underline and caret instead, so entry fields stay visually distinct from chrome.
 3. **Zero-Modal Auto-Save:** Widgets write mutations immediately to memory and flush to `kv` (`kv-save`/`kv-load` in the ROM's working directory) on idle/blur/exit. Confirmation dialogs (`"Are you sure?"`) are restricted exclusively to **irreversible destructive actions** (e.g., wiping cryptographic keys or purging unsent spools) — the "dangerous commands may require more user action" clause of §1.3.
-4. **Toasts over Dialogs:** Transient status feedback (`ui/toast`, e.g. `[ SNARFED ]`, `Sent to /sys/plumb`) renders in the chrome for a bounded frame count instead of acknowledgement dialogs.
+4. **Toasts over Dialogs:** Transient status feedback (`ui/toast`, e.g. `[ SNARFED ]`, `Sent to sys/plumb`) renders in the chrome for a bounded frame count instead of acknowledgement dialogs.
 5. **Static Memory Footprint:** All widget tables, `LIST` row pointers, and `TEXT` buffers are statically allocated within the ROM's `64 KB` address space at assembly time.
 6. **Hint Bar / Menu Bar:** ROMs declare a static hint string rendered on the last grid row (e.g. `type  enter open  esc exit`), surfacing the one-tap primary commands per §1.3. No persistent title bars exist anywhere: chrome is summoned (§2.2), and Large-tier panes may carry persistent Acme tag lines (`app.md` §4.2) — those are command bars, not titles.
 7. **Graphical Primitives:** `lib/ui.tal` exposes 1-bit drawing helpers (`fill`, `frame`, dotted underline, check) alongside the widgets; ROMs compose pictographs from these shared routines instead of ASCII art, and hosts blit Netpbm `P4` bitmaps (e.g., `widget.pbm`) directly (§2.3).
@@ -326,8 +326,8 @@ parses and `launcher.rom` consumes):
 
 3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
 * `Layout: responsive | compact-only` — indicates whether the ROM adapts to split-pane desktop viewports.
-* `Plumb: <scheme-or-mime>` — registers automatic `/sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`).
-* `Capabilities: <dacar-scopes>` — declares required `/sys/` and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
+* `Plumb: <scheme-or-mime>` — registers automatic `sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`).
+* `Capabilities: <dacar-scopes>` — declares required `sys/` services and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
 * Same caveat: not yet parsed; a future revision may also add a machine-readable `License:` field.
 
 Keybindings and softkey labels are **not** metadata lines: they are declared in the manifest table (`0xa0`) and rendered by the ROM's own menu bar (§7), so they stay user-editable and context-aware. The previously planned `1:Call`-style metadata lines are dropped.

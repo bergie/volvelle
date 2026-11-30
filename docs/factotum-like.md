@@ -52,7 +52,7 @@ factotum/
     ├── ctl
     └── data
 
-(Note: Administrative files needkey and confirm are mounted exclusively inside the privileged system shell namespace and MUST NOT be exposed to unprivileged application ROMs.)
+(Note: Administrative files needkey and confirm are mounted exclusively inside the privileged system ROMs' sys/ namespace and MUST NOT be exposed to unprivileged application ROMs.)
 ### 3.1 factotum/ctl (Public Key Discovery)
 Reading factotum/ctl returns zero or more lines in ndb format describing keys and capabilities available to the calling ROM's provenance. Secret attributes (prefixed with ! internally) are stripped.
 proto=ed25519 role=sign user=bergie dest=8f3a1c9b2e4d7011aabbccddeeff0011 scope=lxmf
@@ -129,7 +129,7 @@ Role: seal
  * start attributes: proto=lxmf-paper role=seal dest=<32-hex-dest-hash> user=<id_or_alias> [format=uri|raw]
    * format=uri (default): Outputs ASCII lxm://<base64url> string suitable for QR rendering or text export.
    * format=raw: Outputs raw binary encrypted LXMF paper packet bytes.
-   * The host resolves dest to its X25519 public encryption key via Reticulum's known-destinations store or /contacts/peers.ndb.
+   * The host resolves dest to its X25519 public encryption key via Reticulum's known-destinations store or the host contacts store (contacts/peers.ndb).
  * data input: Canonical LXMF payload bytes (timestamp + MsgPack [title, content, fields]).
  * data output: Sealed lxm://... ASCII bytes (format=uri) or raw packet bytes (format=raw).
  * ctl status after read: ok dest=<32-hex>\n or err unknown-dest\n.
@@ -147,8 +147,8 @@ Role: auth
  * data output: 0 bytes.
  * ctl status after read: ok user=<kosync_username> key=<32-hex-md5-auth-token>\n (or err cap-denied\n).
 ## 5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
-### 5.1 Host Policy Configuration (/etc/factotum/policy.ndb)
-Hosts configure per-user authorization rules using ndb records evaluated top-to-bottom (first matching rule applies):
+### 5.1 Host Policy Configuration (policy.ndb)
+Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies):
 # Self-authored signed ROMs: unattended access to declared manifest needs
 author=8f3a1c9b2e4d7011aabbccddeeff00112233445566778899aabbccddeeff0011
 	action=allow confirm=no

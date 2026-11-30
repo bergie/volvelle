@@ -23,7 +23,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Keyboard complete, pointer optional.** Every action MUST be reachable from the keyboard without a mouse or touchscreen. Touch/mouse affordances appear progressively only after real pointer input is observed.
 - **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
 - **Simple, descriptive naming.** ROM slugs use plain lowercase English words naming what the app is or does (`reader`, `logbook`, `weather`) — no cutesy, metaphor-stacked, or obscure names (HIG §1.1).
-- **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and `/sys/plumb` — never mega-ROMs (HIG §1.2).
+- **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and the `sys/plumb` service — never mega-ROMs (HIG §1.2).
 - **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 
@@ -145,7 +145,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 
 ### 7.1 Metadata
 
-The metadata structure is canonical in **HIG §8**; register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes:
+The metadata structure is canonical in **HIG §8.1**; register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes. The four strings are Title, Author, Date (`YYYY-MM-DD`), and Summary — this is the exact shape `../calculator` and `platform/web/js/rom-meta.js` consume. Bundle Kelvin degrees are declared in the bundle's signed manifest (`version=<degree>K`, `utility.md` §7.14), never inside these strings; the ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`:
 
 ```uxntal
 |0100
@@ -156,7 +156,10 @@ The metadata structure is canonical in **HIG §8**; register it as the **very fi
 	BRK
 
 @meta 00
-	"Mail 0a "Multi-account 20 "Maildir 20 "& 20 "Winlink 0a "128K 00
+	"Mail 00
+	"bergie 00
+	"2026-11-29 00
+	"Multi-account 20 "Maildir 20 "& 20 "Winlink 00
 	03
 	56 0050  ( Varvara 80K )
 	57 0064  ( Volvelle platform 100K )
@@ -188,5 +191,5 @@ The metadata structure is canonical in **HIG §8**; register it as the **very fi
 - [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
 - [ ] Nordic letters render from the shared atlases (e.g. a list row showing `Lille ø`), and unsupported Latin-1 falls back to `?`
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
-- [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`)
+- [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`) — the bundle Kelvin degree lives in the signed manifest, not the metadata strings
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests

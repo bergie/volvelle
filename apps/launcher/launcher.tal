@@ -11,8 +11,8 @@
 ( run, but are not optimal on this platform. )
 ( M1 deviations from docs/launcher.md: the web sandbox cannot read )
 ( sibling app ROMs, so metadata is read host-side into apps.meta; the )
-( Netpbm widget.pbm row, the alphabet wave rail and /sys/ctl exec are )
-( deferred to the /sys host. )
+( Netpbm widget.pbm row, the alphabet wave rail and sys/ctl exec are )
+( deferred to the system-tree host. )
 
 |00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1

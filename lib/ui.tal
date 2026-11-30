@@ -14,7 +14,7 @@
 	#00 .ui-zp/ctx-open STZ
 	#00 .ui-zp/toast-ttl STZ
 	( standard scale first: it derives the cell metrics and viewport;
-	  hosts later call ui/set-scale per the /sys/ui/font-scale signal )
+	  hosts later call ui/set-scale per the sys/ui/font-scale signal )
 	#01 ui/set-scale
 JMP2r
 
@@ -1320,10 +1320,10 @@ JMP2r
 	18 18 18 18 18 00 18 00
 
 @ui-ctx-str "[Copy] 20 20 20 20 "[Paste] 20 20 20 "[Clear] 20 20 20 "[Plumb] 00
-@clip-path "/sys/clip 00
-@plumb-path-ui "/sys/plumb 00
-@msg-copied "Copied 20 "to 20 "/sys/clip 00
-@msg-plumbed "Sent 20 "to 20 "/sys/plumb 00
+@clip-path "sys/clip 00
+@plumb-path-ui "sys/plumb 00
+@msg-copied "Copied 20 "to 20 "sys/clip 00
+@msg-plumbed "Sent 20 "to 20 "sys/plumb 00
 @kv-sep ": 20 00
 @kv-nl 0a 00
 
