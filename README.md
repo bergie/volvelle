@@ -5,6 +5,19 @@ Volvelle is a planned personal application platform. It aims to bring [Uxn](http
 
 ![Volvelle logo](volvelle.svg)
 
+## Permacomputing principles
+
+Volvelle is a [permacomputing](https://permacomputing.net/) project: a durable personal computing platform where you write the applications and utilities you need **once**, and they keep working for the foreseeable future — the design horizon is the rest of your natural life.
+
+* **Supremely portable software.** Applications are [Uxn](https://100r.co/site/uxn.html) ROMs for the [Varvara](https://wiki.xxiivv.com/site/varvara.html) computer: a small, frozen, well-documented virtual machine with ports to essentially every architecture, from microcontrollers and e-ink handhelds to browsers. A ROM is a few kilobytes of plain data, runnable wherever a Varvara VM exists — no build step, no architecture churn.
+* **No gatekeepers.** The platform runs where you are — on the device, on the desktop, and as installable [progressive web apps](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps), the one distribution channel mobile platforms cannot lock you out of. Apps arrive as ordinary files however they travel: no store, no signing regime, no sideloading concept ([HIG §1](docs/hig.md)).
+* **Plain-text data.** Everything you make and keep is plain text in established formats (Markdown, Maildir, TSV, vCard, iCalendar) — greppable, diffable, and readable by any future computer, never depending on a vendor staying in business. This is a hard rule of the [utility specification](docs/utility.md), not a preference.
+* **Any network, including none.** [Reticulum](https://reticulum.network) carries end-to-end encrypted traffic over whatever transports exist — LAN, Wi-Fi, cellular, LoRa, satellite uplinks, even sneakernet — and the delay-tolerant [RRCP](https://github.com/bergie/rrcp) spool treats delivery as custody hand-off rather than a live connection, so apps stay correct when a message takes seconds, hours, or days to arrive, or never does.
+* **Honest about the weaker link.** Host-side logic is [flow-based programming](https://en.wikipedia.org/wiki/Flow-based_programming) rather than whatever is fashionable. [FBP](http://www.jpaulmorrison.com/fbp/) dates to the early 1970s, and production flow-based systems have stayed operational for decades; graphs are inspectable data, not compiled binaries. It is the least frozen part of the stack — and still a durable bet.
+* **Designed to be understood.** Everything is small enough to read — the specs, the ROMs, the graphs — and built to degrade rather than break: a Volvelle app remains genuinely usable standalone when every network and host service is absent.
+
+The architectural contract is in [docs/](docs/) — [utility.md](docs/utility.md) and [app.md](docs/app.md) are the entry points.
+
 ## Basics
 
 * Applications are written in [uxntal](https://wiki.xxiivv.com/site/uxntal.html) targeting the [varvara computer system](https://wiki.xxiivv.com/site/varvara.html)
