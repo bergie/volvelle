@@ -110,14 +110,14 @@ Every component is a single-purpose action verb operating on bounded C++ slots (
 | rns/ReceivePacket | — | poll (Bang) | link (Int), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from [MicroReticulum](https://github.com/attermann/microreticulum)/reticulum-js ring buffer. |
 | rns/SendResource | link (Int) | ref (Str blob name) | sentBytes (Int), totalBytes (Int), done (Str ref), error (Bytes) | Streams blobs/<ref> over link as a Reticulum Resource. |
 | rns/ReceiveResource | — | poll (Bang) | link (Int), peerHash (Str), ref (Str blob name), error (Bytes) | Writes completed inbound Reticulum Resource into blobs/<ref>. |
-| rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Int: 0=0, 1=A, 2=G, 3=W) | mode (Int: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
+| rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Int: 0..3, the RRCP grade scale 0/A/G/W) | mode (Int: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
 | rns/SetRadioPower | — | mode (Int: 0=off, 1=listen, 2=active) | actual (Int), error (Bytes) | Applies hardware power state to radio transceiver. |
 Connectivity layer enum (Int): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5=DENIED.
 6. RRCP Spool, Sync, Host-Link, Dacar & Factotum (rrcp/*, fbp/*, dacar/*, factotum/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| rrcp/Enqueue | spoolDir (Str), grade (Int: 0..3), ttl (Int sec) | item (Bytes MsgPack map) | id (Str), state (Bytes outbox-item), error (Bytes) | Persists outbound item/manifest/delta to durable spool and emits queued state. |
-| rrcp/Drain | spoolDir (Str), minBytes (Int), maxAge (Int), availGrade (Int), link (Int) | tick (Int), flush (Bang), custodyIn (Bytes) | demand (Int), dest (Str), packetOut (Bytes), resourceOut (Str), state (Bytes), error (Bytes) | Evaluates batch thresholds, signals demand, transmits bundles with byte-offset resume, processes custody ACKs. |
+| rrcp/Enqueue | spoolDir (Str), grade (Int: 0..3, the RRCP standard grades 0/A/G/W: Flash, Priority, Normal, Bulk), ttl (Int sec) | item (Bytes MsgPack map) | id (Str), state (Bytes outbox-item), error (Bytes) | Persists outbound item/manifest/delta to durable spool and emits queued state. |
+| rrcp/Drain | spoolDir (Str), minBytes (Int), maxAge (Int), availGrade (Int: 0..3, the link's RRCP max_grade on the 0/A/G/W scale), link (Int) | tick (Int), flush (Bang), custodyIn (Bytes) | demand (Int), dest (Str), packetOut (Bytes), resourceOut (Str), state (Bytes), error (Bytes) | Evaluates batch thresholds, signals demand, transmits bundles with byte-offset resume, processes custody ACKs. |
 | rrcp/Receive | spoolDir (Str) | packetIn (Bytes), resourceIn (Str) | reply (Bytes), delivered (Bytes), error (Bytes) | Verifies Dacar provenance caveats, records custody, emits compressed ACK/NACK reply and delivered payload. |
 | rrcp/ScanTree | root (Str), nodeId (Str) | scan (Bang) | manifest (Bytes RRCP item), pending (Int), error (Bytes) | Streams sorted flat directory index + version vectors and emits sync-manifest item for rrcp/Enqueue. |
 | rrcp/ApplyDelta | root (Str), nodeId (Str) | delivery (Bytes from rrcp/Receive) | enqueue (Bytes), conflict (Bytes), synced (Int), error (Bytes) | Computes missing pulls/deltas or applies incoming file deltas atomically with .conflict preservation. |

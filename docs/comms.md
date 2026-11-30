@@ -12,7 +12,7 @@
 1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
 2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
 3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody.
-4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `bulk` priority queues and wait in shore/boat custody until an unmetered broadband link is active, while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
+4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `W` (bulk) grade queues and wait in shore/boat custody until an unmetered broadband link is active, while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
 
 ---
 
@@ -94,19 +94,21 @@ Subject: Passage weather window
 Date: Tue, 01 Dec 2026 09:00:00 +1300
 Message-ID: <20261201090000.8f2a@volvelle>
 X-Volvelle-Account: personal
-X-Volvelle-Priority: routine
+X-Volvelle-Priority: A
 X-Volvelle-Attachments: grib-tasman.grb (420 KB, deferred, bundle:rrcp-991a)
 
 Plain-text / Markdown body...
 ```
+
+`X-Volvelle-Priority` carries the requested RRCP grade character (`0`/`A`/`G`/`W`, the standard grades of RRCP `SPEC.md` §2.2 — flash, priority, normal, bulk); the ingress maps it onto bundle grades.
 
 ### 3.3 Transport Bridges & Custody Topology
 
 #### A. Two IMAP/SMTP accounts (shore gateway ⇄ RRCP ⇄ handheld)
 * **Ingress (shore → handheld):**
   * A shore NoFlo/Node worker watches both IMAP accounts (`IDLE` / `CONDSTORE`), strips HTML bloat into clean Markdown (preserving links and `alt` text), and enqueues RFC 5322 bundles into the `mail/personal` and `mail/work` RRCP queues (graph-side `rrcp/Enqueue` — payloads ride as RRCP items/Resources, not ROM-facing spool files).
-  * **Link-tier staging:** headers and the first 4 KB of plain-text body ship at `routine` priority across all links. Attachments exceeding 16 KB (and raw HTML parts) are split into separate `bulk` RRCP bundles held in shore custody until unmetered broadband is active.
-  * **On-demand fetch:** selecting `Fetch` on a deferred attachment in `mail.rom` writes a tiny control job (`schema: mail/promote`, `bundle: rrcp-991a`) promoting that bundle from `bulk` to `flash` priority.
+  * **Link-tier staging:** headers and the first 4 KB of plain-text body ship at `A` (priority) grade across all links. Attachments exceeding 16 KB (and raw HTML parts) are split into separate `W` (bulk) RRCP bundles held in shore custody until unmetered broadband is active.
+  * **On-demand fetch:** selecting `Fetch` on a deferred attachment in `mail.rom` writes a tiny control job (`schema: mail/promote`, `bundle: rrcp-991a`) promoting that bundle from `W` (bulk) to `0` (flash).
 * **Egress (handheld → shore → SMTP):**
   * `mail.rom` writes composed messages to `mail/outbox/` and hands them to RRCP addressed to the shore node. Once the shore node ACKs RRCP custody, the local copy moves to `<account>/sent/`, and the shore bridge submits via SMTP MSA (`msmtp`/Postfix) and appends to IMAP `Sent`.
 * **Bidirectional flag sync:** moving a message from `new/` to `cur/` or `archive/` emits a lightweight RRCP flag-sync op (`\Seen`, `Archive`) so upstream IMAP state stays consistent across the T-Deck Max, phone, and laptop.
@@ -117,7 +119,7 @@ Plain-text / Markdown body...
   1. **Internet available (Starlink / shore Wi-Fi / LTE):** triggers `pat connect telnet` immediately when outbound mail arrives in the boat's `mail/winlink` spool route, plus a periodic background poll (default: every 30 minutes).
   2. **Offshore / no internet:** **never keys up the HF rig automatically on message compose.** Outbound messages remain safely in boat RRCP custody until either:
      * a scheduled HF propagation window fires (e.g., `07:00` and `19:00` UTC), or
-     * the user explicitly triggers `Sync WL2K` from `mail.rom` (writing a `flash` control job, `schema: mail/winlink-sync`, with optional preferred RMS callsign/frequency).
+     * the user explicitly triggers `Sync WL2K` from `mail.rom` (writing a `0`-grade (flash) control job, `schema: mail/winlink-sync`, with optional preferred RMS callsign/frequency).
      * executes `pat connect varahf` against the selected or nearest reachable RMS gateway (ranked via Signal K `navigation.position`).
 
 ### 3.4 `mail.rom` UI (320×240 e-ink)
@@ -197,23 +199,23 @@ ap_visibility: "public"
 * **Shore ActivityPub minting:** because ActivityPub S2S HTTP Signatures require fresh `Date` headers and the shore domain's `actor#main-key`, the handheld signs an **RRCP custody bundle** containing the reply intent. Upon receipt, the shore AP daemon verifies the RNS signature, stamps fresh `published` / HTTP `Date` headers, and federates the `Create Note`. Subsequent back-and-forth replies in that thread route automatically into `chat/<slug>/log.tsv` (`[ap]`).
 
 ### 5.2 Per-Feed Webcomic & Image Priority Rules (`notes/feeds.opml`)
-Media handling is governed at shore ingestion time using `volvelle:media` attributes mapped onto RRCP priority classes (`flash`, `routine`, `bulk`):
+Media handling is governed at shore ingestion time using `volvelle:media` attributes mapped onto the RRCP standard grades (`0` flash, `A` priority, `G` normal, `W` bulk — [RRCP `SPEC.md` §2.2](https://github.com/bergie/rrcp)):
 
 ```xml
 <outline text="xkcd" xmlUrl="https://xkcd.com/atom.xml"
          volvelle:media="dither-2bit"
-         volvelle:priority="routine"
+         volvelle:priority="A"
          volvelle:caption="title-attr" />
 
 <outline text="Color Webcomic" xmlUrl="https://example.com/comic.rss"
          volvelle:media="defer-bulk"
-         volvelle:priority="bulk" />
+         volvelle:priority="W" />
 
 <outline text="Maritime Blog" xmlUrl="https://example.com/feed.xml"
          volvelle:media="alt-only" />
 ```
 
-1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 320 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `routine` priority over metered links — while optionally queueing full-resolution originals at `bulk` priority for broadband sync.
+1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 320 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `A` (priority) grade over metered links — while optionally queueing full-resolution originals at `W` (bulk) for broadband sync.
 2. **`defer-bulk`:** skips e-ink conversion; holds original color images in shore custody under RRCP `bulk` priority until unmetered broadband is active. Until then, `reader.rom` renders a framed `alt`-text placeholder (`[Deferred: 420 KB — queued for broadband]`).
 3. **`alt-only`:** strips decorative images completely, extracting `alt` text and `<img>` `title` captions (vital for webcomics like *xkcd*) into clean Markdown blockquotes.
 
@@ -251,7 +253,7 @@ When a resolved action opens an OS window or switches focus to another local ROM
 System alerts, async shore job completions, and vessel telemetry warnings use **LXMF as a self-authenticating, end-to-end encrypted envelope transported inside RRCP** — keeping automated alerts strictly separate from human `lxmf.delivery` conversations in `chat.rom`. This section defines the *producer*; the local file, surfaces, and alerting contract live in `notifications.md`.
 
 * **Reticulum aspect:** `volvelle.notify`, registered on the user's Factotum identity, protected by a strict allowlist of the user's own nodes, boat Pi, and shore server.
-* **Transport:** carried as a `flash` or `routine` RRCP bundle (`schema: notify/volvelle`) rather than via external LXMF Propagation Nodes.
+* **Transport:** carried as a `0` (flash) or `A` (priority) RRCP bundle (`schema: notify/volvelle`) rather than via external LXMF Propagation Nodes.
 * **Local unpacking:** upon receiving a valid `volvelle.notify` bundle (or emitting a local plumber delegation event, §6.3), the host ingress layer verifies the Ed25519 signature, decrypts with Factotum, and writes a platform notification file — `level`, `source`, `title`, `action` keys — into `notify/new/<seq>.msg` (`notifications.md` §2):
 
 ```text

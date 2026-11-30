@@ -115,14 +115,15 @@ iface=boat type=TCPClient state=down
 
 ### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
-* `sys/rrcp/spool/stat` (read-only):
+* `sys/rrcp/spool/stat` (read-only) — grade letters are the RRCP standard priority grades (`0` flash, `A` priority, `G` normal, `W` bulk, [RRCP](https://github.com/bergie/rrcp) `SPEC.md` §2.2):
 ```text
-queued:3
+queued:4
 urgent:1
 active:0
 summary:A:2 G:0 W:1
 
 ```
+`queued` totals pending jobs, `urgent` counts flash-grade (`0`) jobs — the inverted-pill trigger, §3.1 — `active` counts transfers in flight, and `summary` gives pending counts per grade letter.
 
 
 * `sys/rrcp/spool/ctl` (write-only): Accepts `flush` (triggers immediate spool drain over available bearers).
@@ -362,7 +363,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 |      RNS: 4a8f..91c2  MMSI 211692440 |    on touch / static in sleep)
 |                                      |
 +--------------------------------------+
-| SPOOL: 3 queued (A:2 G:0 W:1)        | <- sys/rrcp/spool/stat summary
+| SPOOL: 4 queued (A:2 G:0 W:1)        | <- sys/rrcp/spool/stat summary
 | LAST:  mail "Arrived Opua" 08:12     | <- Optional sys/state/last_note
 +--------------------------------------+
 | [ passphrase or align rings ]        | <- Factotum unlock prompt
