@@ -150,6 +150,17 @@ JMP2r
 	LTH2 ?&draw-one-in
 	!&skip
 	&draw-one-in
+	( fit the cell width to the visible columns: widgets never paint
+	  past the read-back viewport edge at coarse zooms, and hit ranges
+	  clamp to the same bound )
+	STH2kr #0003 ADD2 LDA ;&w-fit STA
+	.Screen/width DEI2 ui/cols-of NIP STH2kr #0002 ADD2 LDA SUB #01 SUB
+	DUP #80 AND ?&w-fit-zero
+	DUP ;&w-fit LDA LTH ?&w-fit-take
+	POP !&w-fit-done
+	&w-fit-zero POP #00 !&w-fit-done
+	&w-fit-take ;&w-fit STA
+	&w-fit-done
 
 	STH2kr .ui-zp/focus* LDZ2 EQU2 #01 EOR ;&fg STA ( focused=0 inverted, unfocused=1 ink )
 
@@ -159,7 +170,7 @@ JMP2r
 	POP
 	;&fg LDA #00 NEQ ?&dispatch
 	STH2kr LDA #06 EQU ?&dispatch      ( button draws its own inset fill )
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 ;&w-fit LDA #01 draw/fill-cell
 	!&dispatch
 	&field-ink
 	POP
@@ -178,13 +189,13 @@ JMP2r
 	POP2r
 JMP2r
 
-&fg $1 &vrow $1 &box-side $1 &box-off $1
+&fg $1 &vrow $1 &box-side $1 &box-off $1 &w-fit $1
 
 &t-header
 	POP
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
+	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 ;&w-fit LDA #01 draw/fill-cell
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #00 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #00 draw/text-clip
 	POP2r
 JMP2r
 
@@ -193,11 +204,11 @@ JMP2r
 	( editable text: PalmOS dotted underline, mono content, caret on the line )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #00 SWP #0002 SUB2 ADD2 .ui-zp/off-y LDZ2 ADD2
-	STH2kr #0003 ADD2 LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP ui/col-px
 	#02
 	draw/dotline
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-mono
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB ;&fg LDA draw/text-mono
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-text
 	STH2kr #0002 ADD2 LDA INC #00 SWP ui/col-px
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2 str/len ui/col-px ADD2
@@ -230,7 +241,7 @@ JMP2r
 	;&fg LDA draw/check
 	&t-no-check
 	STH2kr #0006 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA #02 ADD ;&vrow LDA STH2kr #0003 ADD2 LDA #03 SUB ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA #02 ADD ;&vrow LDA ;&w-fit LDA #03 SUB ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
 
@@ -239,14 +250,14 @@ JMP2r
 	( selector field: dotted border, value padded one cell )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	STH2kr #0003 ADD2 LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe
 	STH2kr #0006 ADD2 LDA2 #0001 ADD2
 	STH2kr #0004 ADD2 LDA2 LDA
 	str/nth
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
 
@@ -255,7 +266,7 @@ JMP2r
 	( field: dotted border, mono value, caret when focused )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	STH2kr #0003 ADD2 LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe
@@ -269,7 +280,7 @@ JMP2r
 	;&num-ent-v LDA2 num/fmt-dec
 	&t-num-draw
 	DUP2 ;&str-num STA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB ;&fg LDA
 	draw/text-mono
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
 	STH2kr #0002 ADD2 LDA INC #00 SWP ui/col-px
@@ -287,24 +298,24 @@ JMP2r
 	( unfocused: rounded outline + ink label )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	STH2kr #0003 ADD2 LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/frame
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB ;&fg LDA draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB ;&fg LDA draw/text-clip
 	POP2r
 JMP2r
 	&btn-focus
 	( focused: solid ink, light label )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	STH2kr #0003 ADD2 LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/fill-px
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA STH2kr #0003 ADD2 LDA #02 SUB #00 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #00 draw/text-clip
 	POP2r
 JMP2r
 
@@ -320,10 +331,17 @@ JMP2r
 	;&tl-rec LDA2 INC2 INC2 LDA2 ;&tl-items STA2
 	;&tl-rec LDA2 INC2 INC2 INC2 INC2 LDA2 ;&tl-flags STA2
 	;&tl-count LDA #00 EQU ?&tl-done
-	( window top: keep the selected row inside the 10-row viewport )
+	( visible rows: viewport rows minus this widget's row, minus the
+	  bottom bar row — lists never paint into the chrome; capped at )
+	( ten rows for the window arithmetic )
+	.Screen/height DEI2 ui/rows-of NIP #01 SUB ;&vrow LDA SUB DUP
+	#0a LTH ?&tl-cap-go
+	POP #0a
+	&tl-cap-go ;&tl-cap STA
+	( window top: keep the selected row inside the visible viewport )
 	#00 ;&tl-top STA
-	;&tl-sel LDA #00 SWP #000a LTH2 ?&tl-win
-	;&tl-sel LDA #09 SUB ;&tl-top STA
+	;&tl-sel LDA #00 SWP ;&tl-cap LDA #00 SWP LTH2 ?&tl-win
+	;&tl-sel LDA ;&tl-cap LDA #01 SUB SUB ;&tl-top STA
 	&tl-win
 	( geometry for hit-testing )
 	STH2kr #0001 ADD2 LDA ;&tl-wrow STA
@@ -333,22 +351,22 @@ JMP2r
 		;&tl-i LDA #00 SWP ;&tl-count LDA #00 SWP LTH2 ?&tl-wchk
 		!&tl-done
 		&tl-wchk
-		;&tl-i LDA ;&tl-top LDA SUB #00 SWP #0009 GTH2 ?&tl-done
+		;&tl-i LDA ;&tl-top LDA SUB #00 SWP ;&tl-cap LDA #00 SWP GTH2 ?&tl-done
 		;&vrow LDA ;&tl-i LDA ;&tl-top LDA SUB ADD ;&tl-yr STA
 		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
 		( plain row: ink text on paper )
 		;&tl-items LDA2 ;&tl-i LDA str/nth
-		;&tl-wcol LDA ;&tl-yr LDA STH2kr #0003 ADD2 LDA #01 draw/text-clip
+		;&tl-wcol LDA ;&tl-yr LDA ;&w-fit LDA #01 draw/text-clip
 		!&tl-next
 		&tl-selrow
 		( selected row: inverted pill, paper text )
-		;&tl-wcol LDA ;&tl-yr LDA #01 STH2kr #0003 ADD2 LDA #01 draw/fill-cell
+		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
 		;&tl-items LDA2 ;&tl-i LDA str/nth
-		;&tl-wcol LDA ;&tl-yr LDA STH2kr #0003 ADD2 LDA #00 draw/text-clip
+		;&tl-wcol LDA ;&tl-yr LDA ;&w-fit LDA #00 draw/text-clip
 		&tl-next
 		( warning badge for flagged items )
 		;&tl-flags LDA2 ;&tl-i LDA #00 SWP ADD2 LDA #00 EQU ?&tl-adv
-		STH2kr #0003 ADD2 LDA ;&tl-wcol LDA ADD #00 SWP
+		;&w-fit LDA ;&tl-wcol LDA ADD #00 SWP
 		ui/col-px #000a SUB2 ( x: right edge minus icon )
 		;&tl-yr LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SFT #00 SWP ADD2 .Screen/y DEO2
 		.Screen/x DEO2
@@ -360,7 +378,7 @@ JMP2r
 	&tl-done
 	POP2r
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
@@ -424,12 +442,22 @@ JMP2r
 
 	.ui-zp/form* LDZ2
 	&loop-hit-test
-		LDAk #00 EQU ,&miss JCN
-		DUP2 LDA #01 EQU ,&next-hit-test JCN
+		LDAk #00 EQU ?&miss
+		DUP2 LDA #01 EQU ?&next-hit-test
 		DUP2 LDA #07 EQU ?&list-hit
-		DUP2 #0001 ADD2 LDA ,&row LDR NEQ ,&next-hit-test JCN
+		DUP2 #0001 ADD2 LDA ;&row LDA NEQ ?&next-hit-test
 		DUP2 #0002 ADD2 LDA ;&col LDA GTH ?&next-hit-test
-		DUP2 #0002 ADD2 LDA #00 SWP OVR2 #0003 ADD2 LDA #00 SWP ADD2
+		( fit the hit range to the visible columns, mirroring draw-one:
+		  skip widgets starting past the viewport, clamp the rest )
+		DUP2 #0002 ADD2 LDA ;&ht-col STA
+		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA GTH ?&next-hit-test
+		DUP2 #0003 ADD2 LDA ;&ht-wfit STA
+		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA SUB #01 SUB
+		DUP ;&ht-wfit LDA LTH ?&hit-take
+		POP !&hit-wok
+		&hit-take ;&ht-wfit STA
+		&hit-wok
+		;&ht-col LDA #00 SWP ;&ht-wfit LDA #00 SWP ADD2
 		;&col LDA #00 SWP GTH2 ?&hit-hit
 		( right-edge miss: GTH2 already consumed both col shorts, so the
 		  widget pointer flows straight to the next iteration — a POP2
@@ -441,13 +469,13 @@ JMP2r
 		JMP2r
 		&next-hit-test
 		#000c ADD2
-		,&loop-hit-test JMP
+		!&loop-hit-test
 	&miss
 	POP2
 JMP2r
 &miss-bare
 JMP2r
-&col $1 &row $1 &ht-w $2
+&col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1
 
 	( list widgets span several rows: map the tap to an item index,
 	  select it, and activate when the already-selected row is tapped )
@@ -1311,4 +1339,4 @@ JMP2r
 ( Fonts: proportional Atkinson for labels/content, mono for user-entered
   text. Single font bundle; assemblers resolve this include relative to
   this file, so it works from any including ROM. )
-~../lib/volvelle-fonts.tal
+~../fonts/volvelle-fonts.tal
