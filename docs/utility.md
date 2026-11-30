@@ -165,7 +165,7 @@ my-utility/
 
 - First-party packages (`@reticulum/*`, `dacar`, NoFlo, `rfed`, `signalk-*`) are distributed as signed rngit releases over Reticulum (npm as mirror).
 - `scripts/vendor.mjs` uses Node built-ins only, verifies signatures/SHA-256 hashes, copies files into `vendor/<name>/`, and updates `vendor/vendor.json` with `name`, pinned `version` (Kelvin degree for Volvelle packages, exact version for upstream), SPDX `license`, `source`, `sha256`, and `justification`.
-- Shared Uxntal libraries (`ui.tal`, `snarf.tal`, `manifest.tal`, `spool.tal`, `factotum.tal`) and the font atlases (`atkinson-*.tal`) live under `lib/`; canonical `.uf1`/`.uf2`/`.uf3` font companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`) live under `vendor/volvelle-fonts/` and are included from `rom/`.
+- Shared Uxntal libraries (`ui.tal`, `snarf.tal`, `manifest.tal`, `spool.tal`, `factotum.tal`) and the font atlases (`atkinson-*.tal`, `ceva-16x16.tal`) live under `lib/`; canonical `.uf1`/`.uf2`/`.uf3` font companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) live under `vendor/volvelle-fonts/` and are included from `rom/`.
 - The platform (MicroFlo + firmware Varvara VM at `100K`) is not vendored; `README.md` names the platform Kelvin degree (`100K`).
 
 ### 6.7 Licensing (A8)

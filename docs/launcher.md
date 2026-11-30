@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning; initial baseline specification, counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
 * **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web/Desktop PWA shells)
-* **System Typography:** canonical UFX companions under `/sys/fonts/` — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, em 6), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18), proportional width tables, drawn at pen origin — plus the HIG-cell atlases from `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, half-major tile layout). Display face Ceva is pending regeneration (HIG §4.1).
+* **System Typography:** canonical UFX companions under `/sys/fonts/` — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, em 6), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18), proportional width tables, drawn at pen origin; display companions `ceva.uf2` (`16×16`, em 15) and `ceva.uf3` (`24×24`, em 23) — plus the HIG-cell atlases from `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
 
 ---
 
@@ -327,7 +327,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 ```
 
-* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, pending regeneration — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
+* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `lib/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
 * **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `/sys/rrcp/spool/stat` and an optional single-line status note from `/sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.

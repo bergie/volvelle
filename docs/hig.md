@@ -99,7 +99,7 @@ All text rendering uses pre-rendered bitmap font atlases — Uxntal tile tables 
 
 1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default UI typeface for lists, labels, dialogs, and prose reading. The shipped atlas is a fixed-pitch `8px` cell cut (wide glyphs clip to the cell); the UFX companions carry proportional advance widths.
 2. **Atkinson Hyperlegible Mono (`atkinson-mono-8x16`):** Fixed-width typeface for `status.rom`, Acme command bars, tabular logs, coordinates, and code/text editors (`edit.rom`).
-3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists. Pending regeneration: the source TTF (`ceva-c2.ttf`) is not vendored and the shipped `ceva-16x16.uf2` raster is corrupt — do not render from it until the atlas is rebuilt.
+3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists. Shipped as a `16 × 16` atlas cut at em 15 (`lib/ceva-16x16.tal`) with canonical companions `ceva.uf2` (`16×16`) and `ceva.uf3` (`24×24`, em 23, host large-display rasters); no `.uf1` — the face is decorative, not a text step. Note: Ceva c2 is a **unicase** font (`H` and `h` share a letterform), and its FreeType mono-hinting is broken — cuts must use the `aa`/`ss` rasterizer modes, never `mono`.
 
 ### 4.2 Canonical Font Metrics (Normative)
 
@@ -110,7 +110,7 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 | **`0` Compact** | `8 × 8` | Atkinson cut at em 6, threshold 64 | `40 × 30` | shipped |
 | **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `40 × 15` | shipped |
 | **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `20 × 10` | shipped |
-| **Display (fixed, not a zoom step)** | `16 × 16` | `lib/ceva-16x16.tal` | `20 × 15` | pending (source TTF not vendored) |
+| **Display (fixed, not a zoom step)** | `16 × 16` | `lib/ceva-16x16.tal` | `20 × 15` | shipped |
 
 * **Cell-derived layout:** ROMs plan layouts in these cell coordinates and derive row/column counts from `Screen/width` and `Screen/height` read-backs — never from hardcoded pixel arithmetic.
 * **Grid alignment:** Line heights and row pitches stay multiples of `8 px` so headers, tag lines, and list rows align cleanly across all steps.
