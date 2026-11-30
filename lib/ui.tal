@@ -394,29 +394,10 @@ JMP2r
 		;&tl-i LDA INC ;&tl-i STA
 		!&tl-row
 	&tl-done
-	( palm-style scrollbar when the items overflow the window: a
-	  hairline track in the gutter's center column and an ink thumb
-	  proportional to the visible window, at the window's offset )
-	;&tl-count LDA ;&tl-cap LDA LTH ?&tl-sb-done
-	;&tl-wcol LDA ;&w-fit LDA ADD #02 SUB ;&tl-sb STA
-	( track: dotted rule, color 2, down the gutter's left cell center )
-	;&tl-sb LDA #00 SWP ui/col-px .ui-zp/cell-w LDZ #01 SFT #00 SWP ADD2
-	;&vrow LDA #00 SWP ui/row-px
-	;&tl-cap LDA #01 ADD #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2
-	#02 draw/dotcol
-	( thumb: height = rows*rows/count, offset = top*(rows-th)/(count-rows) )
-	;&tl-cap LDA #01 ADD DUP2 MUL2 ;&tl-count LDA #00 SWP DIV2
-	DUP #00 EQU ?&tl-thumb1
-	!&tl-thumb-go
-	&tl-thumb1 POP #0001
-	&tl-thumb-go ;&tl-th STA
-	;&tl-top LDA #00 SWP ;&tl-cap LDA #01 ADD ;&tl-th LDA #00 SWP SUB2 MUL2
-	;&tl-count LDA #00 SWP ;&tl-cap LDA #01 ADD SUB2 DIV2
-	;&vrow LDA #00 SWP ADD2 ;&tl-sb2 STA2
-	;&tl-sb LDA ;&tl-sb2 LDA ;&tl-th LDA #01 #01 draw/fill-cell
+	( scrollbar: lists paginate rather than free-scroll — app.md §4.4 )
 	&tl-sb-done
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1 &tl-sb2 $1 &tl-th $1
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
