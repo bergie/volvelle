@@ -2,6 +2,9 @@ dist/
 .DS_Store
 calculator.state
 gallery-state.kv
+/apps.txt
+/apps.meta
+/launch
 platform/web/build/
 platform/web/roms/
 platform/web/apps/
