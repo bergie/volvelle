@@ -91,6 +91,79 @@ def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
     print(f"Wrote {out_path} ({len(data)} bytes as hex)")
 
 
+def slim_stems(gray: "Image.Image", threshold: int, target: int = 1, min_run: int = 4) -> "Image.Image":
+    """Normalize vertical stem weight: adjacent columns sharing a common
+    ink run of >= min_run rows form a stem strip; strips wider than
+    `target` keep the highest-coverage `target`-column window and lose
+    their other columns - but only in rows where the dropped pixel's
+    horizontal run stays inside the strip, so crossbars, serifs and
+    curves survive. Atkinson Hyperlegible's stems (~8.5% of em) sit on
+    the 1px/2px binarization boundary at uf2 sizes, so supersampled
+    renders phase-split into mixed weights; this snaps them to the
+    corpus-standard single-pixel stem."""
+    cell_w, cell_h = gray.size
+    g = gray.load()
+    ink = [[g[c, r] >= threshold for c in range(cell_w)] for r in range(cell_h)]
+
+    def hrun(c: int, r: int) -> tuple[int, int] | None:
+        if not ink[r][c]:
+            return None
+        left = c
+        while left > 0 and ink[r][left - 1]:
+            left -= 1
+        right = c
+        while right < cell_w - 1 and ink[r][right + 1]:
+            right += 1
+        return left, right
+
+    c = 0
+    while c < cell_w - 1:
+        grp = [c]
+        while grp[-1] + 1 < cell_w:
+            nxt = grp[-1] + 1
+            run = best = 0
+            for r in range(cell_h):
+                if all(ink[r][x] for x in [*grp, nxt]):
+                    run += 1
+                    best = max(best, run)
+                else:
+                    run = 0
+            if best >= min_run:
+                grp.append(nxt)
+            else:
+                break
+        if len(grp) > target:
+            best_win, best_cov = None, -1
+            for i in range(len(grp) - target + 1):
+                win = grp[i : i + target]
+                cov = sum(g[x, r] for x in win for r in range(cell_h) if ink[r][x])
+                if cov > best_cov:
+                    best_cov, best_win = cov, win
+            for x in grp:
+                if x in best_win:
+                    continue
+                for r in range(cell_h):
+                    if not ink[r][x]:
+                        continue
+                    run = hrun(x, r)
+                    # drop only if this pixel's horizontal run stays inside
+                    # the strip (one column of grace absorbs hinting smears
+                    # at junctions); crossbars and serifs reach past it and
+                    # survive
+                    if run and run[0] >= grp[0] - 1 and run[1] <= grp[-1] + 1:
+                        ink[r][x] = False
+            c = grp[-1] + 1
+        else:
+            c += 1
+    out = Image.new("L", gray.size, 0)
+    po = out.load()
+    for r in range(cell_h):
+        for c in range(cell_w):
+            if ink[r][c]:
+                po[c, r] = 255
+    return out
+
+
 def ttf_to_atlas(
     ttf_path: str,
     cell_w: int,
@@ -101,6 +174,7 @@ def ttf_to_atlas(
     ss: int = 8,
     pen_origin: bool = False,
     baseline: int | None = None,
+    slim: int | None = None,
 ) -> bytes:
     if cell_w % 8 != 0 or cell_w < 8 or cell_w > 24:
         raise SystemExit("cell width must be 8, 16 or 24")
@@ -145,10 +219,16 @@ def ttf_to_atlas(
                 hi = Image.new("L", (cell_w * ss, cell_h * ss), 0)
                 ImageDraw.Draw(hi).text((x_off * ss, y_off * ss), chr(code), font=big, fill=255)
                 canvas = hi.resize((cell_w, cell_h), Image.BOX)
+                if slim is not None:
+                    canvas = slim_stems(canvas, threshold, target=slim)
             else:
                 ImageDraw.Draw(canvas).text(
                     (x_off, y_off), chr(code), font=font, fill=1 if mode == "mono" else 255
                 )
+                if slim is not None:
+                    if mode != "mono":
+                        raise SystemExit("--slim-stems supports mono and ss modes")
+                    canvas = slim_stems(canvas.convert("L"), threshold, target=slim)
         px = canvas.load()
         base = (code - FIRST_CODE) * cell_h * stride
         if stride == 1:
@@ -217,6 +297,14 @@ if __name__ == "__main__":
         "whose ascent+descent exceed the cell (ink outside the cell clips)",
     )
     ap.add_argument(
+        "--slim-stems",
+        type=int,
+        default=None,
+        metavar="TARGET",
+        help="mono/ss modes only: normalize vertical stems wider than TARGET px "
+        "down to TARGET px (keeps crossbars/serifs); 1 = light uf2 cut",
+    )
+    ap.add_argument(
         "--ufx-dir",
         default=None,
         help="directory for the sibling .ufX binary (default: next to the atlas)",
@@ -227,13 +315,16 @@ if __name__ == "__main__":
     w_s, _, h_s = args.cells.partition("x")
     cell_w, cell_h = int(w_s), int(h_s)
     src, dst = args.src, args.dst
-    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline)
+    if args.slim_stems is not None and args.mode not in ("ss", "mono"):
+        raise SystemExit("--slim-stems requires --mode ss or mono")
+    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline, slim=args.slim_stems)
     out = Path(dst)
     comment = (
         f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
         f"(em={em}, mode={args.mode}"
         + (f", threshold={threshold}" if args.mode != "mono" else "")
         + (f", baseline={args.baseline}" if args.baseline is not None else "")
+        + (f", slim-stems={args.slim_stems}" if args.slim_stems is not None else "")
         + ")"
     )
     emit_tal(atlas, out, comment)

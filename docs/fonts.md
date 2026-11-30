@@ -13,7 +13,7 @@ Third-party binary fonts are not vendored; ROMs that need an external font ship 
 
 ROM-side cells (HIG §4.2, normative): `8×8` (Compact, hand-tuned cut at cap 7 / x-height 5 — see below), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint for TTF cuts is `ascent + descent ≤ cell height` — check with `PIL.ImageFont.getmetrics()` and pick the largest em that fits.
 
-UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The `uf1` pair is the hand-tuned Compact cut; `uf2`/`uf3` are baseline-pinned TTF cuts (`em 15` in `16×16`, `em 23` in `24×24`) sized to use the full cell like the Kare-era corpus, in geometries that never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
+UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The `uf1` pair is the hand-tuned Compact cut; `uf2`/`uf3` are baseline-pinned, stem-normalized TTF cuts (`em 15` with 1 px stems in `16×16`, `em 24` with 2 px stems in `24×24`) sized to use the full cell like the Kare-era corpus, in geometries that never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
 
 ## Generating
 
@@ -23,8 +23,8 @@ The `8×8` Compact step is the one hand-tuned cut: `scripts/atkinson-8x8.py` hol
 
 ```
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-8x16.tal 8x16 12
-python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-16x16.tal 16x16 15 --pen-origin --baseline 13 --ufx-dir fonts
-python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-24x24.tal 24x24 23 --pen-origin --baseline 19 --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-16x16.tal 16x16 15 --pen-origin --baseline 13 --slim-stems 1 --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-24x24.tal 24x24 24 --pen-origin --baseline 19 --slim-stems 2 --ufx-dir fonts
 ```
 
 Rasterizer modes (`--mode`):
@@ -35,7 +35,9 @@ Rasterizer modes (`--mode`):
 
 `--pen-origin` draws glyphs at their natural bearing instead of centering them in the cell; use it for proportional UFX companions so the width byte equals the advance. Centered (default) is correct for fixed-pitch ROM atlases.
 
-`--baseline N` pins the baseline to cell row N instead of drawing from the cell top, letting an em whose `ascent + descent` exceeds the cell use it fully (ink outside the cell clips, Kare-corpus style). The shipped companion cuts use it: `uf2` at em 15 with baseline 13 (cap 11, x-height 8), `uf3` at em 23 with baseline 19 (cap 16, x-height 12). Without the flag the script keeps enforcing `ascent + descent ≤ cell height`.
+`--baseline N` pins the baseline to cell row N instead of drawing from the cell top, letting an em whose `ascent + descent` exceeds the cell use it fully (ink outside the cell clips, Kare-corpus style). The shipped companion cuts use it: `uf2` at em 15 with baseline 13 (cap 11, x-height 8), `uf3` at em 24 with baseline 19 (cap 17, x-height 12). Without the flag the script keeps enforcing `ascent + descent ≤ cell height`.
+
+`--slim-stems N` (mono/ss modes) normalizes vertical stems wider than N px down to N px, keeping the highest-ink column and preserving crossbars, serifs and curves. Atkinson Hyperlegible's stems are ~8.5% of em, which sits on the 1px/2px binarization boundary at `16×16` sizes — hinted and supersampled renders both phase-split into mixed weights (thick `i`/`j` next to thin `l`). The shipped `uf2` cuts slim to 1 px, the `uf3` cuts to 2 px.
 
 ## Bundle and tests
 
