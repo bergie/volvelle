@@ -209,7 +209,7 @@ MUST follow `app.md` (`100K`):
 - Chrome discipline: no persistent header, tag line, or footer; the per-view Acme command bar is summoned with `:`, and status feedback is transient toasts plus the invoked `status.rom` strip.
 - Per-view user-editable Acme command bars (`ui-tagline`) and the host-level 4096-byte `.snarf` clipboard (`ui-header`, `ui-list`, `ui-buffer`, `ui-modal`).
 - Typography using the shared font atlases (`fonts/atkinson-*.tal`) and canonical `.uf1`/`.uf2`/`.uf3` companions with width-table text wrapping where provided.
-- Standalone-first direct reading/writing of plain-text files and Maildirs; asynchronous `spool/` usage; Factotum VFS calls with graceful lock/hide degradation when `factotum/` is absent.
+- Standalone-first direct reading/writing of plain-text files and Maildirs; asynchronous `spool/` usage with **no immediacy assumption** (§7.6): a job drains now, tonight, or at the next scheduled window, the peer may be absent, and any job may fail — render queue state and age honestly, never imminent-delivery progress. Factotum VFS calls degrade gracefully (lock/hide) when `factotum/` is absent.
 - Dirty-region redraws (`DIRTY_ROW`, `DIRTY_TAG`, etc.) to prevent full-screen e-ink flashes.
 
 ### 7.3 NoFlo / MicroFlo layer
@@ -276,6 +276,8 @@ route=lxmf/send state=local
 When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs `[ QUEUED: NO SPOOLER ]`.
 
 **Message format (`<seq>.msg`):** Eight-digit counter filename (`00000042.msg`), `key: value` headers (`id`, `schema`, optional `account`, `in-reply-to`, `ref`), blank line, flat body (`key: value`, single-space continuation lines, tab-delimited rows), and final line `--end--`. Limits: 2048 bytes max per message (use `blobs/` + Reticulum `Resource` for larger payloads), 32 pending files max per spool directory. Host graphs consume and produce these files through the `mailbox/*` platform components (`components.md` §4), which parse the plaintext format into typed MsgPack records inside graphs; the `port` inport carries the route name as advertised in `spool/ctl`.
+
+**Delivery semantics (no immediacy).** Spool networking is store-and-forward with unbounded latency: a job may drain immediately, or sit until the next scheduled window — tonight's Starlink internet hour, the next HF call (`comms.md` §3.3) — and the other party may or may not be there when it finally arrives. Any operation may also fail: custody expires into tombstones, validation rejects, adapters return error envelopes. ROMs and graphs MUST NOT block on delivery, MUST NOT promise the user immediacy (no progress UI implying imminent completion — show queue state and age, e.g. `[ QUEUED ]`, `12 h`), and MUST keep every flow correct when a job lands hours later or never. The exception is software doing its own networking (`app.md` §7.3 Console transports): a live session handles timing and failure however fits its medium.
 
 ### 7.7 State and persistence
 - Working files and Maildirs persist directly on disk and sync via `rrcp-sync`.

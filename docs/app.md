@@ -197,7 +197,7 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 
 ### 7.3 Direct networking: the Console transport request
 
-**Spool first.** Networking is delay-tolerant by default — jobs go out through `spool/out/`, notices arrive through `spool/in/` (§7.2; `utility.md` §7.6). Only latency-sensitive app classes (real-time chat, voice, live telemetry) justify a direct stream, and even those degrade to the spool path, or to standalone, whenever no stream is available.
+**Spool first.** Networking is delay-tolerant by default — jobs go out through `spool/out/`, notices arrive through `spool/in/` (§7.2; `utility.md` §7.6, which defines the delivery semantics: **no immediacy assumption** — drain may happen now, at tonight's internet hour, or the next HF window; the peer may be absent; any job may fail). Only latency-sensitive app classes (real-time chat, voice, live telemetry) justify a direct stream, and even those degrade to the spool path, or to standalone, whenever no stream is available.
 
 **The pattern.** Varvara has no network device; the ecosystem convention (electrum and the nanochat family) treats the Console device as a transport boundary — the ROM never networks, it talks to whatever answers on the other side of the console. Detailed survey, port map, and reference implementation: `uxn-networking.md` in the `uxn/reticulum` repository; [electrum](https://git.phial.org/d6/electrum). The contract:
 
