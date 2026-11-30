@@ -62,7 +62,6 @@ BRK
 	DUP ;last-theme STA
 	#00 SWP #0006 MUL2 ;palettes ADD2
 	DUP2 LDA2 .System/r DEO2 INC2 INC2 LDA2k .System/g DEO2 INC2 INC2 LDA2 .System/b DEO2
-	POP2
 	#02 ui/mark-dirty
 	!&theme-done
 	&theme-eq
