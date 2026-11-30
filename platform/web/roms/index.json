@@ -32,12 +32,12 @@
 							"label": "Reset"
 						},
 						{
-							"binding": "Alt+T",
-							"label": "Zoom"
-						},
-						{
 							"binding": "Alt+Q",
 							"label": "Quit"
+						},
+						{
+							"binding": "Alt+T",
+							"label": "Zoom"
 						}
 					]
 				}
