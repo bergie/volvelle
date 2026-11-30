@@ -34,12 +34,12 @@ Rasterizer modes (`--mode`):
 - `aa` — grayscale render at the target em, binarized at `--threshold`. Kept for byte-exact regeneration of legacy atlases.
 - `ss` — supersample (`--ss`, default ×8), box-filter down, binarize at `--threshold`.
 
-Ceva uses the same pipeline with one wrinkle: the `16×16` cut needs two runs — the ROM atlas is centered, the companion is pen-origin:
+Ceva uses the same pipeline with two wrinkles: the `16×16` cut needs two runs (the ROM atlas is centered, the companion is pen-origin), and it stays ASCII-only (`--no-nordic`) because it writes c_lang, where Scandinavian letters are romanized as digraphs (`oe`, `ae`, `aa`, `ue`, `ss`) rather than accented letters:
 
 ```
-python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-16x16.tal 16x16 14 --mode ss --ufx-dir /tmp
-python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf /tmp/ceva-16x16.tal 16x16 14 --mode ss --pen-origin --ufx-dir fonts
-python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-24x24.tal 24x24 23 --mode ss --pen-origin --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-16x16.tal 16x16 14 --mode ss --no-nordic --ufx-dir /tmp
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf /tmp/ceva-16x16.tal 16x16 14 --mode ss --no-nordic --pen-origin --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-24x24.tal 24x24 23 --mode ss --no-nordic --pen-origin --ufx-dir fonts
 ```
 
 `--pen-origin` draws glyphs at their natural bearing instead of centering them in the cell; use it for proportional UFX companions so the width byte equals the advance. Centered (default) is correct for fixed-pitch ROM atlases.

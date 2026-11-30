@@ -88,6 +88,8 @@ def ufx_bytes(atlas: bytes, nordic: dict[int, bytes], cell_w: int, cell_h: int, 
         adv = int(round(font.getlength(chr(code))))
         widths[code] = max(1, min(cell_w, adv))
     for ch, code in NORDIC_CODES.items():
+        if code not in nordic:
+            continue  # face stays ASCII-only: no width, no tile
         adv = int(round(font.getlength(ch)))
         widths[code] = max(1, min(cell_w, adv))
     glyphs = bytearray(256 * per_glyph)
@@ -192,6 +194,7 @@ def ttf_to_atlas(
     pen_origin: bool = False,
     baseline: int | None = None,
     slim: int | None = None,
+    nordic_set: bool = True,
 ) -> bytes:
     if cell_w % 8 != 0 or cell_w < 8 or cell_w > 24:
         raise SystemExit("cell width must be 8, 16 or 24")
@@ -277,13 +280,15 @@ def ttf_to_atlas(
         atlas[(code - FIRST_CODE) * cell_h * stride : (code - FIRST_CODE + 1) * cell_h * stride] = render_glyph(code)
 
     # Nordic section: slot table for codes 0xa0-0xff + glyph block
-    nordic_tiles = {code: render_glyph(code) for code in NORDIC_CODES.values()}
-    slot_table = bytearray(96)
-    nordic_block = bytearray()
-    for slot, ch in enumerate(NORDIC_ORDER, start=1):
-        slot_table[NORDIC_CODES[ch] - 0xA0] = slot
-        nordic_block += nordic_tiles[NORDIC_CODES[ch]]
-    atlas += slot_table + nordic_block
+    nordic_tiles: dict[int, bytes] = {}
+    if nordic_set:
+        nordic_tiles = {code: render_glyph(code) for code in NORDIC_CODES.values()}
+        slot_table = bytearray(96)
+        nordic_block = bytearray()
+        for slot, ch in enumerate(NORDIC_ORDER, start=1):
+            slot_table[NORDIC_CODES[ch] - 0xA0] = slot
+            nordic_block += nordic_tiles[NORDIC_CODES[ch]]
+        atlas += slot_table + nordic_block
     return atlas, font, nordic_tiles
 
 
@@ -328,6 +333,11 @@ if __name__ == "__main__":
         "whose ascent+descent exceed the cell (ink outside the cell clips)",
     )
     ap.add_argument(
+        "--no-nordic",
+        action="store_true",
+        help="omit the Volvelle Nordic set (for faces that stay ASCII-only, e.g. Ceva)",
+    )
+    ap.add_argument(
         "--slim-stems",
         type=int,
         default=None,
@@ -348,7 +358,7 @@ if __name__ == "__main__":
     src, dst = args.src, args.dst
     if args.slim_stems is not None and args.mode not in ("ss", "mono"):
         raise SystemExit("--slim-stems requires --mode ss or mono")
-    atlas, font, nordic = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline, slim=args.slim_stems)
+    atlas, font, nordic = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline, slim=args.slim_stems, nordic_set=not args.no_nordic)
     out = Path(dst)
     comment = (
         f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
