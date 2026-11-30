@@ -143,11 +143,11 @@ JMP2r
 	STH2kr #0001 ADD2 LDA DUP ;&vrow STA
 	#00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/scroll-y LDZ2 SUB2
 	( widgets may start at row 0 when the ROM leaves the top strip to )
-	( status.rom; skip anything below the last content row: unsigned
-	  compare, so wrapped negatives fall out naturally )
+	( status.rom; skip anything below the last content row: the y short
+	  is fully consumed by the compare, so the skip path falls straight
+	  through to POP2r )
 	.Screen/height DEI2 .ui-zp/cell-h LDZ #00 SWP SUB2
 	LTH2 ?&draw-one-in
-	POP2
 	!&skip
 	&draw-one-in
 
@@ -350,7 +350,7 @@ JMP2r
 		;&tl-flags LDA2 ;&tl-i LDA #00 SWP ADD2 LDA #00 EQU ?&tl-adv
 		STH2kr #0003 ADD2 LDA ;&tl-wcol LDA ADD #00 SWP
 		ui/col-px #000a SUB2 ( x: right edge minus icon )
-		;&tl-yr LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SFT ADD2 .Screen/y DEO2
+		;&tl-yr LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SFT #00 SWP ADD2 .Screen/y DEO2
 		.Screen/x DEO2
 		;ui-warn-icn .Screen/addr DEO2
 		;&tl-i LDA ;&tl-sel LDA EQU #03 EOR .Screen/sprite DEO
