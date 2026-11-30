@@ -291,13 +291,14 @@
 			( 16x24 half-major: left column block of 24 bytes, then right )
 			#00 ;menubar/gk STA
 			&g2-loop
-				( left tile k: addr = gi*48 + 8*k ; right: +24 more, x + 8 )
+				( left tile k: addr = gi*48 + 8*k ; right: +24 + 8*k, x + 8 )
 				;menubar/gk LDA #00 SWP #0008 MUL2
 				;menubar/gi LDA2 #0030 MUL2 ADD2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 				;menubar/dx LDA2 .Screen/x DEO2
 				;menubar/y0 LDA2 ;menubar/gk LDA #00 SWP #0008 MUL2 ADD2 .Screen/y DEO2
 				;menubar/blend LDA .Screen/sprite DEO
-				;menubar/gi LDA2 #0030 MUL2 #0018 ADD2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
+				;menubar/gk LDA #00 SWP #0008 MUL2
+				;menubar/gi LDA2 #0030 MUL2 ADD2 ;menubar/atlas LDA2 ADD2 #0018 ADD2 .Screen/addr DEO2
 				;menubar/dx LDA2 #0008 ADD2 .Screen/x DEO2
 				;menubar/blend LDA .Screen/sprite DEO
 				;menubar/gk LDA INC ;menubar/gk STA
