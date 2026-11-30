@@ -3,18 +3,17 @@ Platform Component Set & RRCP Spool Specification (100K)
 SPDX-License-Identifier: CC0-1.0
 Status: Volvelle platform specification at Kelvin degree 100K, following Kelvin versioning (https://wiki.xxiivv.com/site/kelvin_versioning.html): the Volvelle specifications and platform ship together as one 100K layer, strictly cooler than the utility bundles (128K) they support and strictly warmer than Varvara (80K) they depend on.
 1. Runtime Parity & Type Model (MicroFlo & NoFlo 2.x)
- * MicroFlo-Compatible Port Types: Every port uses one of six wire-safe types representable identically in MicroFlo's C++ Packet union and NoFlo 2.x MsgPack streams:
+ * MicroFlo-Compatible Port Types: Every port uses one of five wire-safe types — a subset of the FBP Protocol 2.0 core datatype vocabulary (bang, boolean, int, string, buffer) — representable identically in MicroFlo's C++ Packet union and NoFlo 2.x MsgPack streams:
    * Bang: stateless pulse/trigger (void).
    * Bool: true or false.
-   * Int: signed 32-bit integer (-2147483648 to 2147483647).
-   * Byte: unsigned 8-bit integer / enum (0..255).
+   * Int: signed 32-bit integer (-2147483648 to 2147483647). Ports with a bounded numeric range (the former Byte type) are Int with an explicit range in the port contract, e.g. Int 0..255 or Int 0..3; components reject out-of-range values with code 2 (ERR_BAD_INPUT).
    * Str: bounded UTF-8 string (max 255 bytes; a uint8 length prefix bounds MicroFlo's static C++ slot; used for keys, hashes, labels, paths). Individual components may declare tighter caps where their semantics demand it (e.g. msg/GetStr field values, as specified in their sections).
    * Bytes: length-delimited binary slice (max 512 bytes on wire, 2048 bytes at mailbox boundary) carrying MsgPack-encoded maps/arrays or raw binary data.
  * Firing Semantics (latch vs. trigger):
    * (latch) inport: Stores the incoming value in component state without producing output. Initial Information Packets (IIPs) target (latch) ports at network start.
    * (trigger) inport: Executes the component's single action using its latched inputs and emits output.
  * Standard Error Envelope (platform/error): Every error outport emits a Bytes packet containing a 3-element MsgPack array [uint8 code, str source, str message] (max 96 bytes).
- * Graph-Port Packet Representation (NoFlo 2.x): Bytes packets carry decoded MsgPack values — a MsgPack map is a plain JS object, a MsgPack array is a JS array, raw binary is a Uint8Array; the error envelope is therefore a 3-element JS array. Bang packets carry null payloads. Int and Byte packets carry JS numbers (Byte values in 0..255). Graphs must not depend on the representation: they pass records as opaque values between graph ports, and components that consume map-typed Bytes must also accept a wire-shaped Uint8Array and decode it defensively, so a record produced on one variant is consumable on the other. Components producing opaque binary (never MsgPack) emit Uint8Array on NoFlo and raw bytes on MicroFlo.
+ * Graph-Port Packet Representation (NoFlo 2.x): Bytes packets carry decoded MsgPack values — a MsgPack map is a plain JS object, a MsgPack array is a JS array, raw binary is a Uint8Array; the error envelope is therefore a 3-element JS array. Bang packets carry null payloads. Int packets carry JS numbers. Graphs must not depend on the representation: they pass records as opaque values between graph ports, and components that consume map-typed Bytes must also accept a wire-shaped Uint8Array and decode it defensively, so a record produced on one variant is consumable on the other. Components producing opaque binary (never MsgPack) emit Uint8Array on NoFlo and raw bytes on MicroFlo.
  * Implementation Conventions (both variants): Port defaults listed in the tables are implemented inside the component (on NoFlo the port-level `default` option is advisory metadata only, so a latched value absent at trigger time falls back in code). (latch) inports also accept mid-run updates from components, storing the value without producing output — the logic/And and logic/Or re-evaluation clause is the defined behaviour of this. Integer arithmetic in math/* is saturating at the Int32 bounds by specification; the MicroFlo variant must implement saturation explicitly (C++ overflow is not saturating). Component ids and port names are camelCase-exact and identical across variants; graph JSON is case-sensitive and must not declare `caseSensitive: false`. Error codes are shared constants across variants so graphs can branch on them identically.
  * Network Limits on MicroFlo: Configure MICROFLO_MAX_NODES = 64, MICROFLO_MAX_EDGES = 128, MICROFLO_MAX_MESSAGES = 128. All I/O source components expose a poll (Bang) trigger driven by the main loop or clock/Tick so packet dispatch stays 100% cooperative inside Network::runTick().
 2. Flow Control, Logic & Comparison (flow/*, logic/*, math/*)
@@ -24,14 +23,14 @@ Routing & Gating (flow/*)
 |---|---|---|---|---|
 | flow/Gate | open (Bool, def false) | in (any) | out (any) | Forwards in to out only when open == true; drops otherwise. |
 | flow/Switch | select (Bool, def false) | in (any) | trueOut (any), falseOut (any) | If/else router: sends in to trueOut when select == true, else falseOut. |
-| flow/Demux | index (Byte, def 0) | in (any) | out0..out3 (any) | Routes in to out<index> (0..3); drops if index > 3. |
+| flow/Demux | index (Int, def 0) | in (any) | out0..out3 (any) | Routes in to out<index> (0..3); drops if index > 3. |
 | flow/Merge | — | in0..in3 (any) | out (any) | Deterministic fan-in of up to 4 wires onto out. |
 | flow/Split | — | in (any) | out0..out3 (any) | Clones in sequentially to all connected out0..3 ports. |
 | flow/Latch | value (any) | release (Bang) | out (any) | Holds the latest value and emits it whenever release fires. |
 | flow/Once | reset (Bang) | in (any) | out (any) | Emits the first in packet after start or reset, then blocks subsequent packets. |
-| flow/DropRepeat | reset (Bang) | in (Bool|Int|Byte|Str) | out (same) | Emits in only when its value differs from the last emitted value. |
+| flow/DropRepeat | reset (Bang) | in (Bool|Int|Str) | out (same) | Emits in only when its value differs from the last emitted value. |
 | flow/ToBang | — | in (any) | out (Bang) | Converts any arriving packet into a Bang pulse. |
-| flow/Const | value (Bool|Int|Byte|Str) | trigger (Bang) | out (same) | Emits latched value whenever trigger fires. |
+| flow/Const | value (Bool|Int|Str) | trigger (Bang) | out (same) | Emits latched value whenever trigger fires. |
 Boolean Logic (logic/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
@@ -60,8 +59,8 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 | msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 255 B if longer). |
 | msg/GetBool | key (Str) | record (Bytes) | value (Bool), missing (Bang), error (Bytes) | Extracts boolean field key. |
 | msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bang), error (Bytes) | Extracts binary field key. |
-| msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Byte|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
-| msg/PackList | maxItems (Byte, def 16), flush (Bang) | item (Bytes) | list (Bytes), error (Bytes) | Accumulates up to maxItems MsgPack records into a MsgPack array and emits on flush or full. |
+| msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
+| msg/PackList | maxItems (Int, def 16), flush (Bang) | item (Bytes) | list (Bytes), error (Bytes) | Accumulates up to maxItems MsgPack records into a MsgPack array and emits on flush or full. |
 
 Component semantics for the msg/* set, normative for both variants:
  * Records are MsgPack maps at the graph level; their representation follows §1 (decoded objects on NoFlo, wire bytes on MicroFlo) and only msg/* and mailbox/* ports may encode or decode them.
@@ -92,7 +91,7 @@ mailbox/ReadBlob & mailbox/WriteBlob
 Blob conventions, normative for both variants: blobs are opaque binary payloads too large for the 512-byte wire packet — they travel by reference through graphs (e.g. over Reticulum Resources) and reach the ROM only as files under `blobs/`; ReadBlob streams one ≤1024-byte chunk at a time and closes with `done` carrying the ref; WriteBlob holds chunks in bounded memory until the empty close. One blob stream per component instance; a new `ref` implicitly resets the stream.
 format/Record & format/Table
  * format/Record: (latch) schema (Str) | (trigger) raw (Bytes) → formatted (Bytes), error (Bytes). Applies SI prefixes, 3-sig-digit precision, -- missing/stale substitution, age cues, and ASCII sanitization.
- * format/Table: (latch) schema (Str), offset (Int, def 0), count (Byte, def 10) | (trigger) rows (Bytes MsgPack array) → snapshot (Bytes MsgPack map with tab-separated row strings), error (Bytes).
+ * format/Table: (latch) schema (Str), offset (Int, def 0), count (Int, def 10) | (trigger) rows (Bytes MsgPack array) → snapshot (Bytes MsgPack map with tab-separated row strings), error (Bytes).
 
 Display formatting conventions, normative for both variants: the schema Str is a 64-byte field list `key|key:type|...` with types `s` (string, ASCII-sanitized: control characters dropped, tab folded to space, non-ASCII `?`), `i` (plain decimal), `si` (3 significant digits, `.` decimal, SI prefixes k/M/G), and `t` (unix seconds rendered as an age cue — `now`, `N min`, `N h`, `N d` — against the latched `now` (Int); with `now` at 0 age cues render `--`). Fields missing from the record render `--`; record fields outside the schema are dropped; an unparseable schema, a non-map record, or a non-map row is an error with code 2, and a formatted record over 512 bytes (Record) or snapshot over 2048 bytes (Table, the mailbox boundary) is an error with code 4. The Record output is a MsgPack map of schema keys to display strings; the Table snapshot is `{rows: [tab-separated strings], offset, total}`.
 5. Reticulum Verb Components (rns/*)
@@ -100,24 +99,24 @@ Every component is a single-purpose action verb operating on bounded C++ slots (
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
 | rns/LoadIdentity | keyPath (Str) | load (Bang) | hash (Str), backedUp (Bool), error (Bytes) | Loads or generates X25519+Ed25519 host identity in protected keystore. |
-| rns/BackupIdentity | keyPath (Str), mode (Byte: 0=enc, 1=raw), passphrase (Str) | exportPath (Str) | done (Bool), error (Bytes) | Exports PBKDF2+AES-GCM or raw 64-byte key outside exchange root and marks backed up. |
+| rns/BackupIdentity | keyPath (Str), mode (Int: 0=enc, 1=raw), passphrase (Str) | exportPath (Str) | done (Bool), error (Bytes) | Exports PBKDF2+AES-GCM or raw 64-byte key outside exchange root and marks backed up. |
 | rns/Announce | aspect (Str, def "fbp.runtime"), nodeName (Str), interval (Int, sec) | trigger (Bang), tick (Int) | announced (Int unix sec), error (Bytes) | Emits Reticulum announce on trigger or jittered interval. |
 | rns/ListenAnnounces | pinned (Bytes MsgPack array of [hash, alias]) | poll (Bang) | peers (Bytes MsgPack array), heard (Str hash), error (Bytes) | Drains inbound fbp.runtime announces, sorts pinned first, tags UNVERIFIED. |
-| rns/RequestPath | cooldownSec (Int, def 30), destination (Str) | probe (Bang), poll (Bang) | hops (Byte), resolved (Str hash), layer (Byte: 2=HEARD, 3=PATH), error (Bytes) | Checks has_path; broadcasts request_path if missing (rate-limited) and emits resolved once known. |
-| rns/DialLink | destination (Str), close (Bang) | open (Bang), poll (Bang) | link (Byte slot 1..4), peerHash (Str), caps (Bytes), layer (Byte: 0..5), error (Bytes) | Opens outbound encrypted link, runs identify(), exchanges 0x02 capabilities. |
-| rns/AcceptLink | closeSlot (Byte) | poll (Bang) | link (Byte slot 1..4), peerHash (Str), caps (Bytes), error (Bytes) | Accepts inbound identified links into slot 1..4. |
-| rns/SendPacket | link (Byte) | data (Bytes, max 465 B) | delivered (Byte slot), error (Bytes) | Sends bounded datagram over active link slot and emits delivered on proof. |
-| rns/ReceivePacket | — | poll (Bang) | link (Byte), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from MicroReticulum/reticulum-js ring buffer. |
-| rns/SendResource | link (Byte) | ref (Str blob name) | sentBytes (Int), totalBytes (Int), done (Str ref), error (Bytes) | Streams blobs/<ref> over link as a Reticulum Resource. |
-| rns/ReceiveResource | — | poll (Bang) | link (Byte), peerHash (Str), ref (Str blob name), error (Bytes) | Writes completed inbound Reticulum Resource into blobs/<ref>. |
-| rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Byte: 0=0, 1=A, 2=G, 3=W) | mode (Byte: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
-| rns/SetRadioPower | — | mode (Byte: 0=off, 1=listen, 2=active) | actual (Byte), error (Bytes) | Applies hardware power state to radio transceiver. |
-Connectivity layer enum (Byte): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5=DENIED.
+| rns/RequestPath | cooldownSec (Int, def 30), destination (Str) | probe (Bang), poll (Bang) | hops (Int), resolved (Str hash), layer (Int: 2=HEARD, 3=PATH), error (Bytes) | Checks has_path; broadcasts request_path if missing (rate-limited) and emits resolved once known. |
+| rns/DialLink | destination (Str), close (Bang) | open (Bang), poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), layer (Int: 0..5), error (Bytes) | Opens outbound encrypted link, runs identify(), exchanges 0x02 capabilities. |
+| rns/AcceptLink | closeSlot (Int) | poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), error (Bytes) | Accepts inbound identified links into slot 1..4. |
+| rns/SendPacket | link (Int) | data (Bytes, max 465 B) | delivered (Int slot), error (Bytes) | Sends bounded datagram over active link slot and emits delivered on proof. |
+| rns/ReceivePacket | — | poll (Bang) | link (Int), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from MicroReticulum/reticulum-js ring buffer. |
+| rns/SendResource | link (Int) | ref (Str blob name) | sentBytes (Int), totalBytes (Int), done (Str ref), error (Bytes) | Streams blobs/<ref> over link as a Reticulum Resource. |
+| rns/ReceiveResource | — | poll (Bang) | link (Int), peerHash (Str), ref (Str blob name), error (Bytes) | Writes completed inbound Reticulum Resource into blobs/<ref>. |
+| rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Int: 0=0, 1=A, 2=G, 3=W) | mode (Int: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
+| rns/SetRadioPower | — | mode (Int: 0=off, 1=listen, 2=active) | actual (Int), error (Bytes) | Applies hardware power state to radio transceiver. |
+Connectivity layer enum (Int): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5=DENIED.
 6. RRCP Spool, Sync, Host-Link, Dacar & Factotum (rrcp/*, fbp/*, dacar/*, factotum/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| rrcp/Enqueue | spoolDir (Str), grade (Byte: 0..3), ttl (Int sec) | item (Bytes MsgPack map) | id (Str), state (Bytes outbox-item), error (Bytes) | Persists outbound item/manifest/delta to durable spool and emits queued state. |
-| rrcp/Drain | spoolDir (Str), minBytes (Int), maxAge (Int), availGrade (Byte), link (Byte) | tick (Int), flush (Bang), custodyIn (Bytes) | demand (Byte), dest (Str), packetOut (Bytes), resourceOut (Str), state (Bytes), error (Bytes) | Evaluates batch thresholds, signals demand, transmits bundles with byte-offset resume, processes custody ACKs. |
+| rrcp/Enqueue | spoolDir (Str), grade (Int: 0..3), ttl (Int sec) | item (Bytes MsgPack map) | id (Str), state (Bytes outbox-item), error (Bytes) | Persists outbound item/manifest/delta to durable spool and emits queued state. |
+| rrcp/Drain | spoolDir (Str), minBytes (Int), maxAge (Int), availGrade (Int), link (Int) | tick (Int), flush (Bang), custodyIn (Bytes) | demand (Int), dest (Str), packetOut (Bytes), resourceOut (Str), state (Bytes), error (Bytes) | Evaluates batch thresholds, signals demand, transmits bundles with byte-offset resume, processes custody ACKs. |
 | rrcp/Receive | spoolDir (Str) | packetIn (Bytes), resourceIn (Str) | reply (Bytes), delivered (Bytes), error (Bytes) | Verifies Dacar provenance caveats, records custody, emits compressed ACK/NACK reply and delivered payload. |
 | rrcp/ScanTree | root (Str), nodeId (Str) | scan (Bang) | manifest (Bytes RRCP item), pending (Int), error (Bytes) | Streams sorted flat directory index + version vectors and emits sync-manifest item for rrcp/Enqueue. |
 | rrcp/ApplyDelta | root (Str), nodeId (Str) | delivery (Bytes from rrcp/Receive) | enqueue (Bytes), conflict (Bytes), synced (Int), error (Bytes) | Computes missing pulls/deltas or applies incoming file deltas atomically with .conflict preservation. |
@@ -127,12 +126,11 @@ Folder-sync conventions for rrcp/ScanTree and rrcp/ApplyDelta, normative for bot
  * ScanTree walks the share on `scan`, bumps version vectors for content changes, tombstones vanished files, persists the index, and emits the sync-manifest payload (sorted `path=` ndb lines) on `manifest` with the count of entries this scan changed on `pending`.
  * ApplyDelta dispatches three delivery shapes: `#! rncp-file` / `#! rncp-del` records are applied to the share (`synced` = applied files, `.sync-conflict-*` losers listed on `conflict` as a MsgPack array of paths); a newline-delimited path list is a sync-pull request answered with the file delta on `enqueue`; `path=` manifest lines are compared against the local index, producing a sync-pull request and/or a push delta on `enqueue` (one job per packet) and incomparable version vectors on `conflict`.
  * Both components keep the share index durable: it is written back after every scan and delivery.
-
 ### 6.1 Host-link, Dacar & Factotum components (fbp/*, dacar/*, factotum/*)
 
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| fbp/BridgeHost | sigHash (Str), link (Byte) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Byte), error (Bytes) | Bridges companion graph exported ports over rns/* (utility.md §7.13) with sig_hash check and retained state replay. |
+| fbp/BridgeHost | sigHash (Str), link (Int) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Int), error (Bytes) | Bridges companion graph exported ports over rns/* (utility.md §7.13) with sig_hash check and retained state replay. |
 | dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer Dacar grant + monotonic HLC clock (utility.md §10, Dacar access control). |
 | factotum/Sign | user (Str), scope (Str) | digest (Bytes, 32 B SHA-256) | sig (Bytes, 64 B), error (Bytes) | Signs a SHA-256 digest with the user's Ed25519 key via the host Factotum engine in memory (D20, A41); private keys never leave the keystore. |
 | factotum/Verify | pub (Str, 64-hex) | signed (Bytes — 64 B signature + 32 B digest) | valid (Bool), error (Bytes) | Verifies an Ed25519 signature against a public key. |
@@ -178,16 +176,16 @@ Streaming conventions for this section (apply to every `data`/`end` input below)
 
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| codec/ZipRead | maxEntry (Int, def 1048576) | data (Bytes), end (Bang) | entry (Bytes MsgPack {name, method Byte, size Int}), stored (Bytes), deflate (Bytes), entryEnd (Str), done (Bang), error (Bytes) | Parses a ZIP byte stream sequentially via local file headers (incl. data descriptors); emits an `entry` record per member then its raw payload on `stored` (method 0) or `deflate` (method 8), `entryEnd` after each member; rejects encryption markers, method other than 0/8, and members above `maxEntry`. |
+| codec/ZipRead | maxEntry (Int, def 1048576) | data (Bytes), end (Bang) | entry (Bytes MsgPack {name, method Int, size Int}), stored (Bytes), deflate (Bytes), entryEnd (Str), done (Bang), error (Bytes) | Parses a ZIP byte stream sequentially via local file headers (incl. data descriptors); emits an `entry` record per member then its raw payload on `stored` (method 0) or `deflate` (method 8), `entryEnd` after each member; rejects encryption markers, method other than 0/8, and members above `maxEntry`. |
 | codec/Inflate | — | data (Bytes), end (Bang) | out (Bytes), done (Bang), error (Bytes) | DEFLATE (raw, RFC 1951) decoder in puff style: no decode tables, no heap, fixed 32 KB sliding window in component state; emits decompressed chunks. |
-| xml/Scan | — | data (Bytes), end (Bang) | event (Bytes), done (Bang), error (Bytes) | Streaming XML tokenizer: emits MsgPack event records {type Byte: 0 open, 1 close, 2 text, 3 pi, 4 comment; name Str; attrs Bytes MsgPack map; text Str} with the five built-in XML entities and numeric references resolved in `text`; no DOM, no namespace resolution, no validation beyond well-formedness. |
-| data/Dict | maxEntries (Byte, def 32) | put (Bytes MsgPack [key, value]), get (Str key), clear (Bang) | value (Str), missing (Bang), stored (Bang), count (Byte) | Bounded in-memory string dictionary: `put` stores/replaces one entry, `get` emits the value or `missing`; used for manifest id-to-href joins, config keys, contact lookup. |
+| xml/Scan | — | data (Bytes), end (Bang) | event (Bytes), done (Bang), error (Bytes) | Streaming XML tokenizer: emits MsgPack event records {type Int: 0 open, 1 close, 2 text, 3 pi, 4 comment; name Str; attrs Bytes MsgPack map; text Str} with the five built-in XML entities and numeric references resolved in `text`; no DOM, no namespace resolution, no validation beyond well-formedness. |
+| data/Dict | maxEntries (Int, def 32) | put (Bytes MsgPack [key, value]), get (Str key), clear (Bang) | value (Str), missing (Bang), stored (Bang), count (Int) | Bounded in-memory string dictionary: `put` stores/replaces one entry, `get` emits the value or `missing`; used for manifest id-to-href joins, config keys, contact lookup. |
 | data/ListLen | — | list (Bytes MsgPack array) | len (Int), error (Bytes) | Emits the number of entries in a MsgPack array (drives iteration loops together with math/Count and math/Compare). |
 | data/ListGet | index (Int, def 0) | list (Bytes MsgPack array) | item (Bytes), missing (Bang), error (Bytes) | Emits the entry at the latched index as a Bytes record; an out-of-range index emits `missing`. Iteration increments the index via math/Add and re-triggers. |
 | doc/HtmlText | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Converts semantic HTML/XHTML to plain text with a fixed mapping (not configurable): h1..h6 → `#`..`######` heading lines, p → paragraph blank line, br → newline, blockquote → `> ` prefix, hr → `* * *`, em/i → `<i>..</i>`, strong/b → `<b>..</b>`, tables flattened to rows with `|` separators; drops style/script/head/nav content and all attributes; output UTF-8, one paragraph per line group. |
 | text/FoldAscii | — | data (Bytes), end (Bang) | text (Bytes), done (Bang), error (Bytes) | Folds UTF-8 to ASCII for 256-glyph bitmap renderers: Latin letters via built-in transliteration table (e→e, ö→o, ...), typographic punctuation (quotes→straight, dashes, ellipsis), control characters other than newline dropped, anything else → `?`. |
 | text/Concat | prefix (Str, def ""), suffix (Str, def "") | in (Str) | out (Str), error (Bytes) | Emits `prefix + in + suffix` (Str, bounded to 255 B; overflow is an error with code 4). Path and label assembly without custom components. |
-| image/JpegDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | Baseline sequential JPEG decode (no FPU required); inputs above either latch bound are rejected before decode; emits one `raster` record {width Int, height Int, stride Int, format Byte 0=8-bit greyscale} then row-order greyscale `pixels` chunks. |
+| image/JpegDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | Baseline sequential JPEG decode (no FPU required); inputs above either latch bound are rejected before decode; emits one `raster` record {width Int, height Int, stride Int, format Int 0=8-bit greyscale} then row-order greyscale `pixels` chunks. |
 | image/PngDecode | maxWidth (Int, def 1024), maxHeight (Int, def 1024) | data (Bytes), end (Bang) | raster (Bytes), pixels (Bytes), done (Bang), error (Bytes) | PNG decode (greyscale/RGB inputs greyscaled; reuses codec/Inflate internally for image data; interlaced rejected); emits the same `raster` + `pixels` stream shape as image/JpegDecode. |
 | image/Thumbnail | width (Int, def 96), height (Int, def 128) | data (Bytes — first packet a `raster` record, then `pixels` chunks), end (Bang) | meta (Bytes), pbm (Bytes), done (Bang), error (Bytes) | Box-filter downscale of a greyscale raster to the latch target (aspect-preserving, letterboxed on greyscale-0 paper), Floyd–Steinberg dithering to 1 bit with a 2-row error buffer, and Netpbm P4 encoding (`meta` record with final dims, then `pbm` chunks of the P4 byte stream). |
 
@@ -209,13 +207,13 @@ Every component in the audited set ships a declarative fbp-spec suite, and the s
 
 Case conventions, normative for suite authors and both runners:
  * Inputs are posted in key order for the object form (latch/config ports before trigger ports, since data on a firing port triggers the component immediately) or as an ordered pair list `[["port", value], ...]` when packets must interleave across ports (JSON cannot express duplicate keys). Between packets the runner waits for the component to settle, so every packet sees deterministic single-activation semantics.
- * An array input value means a sequence of packets on that port; a single-element array whose element is an array is the escape for one array-shaped payload (`[[1,2]]` posts one `[1,2]` packet). Bang is `null` in both directions; Int and Byte are JSON numbers.
+ * An array input value means a sequence of packets on that port; a single-element array whose element is an array is the escape for one array-shaped payload (`[[1,2]]` posts one `[1,2]` packet). Bang is `null` in both directions; Int is a JSON number.
  * Expectation expressions per outport: `{"equals": v}` — the received data-packet sequence equals `[v]` for a scalar `v`, or equals `v` itself element-per-packet for an array `v`; `{"subset": [...]}` — every listed value received as an in-order subsequence; `[]` — the port receives no data packets; `{"envelope": {"code": n, "source": s}}` — exactly one packet decoded as the standard error envelope, asserting the code (and optionally the source) but deliberately not the message wording, which may differ between variants.
  * Suites exercise only variant-independent behaviour: no bracket/group structure, no packet scopes, no backpressure timing, no runtime-only semantics; each case instantiates a fresh component. Environment-bound components (mailbox/*, rns/*) are additionally covered by runner-specific tests with fixture filesystems, keeping the shared suites filesystem-free.
 
 Ready for Integration
 Every component in this catalog uses:
  * Action-verb naming (LoadIdentity, RequestPath, DialLink, SendPacket, ScanTree, ApplyDelta).
- * Exact MicroFlo C++ primitive types (Bang, Bool, Int, Byte, Str, Bytes) with explicit (latch) vs. (trigger) ports.
+ * Exact MicroFlo C++ primitive types (Bang, Bool, Int, Str, Bytes) with explicit (latch) vs. (trigger) ports.
  * Complete flow-control, boolean, comparison, arithmetic, and MsgPack field primitives so any utility graph can be assembled strictly from this audited set (A19).
  * Conformance via shared fbp-spec suites (§10): the same suite files pin component behaviour identically on the NoFlo and MicroFlo variants, so the same graph JSON with the same component signatures runs unchanged on browser hosts and on the T-Deck Max.

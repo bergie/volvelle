@@ -90,7 +90,7 @@ Follow this order. Keep the person's attention on the problem.
 | UI | Uxn/Varvara ROM in Uxntal, one ROM per utility | MUST. Follow `app.md` (`100K`). No web UI. |
 | Host logic, sync, I/O, networking | NoFlo 2.x graphs (MicroFlo on T-Deck) built from the `100K` platform component set | MUST. Host graphs drain `spool/out/`, populate `spool/in/`, sync working files, and wrap external adapters. |
 | ROM to host | Working directory plain-text files/Maildirs + RRCP `spool/` (`out/`, `in/`, `ctl`) | MUST. See §7.6. |
-| Types | JSON Schemas for spool payloads; platform port types (Bang/Bool/Int/Byte/Str/Bytes, `components.md` §1) for graph ports; JSDoc checked by `tsc --noEmit` for host JS | MUST. See §6.4. |
+| Types | JSON Schemas for spool payloads; platform port types (Bang/Bool/Int/Str/Bytes, `components.md` §1) for graph ports; JSDoc checked by `tsc --noEmit` for host JS | MUST. See §6.4. |
 | Build | Assemble the ROM; vendor dependencies | MUST. See §6.3. No other build step. |
 | Dependencies | Vendored, minimal | MUST. See §6.6. |
 | Targets | Varvara `80K` hosts at `320x240` and up (bare or Volvelle-hosted); MicroFlo on T-Deck Max; Node LTS and evergreen browsers for NoFlo hosts | See §6.2, §9. |
@@ -117,7 +117,7 @@ Both `.tal` source and assembled `.rom` are committed (A21), verified by a build
 
 - Every host-side `.js` file under `src/`, `scripts/`, `bin/`, and `test/` starts with `// @ts-check`.
 - `jsconfig.json` sets `checkJs: true`, `strict: true`, `noEmit: true`, native ESM, `allowJs: true`.
-- JSON Schemas in `schemas/` are the source of truth for spool message payloads (`<utility-id>/<schema-name>` in `schemas/<schema-name>.json`, no cross-file `$ref` in `100K`). Host graph port contracts are the platform component set's typed ports (Bang, Bool, Int, Byte, Str, Bytes — `components.md` §1): MicroFlo has no JSON Schema support, so graphs MUST NOT depend on schema validation at runtime; on NoFlo hosts, JSON Schemas MAY validate graph-port payloads as a development-time enhancement only.
+- JSON Schemas in `schemas/` are the source of truth for spool message payloads (`<utility-id>/<schema-name>` in `schemas/<schema-name>.json`, no cross-file `$ref` in `100K`). Host graph port contracts are the platform component set's typed ports (Bang, Bool, Int, Str, Bytes — `components.md` §1): MicroFlo has no JSON Schema support, so graphs MUST NOT depend on schema validation at runtime; on NoFlo hosts, JSON Schemas MAY validate graph-port payloads as a development-time enhancement only.
 - **ROM-facing schemas** use the flat subset in §7.6 (A28). Host adapters validate all ROM-written messages against the full schema.
 
 ### 6.5 Repository layout
