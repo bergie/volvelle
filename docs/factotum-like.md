@@ -1,5 +1,5 @@
 Varvara Factotum & Multi-Principal Capability Specification (factotum-like.md)
- * Degree: 100K (Kelvin versioning: https://wiki.xxiivv.com/site/kelvin_versioning.html)
+ * Degree: 100K ([Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html))
  * Status: Working Specification
  * License: CC0 1.0 Universal (Public Domain Dedication)
 ## 1. Overview & Design Goals

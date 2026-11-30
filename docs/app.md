@@ -1,6 +1,6 @@
 # Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`)
 
-*Status: Volvelle UI & ROM convention (`100K`). License: CC0 1.0 Universal (Public Domain). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: https://wiki.xxiivv.com/site/varvara.html). Host graphs, RRCP spools, and Factotum contracts are defined in `utility.md` (`100K`).*
+*Status: Volvelle UI & ROM convention (`100K`). License: CC0 1.0 Universal (Public Domain). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)). Host graphs, RRCP spools, and Factotum contracts are defined in `utility.md` (`100K`).*
 
 ## 1. Purpose and design targets
 
@@ -13,7 +13,7 @@ These guidelines describe how to write Varvara ROMs that:
 
 ### Kelvin versioning (`100K`)
 
-- Everything Volvelle follows **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications and platform, which ship together as one `100K` (`0064`) layer and cool together $<$ utility bundles (`128K`).
+- Everything Volvelle follows **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications and platform, which ship together as one `100K` (`0064`) layer and cool together $<$ utility bundles (`128K`).
 - Declare Varvara `80K` in metadata field `56` (`0050`) and the target Volvelle platform degree in metadata field `57` (`0064`).
 
 ## 2. Core principles
@@ -199,7 +199,7 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 
 **Spool first.** Networking is delay-tolerant by default — jobs go out through `spool/out/`, notices arrive through `spool/in/` (§7.2; `utility.md` §7.6). Only latency-sensitive app classes (real-time chat, voice, live telemetry) justify a direct stream, and even those degrade to the spool path, or to standalone, whenever no stream is available.
 
-**The pattern.** Varvara has no network device; the ecosystem convention (electrum and the nanochat family) treats the Console device as a transport boundary — the ROM never networks, it talks to whatever answers on the other side of the console. Detailed survey, port map, and reference implementation: `uxn-networking.md` in the `uxn/reticulum` repository; electrum (https://git.phial.org/d6/electrum). The contract:
+**The pattern.** Varvara has no network device; the ecosystem convention (electrum and the nanochat family) treats the Console device as a transport boundary — the ROM never networks, it talks to whatever answers on the other side of the console. Detailed survey, port map, and reference implementation: `uxn-networking.md` in the `uxn/reticulum` repository; [electrum](https://git.phial.org/d6/electrum). The contract:
 
 - Write a NUL-terminated transport request into RAM — the de-facto grammar is `nc <host> <port>` — point `Console/addr` (`0x1c/0x1d`) at it, latch `Console/mode` (`0x1e`) to `#03` (write + read), and write any byte to `Console/exec` (`0x1f`) to connect; `mode #08` + `exec` closes.
 - Send bytes to `Console/out` (`0x18`); receive through the Console vector from `Console/in` (`0x12`), **ignoring the `type` byte** (`0x17`) so one binary works on every backend.

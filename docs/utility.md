@@ -7,7 +7,7 @@ A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI),
 
 ### Kelvin versioning (`100K`)
 
-Specifications, the Volvelle platform component set, and utility bundles use **Kelvin versioning** (https://wiki.xxiivv.com/site/kelvin_versioning.html): integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything starts at a somewhat high temperature:
+Specifications, the Volvelle platform component set, and utility bundles use **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything starts at a somewhat high temperature:
 - **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is cut, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
 - **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
 - **Utilities:** Start at `128K` and count down in integer Kelvin degrees, declared in the signed manifest's `version=<degree>K` line (ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`), staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
@@ -15,7 +15,7 @@ Specifications, the Volvelle platform component set, and utility bundles use **K
 Related context documents, to load alongside this one:
 
 - `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme command bars; the host-level `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `83`, `a0`); plain-text storage rules; and its testing checklist.
-- `varvara.md`: Varvara device reference (`80K`), synthesized from the wiki spec for offline use (canonical spec: https://wiki.xxiivv.com/site/varvara.html).
+- `varvara.md`: Varvara device reference (`80K`), synthesized from the wiki spec for offline use (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)).
 - `factotum-like.md`: The Factotum Spec — Varvara Factotum & Multi-Principal Capability Specification (`100K` / A35).
 - `components.md`: The Platform Component Set & RRCP Spool Specification (`100K`): audited platform component set, exact MicroFlo/NoFlo port types, RRCP spool components, Factotum components, and Reticulum verb components.
 - `~/.pi/agent/context/component-basics.md` (NoFlo 2.x patterns), `~/.pi/agent/context/package-installation.md` (first-party package distribution), `~/.pi/agent/context/signalk-visuals.md` (Signal K UI rules).
@@ -318,7 +318,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 * **Prefer standardized (or pseudo-standard) formats over inventing.** Markdown for prose, Maildir/RFC 5322 for mail, TSV for tabular data, ICS for calendars, vCard for contacts, OPML for subscription lists, JSON for machine interchange (`schemas/`), ndb for key-value records. Committee-designed formats can be complex and carry warts, but they embody decades of accumulated footgun handling and buy interoperability with the wider ecosystem (Obsidian vaults, Pat/Winlink, CalDAV clients, feed readers). Use them as specified — do not fork their grammars — and keep extensions graceful (frontmatter-style pseudo-standards degrade to plain text).
 * **Bespoke formats only where no standard fits** — small app-internal state and logs (e.g. `calculator.state`, `chat/<slug>/log.tsv`). Keep them flat and line-oriented, self-describing (`key: value`, explicit terminators like the spool `--end--`), documented in the bundle README, and trivially convertible onward.
 * **Binary at the edges only.** Where data is genuinely binary (rasters, EPUB/ZIM containers, `.icn` glyphs, `widget.pbm`), use established container formats and keep binary out of the interchange path: plain-text metadata and indexes on top, binary payloads in `blobs/` or caches (`reader.md` §2 is the reference pattern). Never invent a bespoke binary container.
-* **Ecosystem-native formats are established formats.** The XXIIVV/Varvara family — `.icn` (1-bit icons), `.chr` (2bpp tiles, e.g. the `0x83` app icon, HIG §8.1), `.uf2`/`.uf3` (bitmap fonts, `fonts.md`), `.tal`/`.rom` (source and assembled programs) — plus Netpbm (`.pbm` P4: `widget.pbm` rows, `launcher.md` §4.4; reader thumbnails) are minimal, documented, and tool-supported (https://wiki.xxiivv.com/site/file_formats.html, https://en.wikipedia.org/wiki/Netpbm). They are already the platform's shared vocabulary for sprites, fonts, and widget rasters — reach for them before inventing anything. They also degrade gracefully into the plain-text world: atlases convert to `.tal` tables, PBM is trivially parseable, and a `.rom` is plain data.
+* **Ecosystem-native formats are established formats.** The XXIIVV/Varvara family — `.icn` (1-bit icons), `.chr` (2bpp tiles, e.g. the `0x83` app icon, HIG §8.1), `.uf2`/`.uf3` (bitmap fonts, `fonts.md`), `.tal`/`.rom` (source and assembled programs) — plus Netpbm (`.pbm` P4: `widget.pbm` rows, `launcher.md` §4.4; reader thumbnails) are minimal, documented, and tool-supported ([file formats](https://wiki.xxiivv.com/site/file_formats.html), [Netpbm](https://en.wikipedia.org/wiki/Netpbm)). They are already the platform's shared vocabulary for sprites, fonts, and widget rasters — reach for them before inventing anything. They also degrade gracefully into the plain-text world: atlases convert to `.tal` tables, PBM is trivially parseable, and a `.rom` is plain data.
 * **Encoding and time:** UTF-8 everywhere; dates `YYYY-MM-DD` and times per constraint 12.
 
 ## 8 Capability profiles
@@ -377,7 +377,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 14 External references
 
-- `app.md` (`100K`), `varvara.md` (`80K`, local offline copy of https://wiki.xxiivv.com/site/varvara.html), `factotum-like.md` (`100K`), `components.md` (`100K`), Drifblim (pinned), FBP Protocol 2 (`2.0.0-alpha.1`), Dacar (`1.0`), `reticulum-js` (pinned).
+- `app.md` (`100K`), `varvara.md` (`80K`, local offline copy of the [Varvara spec](https://wiki.xxiivv.com/site/varvara.html)), `factotum-like.md` (`100K`), `components.md` (`100K`), Drifblim (pinned), FBP Protocol 2 (`2.0.0-alpha.1`), Dacar (`1.0`), `reticulum-js` (pinned).
 
 ## 15 Acceptance checklist
 

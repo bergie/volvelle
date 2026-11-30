@@ -347,7 +347,7 @@ parses and `launcher.rom` consumes):
 2. **Tagged Short Fields** (a count byte, then `tag` + 2-byte address pairs):
 * `0x56` — Varvara degree (`0x50` = 80K)
 * `0x57` — Volvelle platform degree (`0x64` = 100K)
-* `0x83` — `24×24` app icon address in the Varvara chr format (https://wiki.xxiivv.com/site/chr_format.html; 144 bytes: nine `8×8` `2bpp` tiles in row-major order, channel 1 then channel 2 per tile, zero = transparent), per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`; design language in §2.4. If omitted, `launcher.rom` renders a default ROM glyph.
+* `0x83` — `24×24` app icon address in the Varvara [chr format](https://wiki.xxiivv.com/site/chr_format.html) (144 bytes: nine `8×8` `2bpp` tiles in row-major order, channel 1 then channel 2 per tile, zero = transparent), per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`; design language in §2.4. If omitted, `launcher.rom` renders a default ROM glyph.
 * `0xa0` — Manifest table address (upstream `manifest.tal` standard): points at the ROM's `@manifest/dat` table of `(modifier, key, routine, label)` entries grouped into named categories — the ROM's complete action vocabulary. `rom-meta.js` walks the table statically so `launcher.rom` and the app PWAs can list a ROM's verbs without running it.
 
 3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**

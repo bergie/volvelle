@@ -1,7 +1,7 @@
 Platform Component Set & RRCP Spool Specification (100K)
 =============
 SPDX-License-Identifier: CC0-1.0
-Status: Volvelle platform specification at Kelvin degree 100K, following Kelvin versioning (https://wiki.xxiivv.com/site/kelvin_versioning.html): the Volvelle specifications and platform ship together as one 100K layer, strictly cooler than the utility bundles (128K) they support and strictly warmer than Varvara (80K) they depend on.
+Status: Volvelle platform specification at Kelvin degree 100K, following [Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html): the Volvelle specifications and platform ship together as one 100K layer, strictly cooler than the utility bundles (128K) they support and strictly warmer than Varvara (80K) they depend on.
 1. Runtime Parity & Type Model (MicroFlo & NoFlo 2.x)
  * MicroFlo-Compatible Port Types: Every port uses one of five wire-safe types — a subset of the FBP Protocol 2.0 core datatype vocabulary (bang, boolean, int, string, buffer) — representable identically in MicroFlo's C++ Packet union and NoFlo 2.x MsgPack streams:
    * Bang: stateless pulse/trigger (void).
