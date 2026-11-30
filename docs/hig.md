@@ -53,7 +53,7 @@ ROMs must never hardcode absolute pixel coordinates for layout. Instead, ROMs qu
 
 | Tier | Reference Hardware | Condition & Resolution | Character Grid (Standard `8×16`) | Layout Strategy |
 | --- | --- | --- | --- | --- |
-| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `width ≤ 400 and height ≤ 320` (e.g. `320 × 240` px) | `40 × 15` cells | Single-pane full-screen view; system chrome hidden until invoked. |
+| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `width ≤ 400 and height ≤ 320` (e.g. `320 × 240` px) | `40 × 15` cells | Single-pane full-screen view; no persistent app chrome — the Acme command bar is `:`-summoned (`app.md` §4.2). |
 | **Handheld Portrait** | Mobile Web PWA | portrait (`height > width`), `width` `360–430` px | `45 × 40`+ cells | Single-pane vertical list/reader with persistent touch softkey strip. |
 | **Regular** | everything between Compact and Wide | falls out of the two conditions above | scales with the viewport | Single-pane stack navigation; optional bottom softkey bar once touch is detected. |
 | **Wide / Desktop** | Laptop / Desktop PWA or `uxnemu` | `width ≥ 800 and height ≥ 600` px | `≥ 100 × 37` cells | Master-detail split pane (`List` left, `Detail/Editor` right). Foreground ROM gets `H − 16` rows when the `status.rom` strip is shown. |
@@ -62,7 +62,8 @@ These conditions are the **normative tier definitions** for the whole doc set (`
 
 ### 2.2 Chrome Discipline & E-Ink Refresh Hygiene
 
-* **Full-Screen Ownership:** The foreground ROM owns the entire `Screen/width × Screen/height` canvas except the `status.rom` strip while that strip is shown. Window borders, title bars, and persistent toolbars — including persistent headers and tag lines — are prohibited on Compact and Regular displays. The single exception is a **text editor's Acme tag bar**: an executable command surface (verbs + `:ex` line, `app.md` §4.2), not a title, it may render persistently on all tiers. System chrome (the `status.rom` strip and per-view command bars) stays **hidden until invoked** with `Alt+Space` / `Softkey 2` (hold) (§5.2); the host may implement the strip as a resident VM whose viewport is simply not composited while hidden.
+* **Full-Screen Ownership:** The foreground ROM owns the entire `Screen/width × Screen/height` canvas except the `status.rom` strip while that strip is shown. Window borders, title bars, and persistent toolbars — including persistent headers and tag lines — are prohibited on Compact and Regular displays. The single exception is a **text editor's Acme tag bar**: an executable command surface (verbs + `:ex` line, `app.md` §4.2), not a title, it may render persistently on all tiers.
+* **Status strip visibility:** On Volvelle hosts the `status.rom` strip is **resident and shown by default**; `Alt+Space` / `Softkey 2` (hold) toggles its visibility and focus (§5.2), and the host may implement it as a resident VM whose viewport is simply not composited while hidden. On non-Volvelle platforms — bare Varvara emulators and per-app PWAs — there is **no status strip at all**: the ROM owns the whole canvas and surfaces status from its own working files (toasts, badges). Per-view Acme command bars are always `:`-summoned (`app.md` §4.2), never persistent on Compact/Regular and never bound to `Alt+Space`.
 * **No Continuous Animations:** Blinking cursors, animated spinners, and ticking second hands are forbidden. Progress is shown via discrete step counters (`[2/5]`) or static status labels (`SYNC`).
 * **Partial Refresh Alignment:** On e-ink hosts, UI region redraws align to `8 px` horizontal boundaries where possible to minimize partial-update ghosting.
 * **Paginate, Don't Scroll:** Line-oriented views paginate instead of free-scrolling (`app.md` §4.4): one page flip = one bounded content-region redraw; text editors and caret-stream surfaces are the exception.
@@ -183,7 +184,7 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 
 | Chord | Action | Behavior |
 | --- | --- | --- |
-| **`Alt+Space`** *(or `Softkey 2` hold)* | Toggle System Chrome | Shows/hides the `status.rom` strip (and, in ROMs that hide it, the view's Acme command bar) and moves keyboard focus to it while shown; a second toggle dismisses the strip and returns focus to the foreground VM. While the strip has focus, `Esc` is delivered to `status.rom`, which exits focus mode. |
+| **`Alt+Space`** *(or `Softkey 2` hold)* | Toggle Status Strip | Shows/hides the `status.rom` strip (resident and shown by default on Volvelle hosts, §2.2) and moves keyboard focus to it while shown; a second toggle dismisses the strip and returns focus to the foreground VM. While the strip has focus, `Esc` is delivered to `status.rom`, which exits focus mode. The per-view Acme command bar is summoned with `:` (`app.md` §4.2), never from this chord. |
 | **`Softkey 1` (hold)** *(or `Alt+Esc` on PWA/desktop, Browser Back gesture)* | Return to `launcher.rom` | Flushes pending `kv`/spool writes and switches immediately to the launcher. |
 | **`Softkey 1–3` (tap)** | Run Menu Item 1–3 | Delivered to the foreground VM as `Controller/key` `#f1`–`#f3`; menu-bar ROMs dispatch positionally (§5.3, §7). |
 | **`Softkey 3` (hold)** | Warm Lock | Zeroes Factotum session keys and loads `lock.rom`. |

@@ -206,7 +206,7 @@ my-utility/
 
 MUST follow `app.md` (`100K`):
 - Progressive enhancement across Compact (`320x240`, pure keyboard, no trackball), Regular (smartphone), and Large (laptop/desktop) tiers.
-- Chrome discipline: no persistent header, tag line, or footer; the per-view Acme command bar is summoned with `:`, and status feedback is transient toasts plus the invoked `status.rom` strip.
+- Chrome discipline: no persistent header, tag line, or footer; the per-view Acme command bar is summoned with `:`, and status feedback is transient toasts plus the `status.rom` strip (resident and shown by default on Volvelle hosts, hidden only while toggled; absent entirely on bare Varvara and per-app PWAs — HIG §2.2).
 - Per-view user-editable Acme command bars (`ui-tagline`) and the host-level 4096-byte `.snarf` clipboard (`ui-header`, `ui-list`, `ui-buffer`, `ui-modal`).
 - Typography using the shared font atlases (`fonts/atkinson-*.tal`) and canonical `.uf1`/`.uf2`/`.uf3` companions with width-table text wrapping where provided.
 - Standalone-first direct reading/writing of plain-text files and Maildirs; asynchronous `spool/` usage with **no immediacy assumption** (§7.6): a job drains now, tonight, or at the next scheduled window, the peer may be absent, and any job may fail — render queue state and age honestly, never imminent-delivery progress. Factotum VFS calls degrade gracefully (lock/hide) when `factotum/` is absent.
@@ -288,7 +288,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - Utilities with host databases provide `export` and `import` spool jobs with confirmation previews before overwriting.
 
 ### 7.8 Screens and navigation
-- Screens are declared in `rom/main.tal` (`home` default). Chrome is summoned, never persistent: the Acme command bar appears on `:` (`app.md` §4.2), and status surfaces transiently (toasts) or in the invoked `status.rom` strip.
+- Screens are declared in `rom/main.tal` (`home` default). Chrome is summoned, never persistent: the Acme command bar appears on `:` (`app.md` §4.2), and status surfaces transiently (toasts) or in the `status.rom` strip (resident on Volvelle hosts, HIG §2.2).
 
 ### 7.9 Data formatting (A15)
 - Host graphs pre-format external telemetry/numbers into display strings in `.tsv`/`.msg` files (3 sig digits default, `.` decimal, missing/stale `--`).
@@ -304,7 +304,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - `node --test` covering schemas, graphs with adapter doubles, `rrcp-spool`/`rrcp-sync` conformance, deterministic `.rom` assembly, and standalone `uxncli`/`uxnemu` execution without `spool/ctl` or `factotum/`.
 
 ### 7.12 States every view must handle
-- Loading, empty, error, offline/standalone (`[ STANDALONE ]`), stale, and incomplete/deferred states — partial sync is normal (§7.6): render placeholders for payloads still in remote custody rather than pretending the set is complete. Connection/spool status is **never a persistent on-screen row**: it appears in the invoked `status.rom` strip (`Alt+Space`), in transient toasts on state change, and as the `[ STANDALONE ]` badge when `spool/ctl` is absent. Capability-gated features render their unavailable state — disabled verb with a toast (`app.md` §7.5) — whether the service was never present or dropped mid-session.
+- Loading, empty, error, offline/standalone (`[ STANDALONE ]`), stale, and incomplete/deferred states — partial sync is normal (§7.6): render placeholders for payloads still in remote custody rather than pretending the set is complete. Connection/spool status is **never a persistent on-screen row** owned by the ROM: it appears in the `status.rom` strip (resident and shown by default on Volvelle hosts, `Alt+Space` toggles it; no strip exists on bare Varvara or per-app PWAs — HIG §2.2), in transient toasts on state change, and as the `[ STANDALONE ]` badge when `spool/ctl` is absent. Capability-gated features render their unavailable state — disabled verb with a toast (`app.md` §7.5) — whether the service was never present or dropped mid-session.
 
 ### 7.13 Capability-based spool routing & `host-link`
 - `rrcp-spool` dispatches `spool/out/` jobs to local NoFlo adapters when bound on the current host (phone/laptop), or wraps them in RRCP envelopes with attenuated Dacar provenance tokens and forwards them over Reticulum (`host-link`) to a paired companion when running on a constrained device (T-Deck Max).
@@ -388,7 +388,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] `npm run check` passes with no `any` outside vendored boundaries.
 - [ ] `npm test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
 - [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`); the bundle Kelvin degree is declared in the signed manifest's `version=` line.
-- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, chrome hidden until invoked), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
+- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, no persistent app chrome), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
 - [ ] Suspend/relaunch restores the exact prior view from state; corrupt state falls back to defaults; the escape hatch resets UI state without touching user data.
