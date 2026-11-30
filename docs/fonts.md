@@ -4,18 +4,20 @@ How Volvelle's bitmap fonts are produced, where each artifact lives, and how to 
 
 ## Layout
 
-- `fonts/` — every first-party font artifact: the HIG-cell atlases (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companion binaries (`atkinson.uf1/uf2/uf3`, `atkinson-mono.*`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
-- `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas must be reproducible from these.
+- `fonts/` — every first-party font artifact: the hand-tuned `8×8` Compact cut (`scripts/atkinson-8x8.py`, emitting `atkinson-8x8.tal`, `atkinson-mono-8x8.tal`, `atkinson.uf1`, `atkinson-mono.uf1` — the uf1 companions and the 8×8 atlases share one design), the TTF-cut HIG-cell atlases (`atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companions cut from TTFs (`atkinson.uf2/uf3`, `atkinson-mono.uf2/uf3`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
+- `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas except the hand-tuned `8×8` cut must be reproducible from these.
 
 Third-party binary fonts are not vendored; ROMs that need an external font ship its converted atlas instead.
 
 ## Canonical cuts
 
-ROM-side cells (HIG §4.2, normative): `8×8` at em 6 (Compact), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint is `ascent + descent ≤ cell height` — check with `PIL.ImageFont.getmetrics()` and pick the largest em that fits.
+ROM-side cells (HIG §4.2, normative): `8×8` (Compact, hand-tuned cut at cap 7 / x-height 5 — see below), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint for TTF cuts is `ascent + descent ≤ cell height` — check with `PIL.ImageFont.getmetrics()` and pick the largest em that fits.
 
-UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The em ladder stays `6 → 12 → 18`, so companion cuts reuse the same metrics as the atlas cuts but never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
+UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The `uf1` pair is the hand-tuned Compact cut; `uf2`/`uf3` reuse the TTF atlas ems (`12 → 18`) in geometries that never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
 
 ## Generating
+
+The `8×8` Compact step is the one hand-tuned cut: `scripts/atkinson-8x8.py` holds the glyph art as reviewable ASCII (cap height 7 in rows 0-6, x-height 5 in rows 2-6, baseline row 6, descenders row 7 — the cell economy every working ecosystem uf1 uses, and the large x-height Atkinson Hyperlegible itself is drawn with) and emits both uf1 companions plus the two `8×8` ROM atlases in one run. `--preview` renders sample composites without writing.
 
 `scripts/ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em]` writes the half-major atlas and, when the cell has a canonical UFX shape, a sibling `.ufN` (size stripped from the stem; `--ufx-dir` to redirect it):
 

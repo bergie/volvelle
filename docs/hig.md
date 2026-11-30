@@ -95,7 +95,7 @@ Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`).
 
 ### 4.1 Canonical Font Families (Bitmap Atlases)
 
-All text rendering uses pre-rendered bitmap font atlases (the generation pipeline is documented in `fonts.md`) — Uxntal tile tables under `fonts/` (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and their `-mono` variants, bundled into `fonts/volvelle-fonts.tal`), plus a canonical UFX companion family under `fonts/` for hosts that composite text themselves: `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, em 6), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18) — the same em ladder as the atlas cuts, drawn at the pen origin with proportional width tables, in geometries where wide glyphs never clip. UFX sizes are closed — the extension implies the geometry (`uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`) — so the `8×16` and `16×24` HIG cells have no UFX shape; the `16×16`/`24×24` companion cuts are host-compositing rasters, not ROM layout cells. Source TTFs are vendored under `vendor/fonts/` (SIL OFL 1.1) so every atlas is reproducible with `scripts/ttf-to-atlas.py`:
+All text rendering uses pre-rendered bitmap font atlases (the generation pipeline is documented in `fonts.md`) — Uxntal tile tables under `fonts/` (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and their `-mono` variants, bundled into `fonts/volvelle-fonts.tal`), plus a canonical UFX companion family under `fonts/` for hosts that composite text themselves: `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, hand-tuned cut, cap 7 / x-height 5), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18) — drawn at the pen origin with proportional width tables, in geometries where wide glyphs never clip. UFX sizes are closed — the extension implies the geometry (`uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`) — so the `8×16` and `16×24` HIG cells have no UFX shape; the `16×16`/`24×24` companion cuts are host-compositing rasters, not ROM layout cells. The `8×8` step is a hand-tuned first-party design in `scripts/atkinson-8x8.py` (the vendored TTFs cannot produce a legible cut at that size); every larger atlas is reproducible from the source TTFs vendored under `vendor/fonts/` (SIL OFL 1.1) with `scripts/ttf-to-atlas.py`:
 
 1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default UI typeface for lists, labels, dialogs, and prose reading. The shipped atlas is a fixed-pitch `8px` cell cut (wide glyphs clip to the cell); the UFX companions carry proportional advance widths.
 2. **Atkinson Hyperlegible Mono (`atkinson-mono-8x16`):** Fixed-width typeface for `status.rom`, Acme command bars, tabular logs, coordinates, and code/text editors (`edit.rom`).
@@ -107,14 +107,14 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 
 | Scale Step | Cell (`W × H` px) | Glyph Source | Grid at `320×240` | Status |
 | --- | --- | --- | --- | --- |
-| **`0` Compact** | `8 × 8` | Atkinson cut at em 6, threshold 64 | `40 × 30` | shipped |
+| **`0` Compact** | `8 × 8` | Hand-tuned Atkinson cut (cap 7, x-height 5; `scripts/atkinson-8x8.py`) | `40 × 30` | shipped |
 | **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `40 × 15` | shipped |
 | **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `20 × 10` | shipped |
 | **Display (fixed, not a zoom step)** | `16 × 16` | `fonts/ceva-16x16.tal` | `20 × 15` | shipped |
 
 * **Cell-derived layout:** ROMs plan layouts in these cell coordinates and derive row/column counts from `Screen/width` and `Screen/height` read-backs — never from hardcoded pixel arithmetic.
 * **Grid alignment:** Line heights and row pitches stay multiples of `8 px` so headers, tag lines, and list rows align cleanly across all steps.
-* **Consistent letterforms:** All steps are cut from the same typefaces with em doubling per step (`6 → 12 → 18`), so cap height grows `4 → 8 → 12` px and glyph proportions stay constant; a `16 × 16` cell cannot hold text larger than Standard (ascenders plus descenders need 24 rows at em 18), which is why the Large step uses a `16 × 24` cell.
+* **Consistent letterforms:** Standard and Large are cut from the same typefaces with em steps `12 → 18`, so cap height grows `8 → 12` px and glyph proportions stay constant; the Compact step is a hand-tuned `8×8` cut of the same letterform language (cap 7, x-height 5 — the corpus consensus for legible 8×8 text, and the ratio Atkinson Hyperlegible itself is drawn with). A `16 × 16` cell cannot hold text larger than Standard (ascenders plus descenders need 24 rows at em 18), which is why the Large step uses a `16 × 24` cell.
 
 ### 4.3 Psion-Style Three-Step Zoom (`Alt+T`)
 

@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0010 ;tap-plan JSR2
+	#0011 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -27,8 +27,9 @@
 	;font-atlas-mono-16 #11ff ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
 
 	( glyph spot checks: 'H' code 0x48, index 40 )
-	( 8x8 row 2: stem pair 0x24 )
-	;font-atlas-8 #0142 ADD2 LDA #00 SWP #0024 ;s-h8 ;tap-is JSR2
+	( 8x8 row 2: stem pair 0x44 - the hand-tuned cut shares one design )
+	;font-atlas-8 #0142 ADD2 LDA #00 SWP #0044 ;s-h8 ;tap-is JSR2
+	;font-atlas-mono-8 #0142 ADD2 LDA #00 SWP #0044 ;s-h8 ;tap-is JSR2
 	( 16x24 half-major: row 6 left byte = stem 0x18 )
 	;font-atlas-16 #0786 ADD2 LDA #00 SWP #0018 ;s-h16 ;tap-is JSR2
 	( 16x24 crossbar row 11: left 0x1f, right 0xf8 )

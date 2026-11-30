@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning; initial baseline specification, counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
 * **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web/Desktop PWA shells)
-* **System Typography:** canonical UFX companions under `/sys/fonts/` — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, em 6), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18), proportional width tables, drawn at pen origin; display companions `ceva.uf2` (`16×16`, em 14) and `ceva.uf3` (`24×24`, em 23) — plus the HIG-cell atlases from `fonts/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
+* **System Typography:** canonical UFX companions under `/sys/fonts/` — `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, hand-tuned cut: cap 7, x-height 5), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 12), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 18), proportional width tables, drawn at pen origin; display companions `ceva.uf2` (`16×16`, em 14) and `ceva.uf3` (`24×24`, em 23) — plus the HIG-cell atlases from `fonts/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
 
 ---
 
