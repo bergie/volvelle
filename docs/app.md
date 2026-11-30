@@ -22,7 +22,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Content grows, pixels do not.** On bigger screens show more rows, columns, or tiled panes. Never scale sprites or fonts inside the ROM; integer pixel zoom is the host emulator's job.
 - **Keyboard complete, pointer optional.** Every action MUST be reachable from the keyboard without a mouse or touchscreen. Touch/mouse affordances appear progressively only after real pointer input is observed.
 - **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
-- **Simple, descriptive naming.** ROM slugs use plain lowercase English words naming what the app is or does (`reader`, `logbook`, `weather`) — no cutesy, metaphor-stacked, or obscure names (HIG §1.1).
+- **Simple, descriptive naming.** This is a personal system with a small installed set: slugs name the function plainly and generically (`calculator`, `edit`, `reader`, `phone`) — no branding, uniqueness games, or cutesy metaphor-stacked names (HIG §1.1).
 - **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and the `sys/plumb` service — never mega-ROMs (HIG §1.2).
 - **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly — host services are a feature ladder to discover (§7.5), never a requirement to assume.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.

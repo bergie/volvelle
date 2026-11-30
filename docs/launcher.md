@@ -260,7 +260,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 ### 4.2 App Discovery, Naming & Ordering
 
 * Scans `sys/app/` on startup and whenever `sys/app/` directory mtime changes.
-* Each valid app directory `sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; distinct initial letters encouraged: `almanac`, `beacon`, `chart`, `files`, `git`, `keys`, `logbook`, `mail`, `notes`, `peer`, `reader`, `spool`, `tide`, `weather`).
+* Each valid app directory `sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; names describe the function — `calculator`, `edit`, `files`, `keys`, `logbook`, `mail`, `notes`, `reader`, `spool`, `weather`; distinct initial letters are a nice-to-have, never a goal).
 * **Default View (Empty Filter Buffer):** Displays apps containing `sys/app/<slug>/favorite`, sorted alphabetically (or by `sys/config/launcher.txt` order if present). Selection index defaults to `0`.
 
 #### 4.2.1 M1 Web-Host Contract (Interim)

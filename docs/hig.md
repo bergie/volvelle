@@ -17,10 +17,10 @@ Volvelle interfaces are engineered for **permacomputing**, **Solarpunk repairabi
 
 ### 1.1 Simple, Descriptive Naming
 
-System ROM slugs and first-party app slugs use **simple, descriptive lowercase English words** that name what the thing *is* or *does*: `launcher`, `status`, `lock`, `phone`, `reader`, `messenger`, `logbook`, `weather`. Metaphor-stacked, cutesy, or in-joke names are rejected (a cellular client is `phone`, not `dial`; the lock screen is `lock`, not `rest`).
+Volvelle is a **personal computing system**: one user with a small, hand-curated installed set — not an app store of competing products. Names therefore describe the **function**, plainly and generically: `calculator`, `edit`, `reader`, `phone`, `mail`, `logbook`, `weather`, plus the system ROMs `launcher`, `status`, `lock`. Branding, invented product names, metaphor stacks, and cutesy in-jokes are rejected (a cellular client is `phone`, not `dial`; the lock screen is `lock`, not `rest`; a text editor is `edit`, not a brand). Uniqueness across an ecosystem is explicitly not a goal — if two installed tools ever do the same job, the user removes one; the set stays small enough that names never need to discriminate.
 
-* Slugs match `^[a-z0-9-]{1,10}$`; human-facing titles come from the ROM's metadata block (§8) and may use proper casing and spaces.
-* Distinct first letters are encouraged within the installed set so type-to-filter differentiates apps on the first keystroke.
+* Slugs match `^[a-z0-9-]{1,10}$`; human-facing titles come from the ROM's metadata block (§8) and may use proper casing and spaces (`Calculator`, `LXMF Mail`).
+* Distinct first letters are a nice-to-have for type-to-filter speed, never a goal — with a dozen installed apps the first keystroke rarely needs to discriminate.
 * Third-party ROMs may name themselves however they like; `launcher.rom` renders their metadata titles verbatim and flags ROMs lacking the Volvelle platform degree.
 
 ### 1.2 One ROM, One Job
