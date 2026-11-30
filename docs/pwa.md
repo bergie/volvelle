@@ -34,6 +34,7 @@ The generated app behaves as follows:
 - Ignores the `launch` app-switching contract — there is nothing to switch to.
 - Works fully offline: the [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
 - Bridges the `.snarf` clipboard to [`navigator.clipboard`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard) where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
+- Maps the ROM's Varvara palette onto the platform's theme where the browser offers one: [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme) selects Day/Night polarity and `.theme` edits update the page `theme-color`; the ROM still sees only the 4-color Varvara palette (HIG §3).
 - Persists per-app window geometry (where the browser allows) in OPFS alongside the ROM's own state file, so relaunch returns to the same window at the same point (`app.md` §7.4).
 - Pagination keys: `PageUp`/`PageDown` and less-style `Space`/`b` page from the keyboard (`app.md` §4.4); browsers cannot intercept the volume rocker, so on touch phones a completed vertical swipe flips the page (HIG §5.4).
 

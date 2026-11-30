@@ -138,6 +138,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 ### 5.2 Color, themes, and two-tone legibility
 
 - Load `.theme` (6 bytes encoding 4 RGB colors; [upstream format](https://wiki.xxiivv.com/site/theme.html)) at reset; fall back to built-in defaults when absent.
+- **Platform theming is host-side.** Where a platform has its own theming conventions, the host maps the Varvara palette onto them — [Material You](https://m3.material.io/styles/color/dynamic-color/overview) dynamic color on Android, [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme) and `theme-color` in PWAs, desktop dark modes — while the ROM only ever sees the 4-color Varvara palette; the user's `Alt+I` polarity and any loaded `.theme` win over automatic mapping (HIG §3).
 - **Two-tone legibility (MUST):** Text and interactive targets must remain fully legible using only colors `0` (canvas) and `1` (ink). Monochrome and e-paper hosts map `2` (hairline) and `3` (accent) to foreground ink or drop them entirely. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
 - **Selection:** Show active row/token selection by **video inversion**, never by color `2` or `3`.
 

@@ -102,7 +102,7 @@ Every ROM's `24×24` launcher icon (metadata tag `0x83`, §8.1 — nine `8×8` `
 
 ## 3. Color System & Monochrome Polarity
 
-Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`). Volvelle enforces strict semantic roles across all 4 indices so ROMs share a unified visual identity and respond instantaneously to global Day/Night polarity inversion (`Alt+I`).
+Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`; [.theme format](https://wiki.xxiivv.com/site/theme.html)). Volvelle enforces strict semantic roles across all 4 indices so ROMs share a unified visual identity and respond instantaneously to global Day/Night polarity inversion (`Alt+I`).
 
 | Palette Index | Semantic Role | Day Polarity (E-Ink Default) | Night Polarity (OLED / Low-Light) | Usage Rules |
 | --- | --- | --- | --- | --- |
@@ -113,6 +113,7 @@ Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`).
 
 * **1-Bit Contrast Guarantee:** All text and interactive hit targets must remain fully legible using **only Index `0` and Index `1`** (inverted video for selection/focus). Indices `2` and `3` are progressive enhancement — hairlines, disabled labels, accent rings — and on pure 1-bit hosts render as ink (or are dropped) with zero loss of information.
 * **Never Hue Alone:** Selection, focus, unread state, and staleness are conveyed by video inversion and glyphs (`>`, `*`, `[ UNREAD ]`), never by palette index alone.
+* **Platform theming is host-side adaptation:** hosts map the 4-color palette onto their platform's conventions where they exist — [Material You](https://m3.material.io/styles/color/dynamic-color/overview) dynamic color and system day/night on Android, [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme) and `theme-color` in PWAs, desktop dark modes — always deriving from (and never contradicting) the ROM-facing palette above and the user's `Alt+I` polarity choice. The ROM only ever sees the 4 Varvara indices; host-side adaptation never widens that contract.
 
 ---
 
