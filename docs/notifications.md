@@ -56,6 +56,9 @@ The ingress layer normalizes protocol-specific urgent indicators into the notifi
 | Chat channels | direct `@mention` of the user's name/callsign, or `0x07` from a non-muted peer |
 | Local system | `level: warn` / `level: error` notifications |
 
+* **Sender-initiated urgency.** Most of these are conventions the *sender* uses to mark a message worth interrupting for — Meshtastic's embedded `BEL` being the canonical example: regular text never signals, a message containing `BEL` asks for the receiver's attention. The platform honors the convention but treats every wire-received trigger as unverified input.
+* **Abuse limits.** On unsecured third-party sources (public meshes, channels, unknown senders) a trigger is a spam vector. The ingress layer therefore: (1) downgrades triggers from unknown/unverified senders to **visual-only** — badge and counter update, no actuator request — until the sender is a saved, identified contact (`comms.md` §2); (2) rate-limits actuator requests per source, demoting further hits to visual-only within the window; (3) always honors per-contact/per-thread `mute` and the global modes (§5). Verified own-node alerts (Factotum-signed `volvelle.notify`, `comms.md` §7) skip the downgrade but are still rate-limited against storms.
+
 ## 5. Global Alert Modes (`sys/alert`)
 
 A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, toggled from `status.rom` / `launcher.rom`:
