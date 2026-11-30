@@ -1,0 +1,66 @@
+# Volvelle System Apps Specification (`100K`)
+
+* **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
+* **License:** CC0-1.0
+* **Layer:** Ships and cools **with the Volvelle platform** (`100K`) — not utility bundles (`128K`), `utility.md`
+* **Targets:** All Volvelle hosts with a system tree (`sys/`): T-Deck Max firmware, `volvelle-host` (`platform_flatpack.md`), Android shell (`platform_android.md`), web full shell (`pwa.md`)
+
+## 1. The three ROM tiers
+
+| Tier | ROMs | Mount & working root | Lifecycle |
+|---|---|---|---|
+| **System chrome** | `status`, `launcher`, `lock` | Resident/host-managed VM slots; system tree | Specified in `launcher.md`; never exec'd as foreground apps |
+| **System apps** (this doc) | `net`, `power`, `spool`, `settings` | Platform-shipped under `sys/app/<slug>/`; exec'd into VM #2 via `sys/ctl` | Working root is the system tree itself; persistent settings live in `sys/config/` |
+| **Utilities** | Any bundle per `utility.md` | Own working root `apps/<id>/` (pwa.md OPFS layout); policy-gated `sys/` services | Installed as data, start at `128K`, cool independently |
+
+System apps administer the **platform itself** — connectivity, energy, the spool, and the preference remainder. The set is **closed and small**: apps for user workflows are utilities, never system apps, and the four concerns are four ROMs — never a Settings monolith (HIG §1.2). A host may omit a system app whose hardware or service is absent (e.g. no cellular modem); the launcher renders only what is present and `status.rom` hides zone taps to absent apps.
+
+## 2. Common contract
+
+* **Launch & exit:** `exec sys/app/<slug>/<slug>.rom` written to `sys/ctl` (`launcher.md` §2.7) — from `status.rom` zone taps, the launcher, or a deep link (`app.md` §7.6: e.g. `spool` opened straight at a route via `open path: spool/out/mail`). `Esc` at the top level and `Softkey 1` (hold) return to `launcher.rom`.
+* **Settings are host-applied config files.** Persistent preferences live as `sys/config/<slug>.conf` — flat `key: value` (`utility.md` §7.15). The ROM writes the file; the **host watches, applies, and persists** it (surviving reboots), and status files (§2 in `launcher.md`) always show effective state. No immediacy applies here either: a config write is a request the host honors on its next apply cycle.
+* **Destructive actions** — purging spools, forgetting credentials, resetting config — are the only confirmed modals (HIG §7.3).
+* **Degradation** (`app.md` §7.5): each section renders the absence of its service honestly (`ABSENT`), and spool views follow the graded, no-immediacy delivery semantics (`utility.md` §7.6).
+* **UI:** standard `lib/ui.tal` + `lib/menubar.tal`, pagination per `app.md` §4.4, chrome discipline, UI state persistence per §7.4.
+
+## 3. `net.rom` — connectivity manager
+
+Target of the `status.rom` NET zone tap (`launcher.md` §3.2). Single job: bearers.
+
+* **Views:** bearer list (LoRa / Wi-Fi / Cellular, each with live state from `sys/net/state` and `sys/radio/state`), Wi-Fi network browser + connect flow, cellular modem panel (radio power, APN, SIM state), LoRa mode (listen/active/off via `sys/radio/ctl`).
+* **Actions:** interface enable/disable and priority order → `sys/config/net.conf` (e.g. `prefer: wifi,cell,lora`); radio mode → `sys/radio/ctl` (`active` / `rxonly` / `off`).
+* **Credentials:** Wi-Fi passphrases ride a **one-shot control file** (written by the ROM, consumed and deleted by the host on read — the pairing-claim pattern, `utility.md` §10); hosts store them in their own keystore (NVS/keychain). Secrets are never written into `sys/config/` plain text (§5.13).
+
+## 4. `power.rom` — energy & time manager
+
+Target of the BAT / clock zone tap. Single job: energy policy and time behavior.
+
+* **Views:** battery panel (pct/mv/state from `sys/power/stat`, discharge trend), profile picker — `passage | anchorage | home` — mapping to radio duty windows and sync schedules, e-ink refresh cadence (partial-refresh limit, default 32 per `launcher.md` §1.2), quiet hours, time source (RTC / GPS / manual) and timezone-vs-UTC display preference.
+* **Actions:** profile and cadence → `sys/config/power.conf`; quiet hours → `sys/clock/ctl` (`quiet:2200-0600`); wakeup arming → `sys/clock/ctl` (`+60` / `+3600`).
+* **Host coupling:** profile changes re-threshold the sync policy consumed by the RRCP drain graphs (grade/age/byte thresholds, `components.md` §6 `rrcp/Drain` — A34).
+
+## 5. `spool.rom` — queue manager
+
+Target of the SPL zone tap / OPEN QUEUE quick action. Single job: the RRCP queue.
+
+* **Views:** route list with pending counts, grades, and ages (`sys/rrcp/spool/stat`, `spool/ctl`); per-route job list (`<seq>`, `schema`, age, grade, state); custody/tombstone log.
+* **Actions:** flush route or all (`sys/rrcp/spool/ctl` `flush`); promote a job's grade (writes a `spool/promote` control job — effective when the next drain window opens, §7.6); cancel/delete a pending job or purge completed/tombstoned entries (confirm modals).
+* **Honest display:** ages and grades always visible; `[ DEFERRED ]` marks payloads held in remote custody until an unmetered window; a "sync now" request never promises delivery (`utility.md` §7.6).
+
+## 6. `settings.rom` — platform preferences (the remainder only)
+
+Owns exactly what no other system app does:
+
+* Theme picker (`.theme` from the shipped palette set, HIG §5.2) and default polarity (day/night, `Alt+I`).
+* Launcher favorites and ordering (`sys/config/launcher.txt`, `launcher.md` §4.2).
+* Identity *display* label / callsign (`sys/config/identity.txt`) — display only, never keys (`factotum-like.md`).
+* Default alert mode (`sys/alert`, `notifications.md` §5) and font zoom default (`sys/ui/font-scale` initial step, HIG §4.3).
+* About: platform degree (`57` field), system app inventory, storage usage.
+
+If a settings screen needs a live service, that service's ROM owns it — `settings.rom` must never grow into a monolith.
+
+## 7. Packaging, Kelvin & absence
+
+* System apps ship inside the platform: sources in the platform repo, assembled into `sys/app/<slug>/<slug>.rom`, metadata per HIG §8.1 (Varvara `80K` in field `56`, platform degree in field `57`), widgets per the `widget.pbm` protocol where useful.
+* They **cool together with the platform** at `100K` — they are platform surface, not `128K` utilities, and not independently versioned.
+* Adding a system app is a platform-layer decision (a change to the closed set above), not an install; anything else belongs in `apps/<id>/` as a utility bundle.

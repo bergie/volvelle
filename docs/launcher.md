@@ -210,7 +210,7 @@ cursor: 1037
 
 ### 3.2 User Management Dispatch & Quick-Toggle Overlay
 
-`status.rom` keeps resident memory minimal by dispatching management tasks to dedicated ROMs or a transient 1-row action strip:
+`status.rom` keeps resident memory minimal by dispatching management tasks to the platform system apps (`system-apps.md`: `net`, `power`, `spool`) or a transient 1-row action strip:
 
 1. **Direct Zone Tap / Keyboard Activation:**
 * **NET (`L+W`):** Writes `exec sys/app/net/net.rom` to `sys/ctl` (bearer selection, Wi-Fi scan, cellular modem/APN toggle).

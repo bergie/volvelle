@@ -7,7 +7,7 @@ Android enforces strict per-UID application sandboxing (`/data/data/<package>`),
 | Setup | What it is | Where |
 | --- | --- | --- |
 | Full Volvelle (`org.volvelle.shell`) | One APK containing the full shell, launcher ROM, status bar ROM, shared `sys/` system tree, and **Pinned Home-Screen Shortcuts** for individual ROMs | `platform/android/` |
-| Single-ROM APK (`org.volvelle.<id>`) | Standalone APK bundling one `.rom` as an independent Android app with its own isolated `sys/apps/<id>/` sandbox — no launcher | `platform/android/apps/<id>/` (platform) or any ROM repo's own output |
+| Single-ROM APK (`org.volvelle.<id>`) | Standalone APK bundling one `.rom` as an independent Android app with its own isolated `apps/<id>/` working root — no launcher | `platform/android/apps/<id>/` (platform) or any ROM repo's own output |
 
 Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroReticulum`, `monocypher`) via the Android NDK (r30 LTS, `arm64-v8a` + `x86_64`) into `libvolvelle_host.so`, rendered onto a single `SurfaceView` via SDL2 Android (`SDLActivity`). No WebView or JavaScript VM is used.
 
@@ -25,7 +25,7 @@ Single-ROM APKs remain available for distributing an individual ROM as a standal
 
 When `BuildConfig.SINGLE_ROM_MODE` is enabled (`assets/app.rom` present):
 
-- Boots `assets/app.rom` directly with working directory mapped to `<filesDir>/sys/apps/<id>/`.
+- Boots `assets/app.rom` directly with working directory mapped to `<filesDir>/apps/<id>/`.
 - Renders the `320×16` `status.rom` bar above the `320×224` app viewport on a single `SurfaceView` (forwarding touch coordinates and hardware/soft keyboard events).
 - Restarts the ROM when it halts (`System/state` written) instead of returning to a launcher.
 - **Alt+Esc** (or Android system Back gesture when configured) restarts the ROM rather than returning to a launcher.
@@ -119,7 +119,7 @@ node generate-android.mjs <rom> <outDir> [--runtime dir] [--link base]
 | `--runtime dir` | Android NDK + Kotlin runtime dir to copy from; defaults to the generator's own directory |
 | `--link base` | Link mode: point `CMakeLists.txt` and `sourceSets` at `base` instead of copying |
 | `--package-id id` | Android `applicationId` (defaults to `org.volvelle.<id>`) |
-| `--id x` | Override short app id used for `sys/apps/<id>/` |
+| `--id x` | Override short app id used for `apps/<id>/` |
 | `--name x` / `--description x` | Override Android manifest strings |
 | `--icon file.svg` | Replacement vector icon when the ROM has no `83` field |
 | `--fbp file.json` | MicroFlo sidecar graph manifest to bundle in `assets/` |
