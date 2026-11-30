@@ -25,11 +25,28 @@ System apps administer the **platform itself** — connectivity, energy, the spo
 
 ## 3. `net.rom` — connectivity manager
 
-Target of the `status.rom` NET zone tap (`launcher.md` §3.2). Single job: bearers.
+Target of the `status.rom` NET zone tap (`launcher.md` §3.2). Single job: connectivity, at three layers of abstraction — radios, IP bearers, and Reticulum interfaces.
 
-* **Views:** bearer list (LoRa / Wi-Fi / Cellular, each with live state from `sys/net/state` and `sys/radio/state`), Wi-Fi network browser + connect flow, cellular modem panel (radio power, APN, SIM state), LoRa mode (listen/active/off via `sys/radio/ctl`).
-* **Actions:** interface enable/disable and priority order → `sys/config/net.conf` (e.g. `prefer: wifi,cell,lora`); radio mode → `sys/radio/ctl` (`active` / `rxonly` / `off`).
-* **Credentials:** Wi-Fi passphrases ride a **one-shot control file** (written by the ROM, consumed and deleted by the host on read — the pairing-claim pattern, `utility.md` §10); hosts store them in their own keystore (NVS/keychain). Secrets are never written into `sys/config/` plain text (§5.13).
+* **Views:**
+  * **Radios** — per-radio power and mode: Wi-Fi and Bluetooth (`on | off`), LoRa (`on | rxonly | active | off`), Cellular (`on | stby | off`). Live state from `sys/radio/state`; writes `sys/radio/ctl` (`launcher.md` §2.2).
+  * **Bearers** — Wi-Fi network browser + connect flow, cellular modem panel (radio power, APN, SIM state), and the bearer priority order → `sys/config/net.conf` (e.g. `prefer: wifi,cell,lora`).
+  * **Reticulum** — the local RNS node's interface table (name, type, transport, enabled, live state from `sys/rns/state`) with add/edit/enable/disable → `sys/config/rns.conf` (§3.1). Config edits are requests honored on the host's next apply cycle — no immediacy (`utility.md` §7.6).
+* **Credentials:** Wi-Fi passphrases ride a **one-shot control file** (written by the ROM, consumed and deleted by the host on read — the pairing-claim pattern, `utility.md` §10); hosts store them in their own keystore (NVS/keychain). Secrets are never written into `sys/config/` plain text (§5.13), and RNS interface configs never contain identity keys — the node's identity stays in the Factotum/host keystore (`factotum-like.md`).
+
+### 3.1 RNS interface configuration (`sys/config/rns.conf`)
+
+ndb-style records, one per configured interface. The host validates, applies to its RNS node (reticulum-js / MicroReticulum), and persists the file:
+
+```text
+iface=auto type=AutoInterface enabled=yes
+iface=lille-oe type=TCPClient enabled=yes host=10.9.9.1 port=4965
+iface=rnode1 type=RNode enabled=yes port=/dev/ttyACM0
+iface=boat-ble type=BLE enabled=yes addr=E6:5F:01:AA:BB:CC
+```
+
+* **Known types** (normative set; unknown types are preserved verbatim, like unknown vCard properties — `pim.md` §3.2): `AutoInterface`, `TCPClient`, `TCPServer`, `Serial`, `RNode`, `BLE`, `Pipe`, `WebSocket` — the common RNS interface family. (`uxn-networking.md` maps several of these onto Console transports for *standalone* ROMs; this file configures the *host's* node.)
+* `enabled=no` keeps the record but brings the interface down; hosts report `state=down` in `sys/rns/state`.
+* **Radio coupling:** an interface whose transport radio is powered off reports `state=radio-down` until the radio returns, and RRCP drains prefer interfaces that are up — `power.rom` profiles gate the windows.
 
 ## 4. `power.rom` — energy & time manager
 

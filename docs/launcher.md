@@ -85,19 +85,32 @@ online:1
 * `signal`: Integer `0..4`
 * `online`: `1` (IP route available) or `0`
 
-### 2.2 `sys/radio/state` & `sys/radio/ctl`
+### 2.2 `sys/radio/state`, `sys/radio/ctl` & `sys/rns/state`
 
-* `sys/radio/state` (read-only):
+* `sys/radio/state` (read-only): one line per radio plus mesh telemetry:
 ```text
-lora:up
+wifi:on
+bt:off
+lora:active
+cell:stby
 peers:4
 rssi:-91
-mode:active
 
 ```
+`lora`: `on | rxonly | active | off`; `cell`: `on | stby | off`; `wifi` / `bt`: `on | off`. `peers` and `rssi` report LoRa/RNS mesh telemetry for the status strip (`HIG §6.1`).
 
+* `sys/radio/ctl` (write-only): accepts per-radio `key=value` lines (`wifi=on`, `bt=off`, `lora=active`, `cell=on`); the bare LoRa shorthand (`active`, `rxonly`, `off`) remains valid for the single-radio quick-toggle path.
 
-* `sys/radio/ctl` (write-only): Accepts `active`, `rxonly`, or `off`.
+* `sys/rns/state` (read-only): the local RNS node's effective view — written by the host from `sys/config/rns.conf` (`system-apps.md` §3.1):
+```text
+identity:3b7a1c9d0e2f4a6b8c0d2e4f6a8b0c2d
+ifaces:3
+iface=auto type=AutoInterface state=up peers=2
+iface=rnode1 type=RNode state=up bitrate=13629
+iface=boat type=TCPClient state=down
+
+```
+`state`: `up | down | radio-down | absent` — `radio-down` means the interface's transport radio is currently powered off (`sys/radio/ctl`).
 
 ### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
