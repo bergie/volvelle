@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning; initial baseline specification, counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
 * **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web/Desktop PWA shells)
-* **System Typography:** `/sys/fonts/atkinson-16.uf2` (proportional UI), `/sys/fonts/atkinson-mono-16.uf2` (tabular telemetry), `/sys/fonts/ceva-16.uf2` (display banners)
+* **System Typography:** canonical UFX companions under `/sys/fonts/` (`atkinson.uf1`, `atkinson-mono.uf1` — `8×8` cells with proportional width tables) plus the Standard/Large atlases from `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, half-major tile layout) for hosts that composite text themselves. Display face Ceva is pending regeneration (HIG §4.1).
 
 ---
 
@@ -167,7 +167,7 @@ watch:FORENOON
 
 ### 3.1 Geometry & Visual Layout (`W × 16`)
 
-`status.rom` occupies `y: 0..15` using `atkinson-mono-16.uf2` (8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Alt+Space` / `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered; `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
+`status.rom` occupies `y: 0..15` using the `atkinson-mono-8x16` atlas (`lib/atkinson-mono-8x16.tal`, 8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default; `Alt+Space` / `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered; `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1. On the M1 web host the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `/sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 ```text
 0123456789012345678901234567890123456789
@@ -290,7 +290,7 @@ Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` o
 
 
 2. **Typography & Producers:**
-* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using shared `/sys/font/*.uf2` 1-bit glyph bitmaps alongside 1-bit primitives (sparklines, progress bars, inverted pills).
+* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using the shared 1-bit glyph atlases (`lib/atkinson-*.tal`, half-major tile layout) or canonical `/sys/fonts/*.uf1` companions alongside 1-bit primitives (sparklines, progress bars, inverted pills).
 * Producers MUST write to `widget.pbm.tmp` and atomically rename via `/sys/fs/mv` so `launcher.rom` never reads a half-written frame.
 
 
@@ -327,7 +327,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 ```
 
-* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in `/sys/font/ceva-16.uf2`, vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
+* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, pending regeneration — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
 * **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `/sys/rrcp/spool/stat` and an optional single-line status note from `/sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.

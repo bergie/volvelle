@@ -156,7 +156,7 @@ my-utility/
 │   └── assemble.mjs
 ├── vendor/
 │   ├── vendor.json        # manifest of every vendored package & font
-│   └── <package>/...      # vendored sources, fonts (.uf2), and libraries, unmodified
+│   └── <package>/...      # vendored sources, fonts (.uf1), and libraries, unmodified
 └── bin/
     └── <utility>.mjs      # CLI entry for desktop/mobile/companion hosting
 ```
@@ -165,7 +165,7 @@ my-utility/
 
 - First-party packages (`@reticulum/*`, `dacar`, NoFlo, `rfed`, `signalk-*`) are distributed as signed rngit releases over Reticulum (npm as mirror).
 - `scripts/vendor.mjs` uses Node built-ins only, verifies signatures/SHA-256 hashes, copies files into `vendor/<name>/`, and updates `vendor/vendor.json` with `name`, pinned `version` (Kelvin degree for Volvelle packages, exact version for upstream), SPDX `license`, `source`, `sha256`, and `justification`.
-- Shared Uxntal libraries (`ui.tal`, `snarf.tal`, `manifest.tal`, `spool.tal`, `factotum.tal`) and `.uf2` fonts (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) are vendored under `vendor/` and included from `rom/`.
+- Shared Uxntal libraries (`ui.tal`, `snarf.tal`, `manifest.tal`, `spool.tal`, `factotum.tal`) and the font atlases (`atkinson-*.tal`) live under `lib/`; canonical `.uf1` font companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`) live under `vendor/volvelle-fonts/` and are included from `rom/`.
 - The platform (MicroFlo + firmware Varvara VM at `100K`) is not vendored; `README.md` names the platform Kelvin degree (`100K`).
 
 ### 6.7 Licensing (A8)
@@ -207,7 +207,7 @@ MUST follow `app.md` (`100K`):
 - Progressive enhancement across Compact (`320x240`, pure keyboard, no trackball), Regular (smartphone), and Large (laptop/desktop) tiers.
 - Chrome discipline: no persistent header, tag line, or footer; the per-view Acme command bar is summoned with `:`, and status feedback is transient toasts plus the invoked `status.rom` strip.
 - Per-view user-editable Acme command bars (`ui-tagline`) and the host-level 4096-byte `.snarf` clipboard (`ui-header`, `ui-list`, `ui-buffer`, `ui-modal`).
-- Typography using vendored `.uf2` bitmaps (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) with width-table text wrapping.
+- Typography using the shared font atlases (`lib/atkinson-*.tal`) and canonical `.uf1` companions with width-table text wrapping where provided.
 - Standalone-first direct reading/writing of plain-text files and Maildirs; asynchronous `spool/` usage; Factotum VFS calls with graceful lock/hide degradation when `factotum/` is absent.
 - Dirty-region redraws (`DIRTY_ROW`, `DIRTY_TAG`, etc.) to prevent full-screen e-ink flashes.
 
@@ -354,7 +354,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - `A39`: Multi-account isolation under `<working-root>/<account-id>/` + `accounts.tsv`.
 - `A40`: Read-only `spool/ctl` advertises routes and link status; absence indicates `[ STANDALONE ]`.
 - `A41`: Host graphs access Factotum via in-memory `factotum/*` platform components, never OS FUSE/VFS mounts.
-- `A42`: ROMs use the shared `ui.tal` / `snarf.tal` primitives and vendored `.uf2` font set (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) per `app.md` (`100K`).
+- `A42`: ROMs use the shared `ui.tal` / `snarf.tal` primitives and the shared font atlas set (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`) per `app.md` (`100K`).
 
 ## 14 External references
 
@@ -365,7 +365,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] `npm run check` passes with no `any` outside vendored boundaries.
 - [ ] `npm test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
 - [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`).
-- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, chrome hidden until invoked), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, vendored `.uf2` fonts, and dirty-region redraws.
+- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, chrome hidden until invoked), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
 - [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.json` (EUPL-1.2-compatible licences) are complete.

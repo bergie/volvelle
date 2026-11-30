@@ -95,11 +95,11 @@ Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`).
 
 ### 4.1 Canonical Font Families (Bitmap Atlases)
 
-All text rendering uses pre-rendered bitmap font atlases — vendored as Uxntal tile tables under `lib/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `ceva-16x16.tal`) and as `.uf2` under `/sys/fonts/` for hosts that composite text themselves. Source TTFs are vendored under `vendor/fonts/` (SIL OFL 1.1) so every atlas is reproducible with `scripts/ttf-to-atlas.py`:
+All text rendering uses pre-rendered bitmap font atlases — Uxntal tile tables under `lib/` (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and their `-mono` variants, bundled into `lib/volvelle-fonts.tal`), plus canonical UFX companions under `vendor/volvelle-fonts/` (`atkinson.uf1`, `atkinson-mono.uf1`) for hosts that composite text themselves. UFX sizes are closed — the extension implies the geometry (`uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`) — so only the Compact step has a UFX shape; Standard and Large ship as atlases only. Source TTFs are vendored under `vendor/fonts/` (SIL OFL 1.1) so every atlas is reproducible with `scripts/ttf-to-atlas.py`:
 
-1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default proportional UI typeface for lists, labels, dialogs, and prose reading. Line wraps are measured from the glyph width table — never assumed to be fixed-width.
+1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default UI typeface for lists, labels, dialogs, and prose reading. The shipped atlas is a fixed-pitch `8px` cell cut (wide glyphs clip to the cell); proportional advance widths ship in the canonical `.uf1` companions.
 2. **Atkinson Hyperlegible Mono (`atkinson-mono-8x16`):** Fixed-width typeface for `status.rom`, Acme command bars, tabular logs, coordinates, and code/text editors (`edit.rom`).
-3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists.
+3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists. Pending regeneration: the source TTF (`ceva-c2.ttf`) is not vendored and the shipped `ceva-16x16.uf2` raster is corrupt — do not render from it until the atlas is rebuilt.
 
 ### 4.2 Canonical Font Metrics (Normative)
 
@@ -110,7 +110,7 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 | **`0` Compact** | `8 × 8` | Atkinson cut at em 6, threshold 64 | `40 × 30` | shipped |
 | **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `40 × 15` | shipped |
 | **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `20 × 10` | shipped |
-| **Display (fixed, not a zoom step)** | `16 × 16` | `lib/ceva-16x16.tal` | `20 × 15` | shipped |
+| **Display (fixed, not a zoom step)** | `16 × 16` | `lib/ceva-16x16.tal` | `20 × 15` | pending (source TTF not vendored) |
 
 * **Cell-derived layout:** ROMs plan layouts in these cell coordinates and derive row/column counts from `Screen/width` and `Screen/height` read-backs — never from hardcoded pixel arithmetic.
 * **Grid alignment:** Line heights and row pitches stay multiples of `8 px` so headers, tag lines, and list rows align cleanly across all steps.

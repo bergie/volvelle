@@ -108,7 +108,7 @@ Every utility MUST support universal plain-text copy and paste through `.snarf`,
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
 
-Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `vendor/volvelle-fonts/` and included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space:
+Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `lib/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus canonical UFX companions (`.uf1`) under `vendor/volvelle-fonts/` for hosts that composite text themselves:
 
 | Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ Volvelle utilities share a pre-rasterized `.uf2` font family vendored under `ven
 | **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x24` |
 | **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
-- **Proportional wrapping:** When rendering `Atkinson Hyperlegible Next`, calculate line wraps by summing each glyph's width byte from the `.uf2` 256-byte width table against the pane's pixel width—never assume fixed 8px character widths for proportional prose.
+- **Proportional wrapping:** Where a UFX companion provides the 256-byte width table (canonical `.uf1`, Compact step), calculate line wraps by summing each glyph's width byte against the pane's pixel width. The Standard/Large cell atlases are fixed-pitch — never assume proportional advances from them.
 - **Grid alignment:** Keep line heights in multiples of 8px or 12px so headers, tag lines, and list rows align cleanly across fonts.
 
 ### 5.2 Color, themes, and two-tone legibility
@@ -131,7 +131,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 - `ui-header ( title* status* -- )`: Renders the transient inverted title/status bar — in the toast position or while chrome is invoked — with a Palm-style view/account trigger on the left and status badge (`[ LINK ]`, `[ STANDALONE ]`, `[ SNARFED ]`) on the right; never rendered as a persistent row.
 - `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Acme command line (summoned with `:` in Compact/Regular, persistent per pane in Large; `prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
 - `ui-list ( list-struct* -- )`: Virtualized scrolling list over `.tsv` or directory buffers with inverted selection bar and 1-column right-edge scrollbar track.
-- `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with `.uf2` width-table wrapping and `.snarf` clipboard hooks.
+- `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with width-table wrapping (where the UFX companion provides it) and `.snarf` clipboard hooks.
 - `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
 - `snarf-write ( addr* len* -- ok )` / `snarf-read ( buf* max* -- actual* )`: Bounded `.snarf` I/O helpers.
 
@@ -173,7 +173,7 @@ The metadata structure is canonical in **HIG §8**; register it as the **very fi
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
 - **Budget the `64 KB` address space.** Plan static allocations before adding atlases and buffers: a full 256-glyph `8x16` atlas costs ~`4 KB` (~`2 KB` at `8x8`; `16x24` and `16x16` display atlases ship as subsets), the `.snarf` buffer is `4096` bytes, and every bounded text/list buffer should stay ≤ `2 KB`. Keep total static buffers under ~`12 KB` beyond code so ROMs remain small and auditably static (HIG §7.5).
 - **Declare Forth-style stack signatures** `( before -- after )` on every routine.
-- **Generate `.uf2` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
+- **Generate `.uf1` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
 - **Verify non-UI logic headless via TAP** (`ok` / `not ok` to Console `0x18`, exit via `0x0f`) under `uxncli`.
 
 ## 9. Testing checklist
