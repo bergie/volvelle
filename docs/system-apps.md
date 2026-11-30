@@ -58,11 +58,17 @@ Target of the BAT / clock zone tap. Single job: energy policy and time behavior.
 
 ## 5. `spool.rom` — queue manager
 
-Target of the SPL zone tap / OPEN QUEUE quick action. Single job: the RRCP queue.
+Target of the SPL zone tap / OPEN QUEUE quick action. Single job: the RRCP queue — exploring it, reprioritizing it, and pruning it.
 
-* **Views:** route list with pending counts, grades, and ages (`sys/rrcp/spool/stat`, `spool/ctl`); per-route job list (`<seq>`, `schema`, age, grade, state); custody/tombstone log.
-* **Actions:** flush route or all (`sys/rrcp/spool/ctl` `flush`); promote a job's grade (writes a `spool/promote` control job — effective when the next drain window opens, §7.6); cancel/delete a pending job or purge completed/tombstoned entries (confirm modals).
-* **Honest display:** ages and grades always visible; `[ DEFERRED ]` marks payloads held in remote custody until an unmetered window; a "sync now" request never promises delivery (`utility.md` §7.6).
+* **Exploring views:**
+  * **Route list** — pending counts, byte totals, grades, and oldest age per route (`sys/rrcp/spool/stat`, `spool/ctl`).
+  * **Job list** — per route: `<seq>`, `schema`, grade, age, size, state; sorted grade-then-age, paginated (`app.md` §4.4), with type-to-filter and command-bar filters (`schema:`, `state:`, `grade:`).
+  * **Job detail** — full inspection of the plain-text `<seq>.msg` (headers + body, the §7.6 format) plus its custody trail, without leaving the ROM; `Plumb` hands the raw file to `reader.rom` when it is long. Because spool items are plain text, nothing in the queue is opaque.
+  * **Tombstone log** — dead jobs with reasons, filterable and purgeable.
+* **Reprioritizing:** grade edits write a `spool/grade` control job (`seq=…`, `grade=0..3`) — effective when the next drain window opens (no immediacy, `utility.md` §7.6). Grades gate draining: a job drains when its grade ≤ the window's available grade (`rrcp/Drain` `availGrade`) — `0 flash` (next window, any link), `1 routine` (any available link), `2 low` (cheap/mesh links preferred), `3 bulk` (unmetered only). Verbs operate per job or per route (`Promote route`, `Demote to bulk`).
+* **Removing:** cancel/delete a pending job, and purge tombstoned entries — both behind confirm modals (destructive, HIG §7.3). Deletion removes the `.msg` from the spool directory on the user's behalf, exercising the same consume-by-delete authority as the host drain (single-writer rule 1, `utility.md` §7.6).
+* **Honest display:** ages and grades always visible; `[ DEFERRED ]` marks payloads held in remote custody until an unmetered window; a "sync now" request never promises delivery.
+* **Deep links:** opened at a specific route or job via the open-request contract (`app.md` §7.6).
 
 ## 6. `settings.rom` — platform preferences (the remainder only)
 
