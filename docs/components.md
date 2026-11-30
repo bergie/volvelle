@@ -107,7 +107,7 @@ Every component is a single-purpose action verb operating on bounded C++ slots (
 | rns/DialLink | destination (Str), close (Bang) | open (Bang), poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), layer (Int: 0..5), error (Bytes) | Opens outbound encrypted link, runs identify(), exchanges 0x02 capabilities. |
 | rns/AcceptLink | closeSlot (Int) | poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), error (Bytes) | Accepts inbound identified links into slot 1..4. |
 | rns/SendPacket | link (Int) | data (Bytes, max 465 B) | delivered (Int slot), error (Bytes) | Sends bounded datagram over active link slot and emits delivered on proof. |
-| rns/ReceivePacket | — | poll (Bang) | link (Int), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from MicroReticulum/reticulum-js ring buffer. |
+| rns/ReceivePacket | — | poll (Bang) | link (Int), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from [MicroReticulum](https://github.com/attermann/microreticulum)/reticulum-js ring buffer. |
 | rns/SendResource | link (Int) | ref (Str blob name) | sentBytes (Int), totalBytes (Int), done (Str ref), error (Bytes) | Streams blobs/<ref> over link as a Reticulum Resource. |
 | rns/ReceiveResource | — | poll (Bang) | link (Int), peerHash (Str), ref (Str blob name), error (Bytes) | Writes completed inbound Reticulum Resource into blobs/<ref>. |
 | rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Int: 0=0, 1=A, 2=G, 3=W) | mode (Int: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |

@@ -381,7 +381,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 14 External references
 
-- `app.md` (`100K`), `factotum-like.md` (`100K`), `components.md` (`100K`) — sibling documents in this repository; `varvara.md` (`80K`) — local offline copy of the [Varvara spec](https://wiki.xxiivv.com/site/varvara.html) in the agent context library; [Drifblim](https://git.sr.ht/~rabbits/drifblim) (pinned); [FBP Protocol 2](https://flowbased.github.io/fbp-protocol/) (`2.0.0-alpha.1`); [Dacar](https://github.com/bergie/dacar) (`1.0`); [RRCP](https://github.com/bergie/rrcp); [reticulum-js](https://reticulum.js.org/) (pinned); [NoFlo](https://noflojs.org/); [MicroFlo](https://microflo.org/); [fbp-spec](https://github.com/flowbased/fbp-spec).
+- `app.md` (`100K`), `factotum-like.md` (`100K`), `components.md` (`100K`) — sibling documents in this repository; `varvara.md` (`80K`) — local offline copy of the [Varvara spec](https://wiki.xxiivv.com/site/varvara.html) in the agent context library; [Drifblim](https://git.sr.ht/~rabbits/drifblim) (pinned); [FBP Protocol 2](https://flowbased.github.io/fbp-protocol/) (`2.0.0-alpha.1`); [Dacar](https://github.com/bergie/dacar) (`1.0`); [RRCP](https://github.com/bergie/rrcp); [reticulum-js](https://reticulum.js.org/) (pinned); [MicroReticulum](https://github.com/attermann/microreticulum); [NoFlo](https://noflojs.org/); [MicroFlo](https://microflo.org/); [fbp-spec](https://github.com/flowbased/fbp-spec).
 
 ## 15 Acceptance checklist
 
