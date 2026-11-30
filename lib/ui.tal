@@ -396,8 +396,18 @@ JMP2r
 	&tl-done
 	( scrollbar: lists paginate rather than free-scroll — app.md §4.4 )
 	&tl-sb-done
+POP2r
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1
+
+( redraw only the list widget after a cursor move — app.md §6: a
+  cursor move repaints the bounded content region, never the screen )
+@ui/list-rows-redraw ( -- )
+	.ui-zp/focus* LDZ2 #0000 EQU2 ?&lrr-done
+	.ui-zp/focus* LDZ2 LDA #07 NEQ ?&lrr-done
+	.ui-zp/focus* LDZ2 ui/draw-one
+	&lrr-done
+JMP2r
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1 &tl-prev $1 &tl-new $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
@@ -696,8 +706,10 @@ JMP2r
 		;&v-step LDA ;&p-step LDA2 LDA #01 SUB LTH ?&sl-ok   ( sel' < count-1 ? )
 		;&p-step LDA2 LDA #01 SUB ;&v-step STA
 		&sl-ok
+		;&p-step LDA2 INC2 LDA ;&tl-prev STA       ( prev = old sel )
 		;&v-step LDA ;&p-step LDA2 INC2 STA        ( store at list+1 )
-		#02 ui/mark-dirty
+		;&tl-new STA                                ( new = sel' )
+		#04 ui/mark-dirty
 		JMP2r
 
 	&step-num                    ( focus*, type )
