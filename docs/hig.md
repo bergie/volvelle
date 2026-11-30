@@ -63,6 +63,7 @@ These conditions are the **normative tier definitions** for the whole doc set (`
 * **Full-Screen Ownership:** The foreground ROM owns the entire `Screen/width × Screen/height` canvas except the `status.rom` strip while that strip is shown. Window borders, title bars, and persistent toolbars — including persistent headers and tag lines — are prohibited on Compact and Regular displays. System chrome (the `status.rom` strip and per-view command bars) stays **hidden until invoked** with `Alt+Space` / `Softkey 2` (hold) (§5.2); the host may implement the strip as a resident VM whose viewport is simply not composited while hidden.
 * **No Continuous Animations:** Blinking cursors, animated spinners, and ticking second hands are forbidden. Progress is shown via discrete step counters (`[2/5]`) or static status labels (`SYNC`).
 * **Partial Refresh Alignment:** On e-ink hosts, UI region redraws align to `8 px` horizontal boundaries where possible to minimize partial-update ghosting.
+* **Paginate, Don't Scroll:** Line-oriented views paginate instead of free-scrolling (`app.md` §4.4): one page flip = one bounded content-region redraw; text editors and caret-stream surfaces are the exception.
 
 ### 2.3 Graphical Surface, Not a TUI
 
@@ -150,6 +151,7 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | `Alt + Backspace` | `Controller/key` `#7f` (`Delete`) | `Delete` |
 | `Alt + Enter` | `Controller/button` `#02` (`B` / Plumb) | Secondary Click / `Alt+Enter` |
 | `Alt + Q` | `Controller/key` `#1b` (`Esc`) | `Esc` |
+| `Volume Up / Down` (rocker, where fitted) | `Controller/key` `#0e` / `#0f` (PageUp / PageDown — Volvelle-assigned, like the softkeys) | `PageUp` / `PageDown` |
 | `Tab`, `Enter`, `Backspace`, printable `0x20–0x7e` | Delivered verbatim | Same key |
 | `Ctrl` (T-Deck Max) | **Not present** — the Max keyboard has only `Alt` and `Sym`. `Ctrl` chords are desktop/PWA Tier B conveniences; on the Max every `Ctrl`-chord action MUST also be reachable through the ROM's menu (`Alt+<letter>`) or a tag verb (§5.3). | `Ctrl` |
 
@@ -173,6 +175,7 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 | Chord | Action | Behavior |
 | --- | --- | --- |
 | **`Up / Down / Left / Right`** | Move Selection / Cursor | Navigates list items, widget focus, or text cursor. |
+| **`PageUp` / `PageDown` / `Space` / `b`** | Page Navigation | Paginated views flip one page (`app.md` §4.4); `Space`/`b` page only in read-only paginated views — `TEXT` fields and filterable lists keep typing/type-to-filter. The volume rocker synthesizes PageUp/PageDown (§5.1). |
 | **`Tab` / `Shift+Tab`** | Focus Traversal | Moves focus sequentially across interactive `lib/ui.tal` controls. |
 | **`Enter` (`#0d`)** | Primary Action | Activates focused button, toggles checkbox, or opens selected list/spool entry. |
 | **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
@@ -187,7 +190,7 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 
 * Every interactive `lib/ui.tal` widget supports both keyboard focus and pointer/touch activation (`Mouse/state`).
 * **Minimum Touch Target:** `24 × 24` px on touch-capable displays (or full row height `≥ 16 px` across full screen width on Compact `320×240`).
-* **Tap vs. Long-Press:** Movement `≤ 6 px` and duration `< 400 ms` (`24` frames) registers as primary tap (`Select/Activate`); duration `≥ 400 ms` with no drag opens the context menu (`Copy Paste Clear Plumb`), giving touch parity with the `Ctrl` chords; any vertical drag beyond `6 px` locks to scrolling.
+* **Tap vs. Long-Press:** Movement `≤ 6 px` and duration `< 400 ms` (`24` frames) registers as primary tap (`Select/Activate`); duration `≥ 400 ms` with no drag opens the context menu (`Copy Paste Clear Plumb`), giving touch parity with the `Ctrl` chords; any vertical drag beyond `6 px` locks to scrolling — in paginated views (`app.md` §4.4), a completed vertical drag flips one page instead.
 
 ---
 

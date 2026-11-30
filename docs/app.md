@@ -27,6 +27,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 - **Suspended, not exited.** The host may suspend, terminate, or restart the ROM at any moment (§7.4): persist state on every mutation so the next launch restores the exact prior view — and give the user one obvious escape hatch back to a clean first-launch state.
+- **Paginate, don't scroll.** The primary target is e-ink: line-oriented views page instead of free-scrolling, so a flip is one bounded redraw (§4.4); editors and caret-stream surfaces are the exception.
 
 ## 3. Screen size and progressive enhancement
 
@@ -70,7 +71,8 @@ Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04
 
 | Action | Binding | Behaviour |
 | --- | --- | --- |
-| Move selection / cursor | `Up` / `Down` / `Left` / `Right` | Moves list cursor or text caret; scrolls viewport smoothly. On the Max the host synthesizes arrows from `Alt+H/J/K/L` (HIG §5.1); printable keys are never movement — they type-to-filter (HIG §5.3). |
+| Move selection / cursor | `Up` / `Down` / `Left` / `Right` | Moves list cursor or text caret; pages or steps the viewport (§4.4 — never smooth per-line scrolling on e-ink). On the Max the host synthesizes arrows from `Alt+H/J/K/L` (HIG §5.1); printable keys are never movement — they type-to-filter (HIG §5.3). |
+| Page up / page down | `PageUp` / `PageDown`; `Space` / `b` in paginated read-only views (§4.4) | Flips one page in paginated views; the volume rocker synthesizes PageUp/PageDown on the Max and Android (HIG §5.1). `TEXT` fields and filterable lists keep typing (HIG §5.3). |
 | Activate / open | `Enter` | Opens selected item, toggles checkbox, or executes active Acme tag command. |
 | Back / dismiss | `Esc` | Closes modal overlay, exits tag-line edit mode, or pops view stack. |
 | Cycle focus / switch account | `Tab` / `Shift+Tab` | Cycles focus between panes/fields; `Alt+1..9` or the account picker (menu / command bar) switches accounts (`internet` / `winlink`). |
@@ -105,6 +107,16 @@ Every utility MUST support universal plain-text copy and paste through `.snarf`,
   - In a **list / table view**: copies the primary value of the highlighted row (e.g., destination hash, message ID, URL, or line text).
 - **Feedback:** On successful write to `.snarf`, briefly show `[ SNARFED ]` as a transient inverted badge at the top-right of the content area until the next key/timer tick.
 
+### 4.4 Pagination, not scroll
+
+The primary target has an e-ink panel: free-form scrolling means continuous partial refreshes, ghosting, and power for no benefit. Line-oriented views therefore **paginate**; a page flip is one bounded redraw of the content region (§6 dirty discipline), aligned to the 8 px grid (HIG §2.2).
+
+- **Scope:** readers, message bodies, lists, tables, settings forms, and any other line-oriented content page instead of scrolling. Exceptions: caret-stream surfaces — text editors (`ui-buffer`, `edit.rom`) and live logs — scroll freely with dirty-row redraws.
+- **Geometry:** rows per page derive from the viewport read-back (`Screen/height` minus chrome) at the active font step (HIG §4.2); recompute on resize and zoom changes.
+- **Keys:** `PageUp` / `PageDown` always page. In paginated **read-only** views, `Space` pages down and `b` pages up (less-style). Precedence: `TEXT` fields and filterable lists keep typing and type-to-filter (HIG §5.3) — use PageUp/PageDown there. On the Max and Android the volume rocker synthesizes PageUp/PageDown (`Controller/key` `#0e`/`#0f`, Volvelle-assigned like the softkeys; HIG §5.1).
+- **Orientation:** since there is no scrollbar, show position: a `page N/M` badge in the transient header or a 1-cell right-edge page rail; jumping is available via the command bar (e.g. `Goto 12`).
+- **Helpers:** paging helpers (page computation, flip-and-redraw, `N/M` badge, key dispatch) will land in `lib/ui.tal`; until then ROMs implement the §4.4 grammar directly.
+
 ## 5. Typography, themes, and visual style
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
@@ -132,7 +144,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 Utilities assemble their UI from small, zero-allocation Uxntal primitives using static structs:
 - `ui-header ( title* status* -- )`: Renders the transient inverted title/status bar — in the toast position or while chrome is invoked — with a Palm-style view/account trigger on the left and status badge (`[ LINK ]`, `[ STANDALONE ]`, `[ SNARFED ]`) on the right; never rendered as a persistent row.
 - `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Acme command line (summoned with `:` in Compact/Regular, persistent per pane in Large; `prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
-- `ui-list ( list-struct* -- )`: Virtualized scrolling list over `.tsv` or directory buffers with inverted selection bar and 1-column right-edge scrollbar track.
+- `ui-list ( list-struct* -- )`: Line-oriented list over `.tsv` or directory buffers with inverted selection bar and page-oriented navigation (§4.4): paging with a `N/M` indicator and a 1-cell right-edge page rail replacing the scrollbar track. Paging helpers in `lib/ui.tal` are planned; ROMs implement the §4.4 grammar directly until they land.
 - `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with width-table wrapping (where the UFX companion provides it) and `.snarf` clipboard hooks.
 - `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
 - `snarf-write ( addr* len* -- ok )` / `snarf-read ( buf* max* -- actual* )`: Bounded `.snarf` I/O helpers.
@@ -220,4 +232,5 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 - [ ] (direct-networking apps only) Console transport request: connect/close via `addr`/`mode`/`exec`, `type` byte ignored, `[ OFFLINE ]` on dead status bytes, standalone fallback when the extension is absent, request string built from user configuration only
 - [ ] Suspend/kill-and-relaunch restores view, selection, scroll, zoom, and entered fields; absent, corrupt, or stale-format state files fall back to defaults without wedging the boot
 - [ ] Escape hatch (`New` / `Home` / `Clear`-style) returns UI state to first-launch defaults in one action, resets state only, and never deletes user data
+- [ ] Paginated views: page size derives from viewport and font step, `PageUp`/`PageDown`/`Space`/`b` and the volume rocker (where fitted) all page, `N/M` indicator shown; editors and logs scroll freely with clean dirty-row redraws
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests

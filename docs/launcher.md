@@ -48,6 +48,7 @@ To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboa
 | `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → shows/hides the `status.rom` strip and toggles keyboard focus between VM #2 and VM #1 | Toggle system chrome (HIG §5.2) |
 | `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `sys/roms/lock.rom` | Immediate warm lock & sleep card |
 | Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
+| `Volume Up / Down` (rocker, where fitted) | `PageUp` / `PageDown` keys | `Controller/key` `#0e` / `#0f` (Volvelle-assigned, HIG §5.1) | Pagination in the focused VM (`app.md` §4.4) |
 | Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
 
 ### 1.4 Console Transport Fulfillment (Volvelle Host Extension, `100K`)

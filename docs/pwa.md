@@ -35,6 +35,7 @@ The generated app behaves as follows:
 - Works fully offline: the service worker precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
 - Bridges the `.snarf` clipboard to `navigator.clipboard` where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
 - Persists per-app window geometry (where the browser allows) in OPFS alongside the ROM's own state file, so relaunch returns to the same window at the same point (`app.md` §7.4).
+- Pagination keys: `PageUp`/`PageDown` and less-style `Space`/`b` page from the keyboard (`app.md` §4.4); browsers cannot intercept the volume rocker, so on touch phones a completed vertical swipe flips the page (HIG §5.4).
 
 ## App metadata: what to put in the ROM
 
