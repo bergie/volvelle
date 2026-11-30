@@ -1,1 +1,4 @@
 dist/
+.DS_Store
+calculator.state
+examples/gallery-state.kv
