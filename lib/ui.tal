@@ -333,11 +333,21 @@ JMP2r
 	;&tl-count LDA #00 EQU ?&tl-done
 	( visible rows: viewport rows minus this widget's row, minus the
 	  bottom bar row — lists never paint into the chrome; capped at )
-	( ten rows for the window arithmetic )
-	.Screen/height DEI2 ui/rows-of NIP #01 SUB ;&vrow LDA SUB DUP
-	#0a LTH ?&tl-cap-go
-	POP #0a
-	&tl-cap-go ;&tl-cap STA
+	( the visible cap: the last relative row the list may paint â
+	  the viewport band minus the bar, clamped to the next widget's
+	  row so the list never paints into a sibling )
+	.Screen/height DEI2 ui/rows-of NIP #01 SUB ;&vrow LDA SUB #01 SUB
+	;&tl-cap STA
+	STH2kr #000c ADD2 LDAk #00 EQU ?&tl-cap-noext
+	#000c ADD2 INC LDA ;&tl-nxt STA
+	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB
+	DUP #80 AND ?&tl-cap-done
+	;&tl-cap LDA GTH ?&tl-cap-done
+	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB ;&tl-cap STA
+	!&tl-cap-done
+	&tl-cap-noext
+	POP2
+	&tl-cap-done
 	( the text column shrinks by the scrollbar gutter when the bar shows )
 	;&tl-count LDA ;&tl-cap LDA GTH ?&tw-bar
 	;&w-fit LDA !&tw-go
@@ -392,22 +402,22 @@ JMP2r
 	( track: dotted rule, color 2, down the gutter's left cell center )
 	;&tl-sb LDA #00 SWP ui/col-px .ui-zp/cell-w LDZ #01 SFT #00 SWP ADD2
 	;&vrow LDA #00 SWP ui/row-px
-	;&tl-cap LDA #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2
+	;&tl-cap LDA #01 ADD #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2
 	#02 draw/dotcol
-	( thumb: height = cap*cap/count, offset = top*(cap-th)/(count-cap) )
-	;&tl-cap LDA #00 SWP DUP2 MUL2 ;&tl-count LDA #00 SWP DIV2
+	( thumb: height = rows*rows/count, offset = top*(rows-th)/(count-rows) )
+	;&tl-cap LDA #01 ADD DUP2 MUL2 ;&tl-count LDA #00 SWP DIV2
 	DUP #00 EQU ?&tl-thumb1
 	!&tl-thumb-go
 	&tl-thumb1 POP #0001
 	&tl-thumb-go ;&tl-th STA
-	;&tl-top LDA #00 SWP ;&tl-cap LDA #00 SWP ;&tl-th LDA #00 SWP SUB2 MUL2
-	;&tl-count LDA #00 SWP ;&tl-cap LDA #00 SWP SUB2 DIV2
+	;&tl-top LDA #00 SWP ;&tl-cap LDA #01 ADD ;&tl-th LDA #00 SWP SUB2 MUL2
+	;&tl-count LDA #00 SWP ;&tl-cap LDA #01 ADD SUB2 DIV2
 	;&vrow LDA #00 SWP ADD2 ;&tl-sb2 STA2
 	;&tl-sb LDA ;&tl-sb2 LDA2 ;&tl-th LDA #01 draw/fill-cell
 	&tl-sb-done
 	POP2r
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-sb $1 &tl-sb2 $2 &tl-th $1
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1 &tl-sb2 $2 &tl-th $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
