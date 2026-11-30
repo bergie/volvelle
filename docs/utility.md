@@ -299,7 +299,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - `node --test` covering schemas, graphs with adapter doubles, `rrcp-spool`/`rrcp-sync` conformance, deterministic `.rom` assembly, and standalone `uxncli`/`uxnemu` execution without `spool/ctl` or `factotum/`.
 
 ### 7.12 States every view must handle
-- Loading, empty, error, offline/standalone (`[ STANDALONE ]`), and stale states. Connection/spool status is **never a persistent on-screen row**: it appears in the invoked `status.rom` strip (`Alt+Space`), in transient toasts on state change, and as the `[ STANDALONE ]` badge when `spool/ctl` is absent.
+- Loading, empty, error, offline/standalone (`[ STANDALONE ]`), and stale states. Connection/spool status is **never a persistent on-screen row**: it appears in the invoked `status.rom` strip (`Alt+Space`), in transient toasts on state change, and as the `[ STANDALONE ]` badge when `spool/ctl` is absent. Capability-gated features render their unavailable state — disabled verb with a toast (`app.md` §7.5) — whether the service was never present or dropped mid-session.
 
 ### 7.13 Capability-based spool routing & `host-link`
 - `rrcp-spool` dispatches `spool/out/` jobs to local NoFlo adapters when bound on the current host (phone/laptop), or wraps them in RRCP envelopes with attenuated Dacar provenance tokens and forwards them over Reticulum (`host-link`) to a paired companion when running on a constrained device (T-Deck Max).
@@ -352,6 +352,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D22 | Multi-account utilities isolate accounts in `<working-root>/<account-id>/` and tag `spool/out/` jobs with `account:`. |
 | D23 | Varvara (`80K`), the Volvelle specifications and platform (one `100K` layer, cooling together), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
 | D24 | Suspend-anywhere persistence: ROMs persist UI state on every mutation and restore it on launch; state validation never wedges the boot path; an unconfirmed escape hatch resets UI state, never data; hosts restore window geometry where they own windows (`app.md` §7.4). |
+| D25 | Graceful degradation ladder: every feature declares the host capability it needs (bare files, spool, factotum, sys tree, console transport); absent capabilities remove or visibly disable features — never break, hang, or fake success — and standalone remains the product (`app.md` §7.5). |
 
 ## 13 Assumptions (A1–A42)
 

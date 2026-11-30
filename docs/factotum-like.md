@@ -41,7 +41,7 @@ The host binds an attenuated @reticulum/dacar capability token to the ROM's fact
  * A ROM may optionally pass a narrower Dacar token via cap=<token> during session setup to attenuate its own privileges further (e.g., scoping a commit signature to a single repository), but can never escalate beyond its launcher-bound intersection.
  * When minting or signing tokens destined for remote smart-hosts (such as UUCP/RNCP batch jobs), factotum embeds the three-party provenance chain (user, device, author, rom_sha256) into the Dacar caveats so remote nodes can enforce provenance-aware authorization.
 ## 3. Virtual Filesystem Namespace (factotum/)
-All paths under factotum/ (relative to the ROM's working directory) are synthetic files served by the host runtime via Varvara's File device (0xa0).
+All paths under factotum/ (relative to the ROM's working directory) are synthetic files served by the host runtime via Varvara's File device (0xa0). The mount is optional: hosts without Factotum simply omit the directory, and ROMs MUST treat a failed factotum/ctl read as an empty capability set and degrade accordingly (app.md §7.5).
 factotum/
 ├── ctl              # Read-only ndb listing of public keys & capabilities visible to this ROM
 ├── clone            # Read-only session allocator; returns 2-hex-digit session ID (e.g., "00\n")

@@ -24,7 +24,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
 - **Simple, descriptive naming.** ROM slugs use plain lowercase English words naming what the app is or does (`reader`, `logbook`, `weather`) — no cutesy, metaphor-stacked, or obscure names (HIG §1.1).
 - **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and the `sys/plumb` service — never mega-ROMs (HIG §1.2).
-- **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
+- **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly — host services are a feature ladder to discover (§7.5), never a requirement to assume.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 - **Suspended, not exited.** The host may suspend, terminate, or restart the ROM at any moment (§7.4): persist state on every mutation so the next launch restores the exact prior view — and give the user one obvious escape hatch back to a clean first-launch state.
 - **Paginate, don't scroll.** The primary target is e-ink: line-oriented views page instead of free-scrolling, so a flip is one bounded redraw (§4.4); editors and caret-stream surfaces are the exception.
@@ -209,6 +209,22 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 
 **The escape hatch.** Every ROM exposes one discoverable action that returns UI state to first-launch defaults without touching user data: the editor opens a new empty file, the file manager returns to its home directory, a form utility clears all entered fields — via a menu binding, command-bar verb, or context-menu entry reachable in one action (HIG §1.3). The hatch resets **state, never data**; it runs unconfirmed, while irreversible *data* destruction still requires confirmation (HIG §7.3).
 
+### 7.5 Capability discovery and graceful degradation
+
+Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usable in a bare `uxnemu`/`uxn11` where nobody processes spools, `factotum/` does not exist, the `sys/` tree is absent, and the Console transport extension (§7.3) is missing. Host services are a **feature ladder** the ROM discovers at runtime, never a requirement it assumes:
+
+| Capability present | Unlocks |
+|---|---|
+| Working-directory files only (bare Varvara) | The core loop — read, browse, draft, compose, edit — plus locally queued jobs |
+| `spool/ctl` | Async host adapters and mesh delivery, routes and link status (`utility.md` §7.6) |
+| `factotum/` | Signatures, seals, capability attenuation (`factotum-like.md`) |
+| `sys/` tree | Plumb dispatch, font-scale signal, system telemetry (`launcher.md` §2) |
+| Console exec extension | Direct byte-stream transports (§7.3) |
+
+- **Discover once, cache, re-check on failure.** At reset, probe each capability (read `spool/ctl`, read `factotum/ctl`, attempt a `sys/` read) and cache the verdict in zero-page; while active, re-check at the §6 polling budget or immediately when an operation fails, so a dropped link or vanished service transitions the UI to `[ OFFLINE ]` / `[ STANDALONE ]` instead of erroring.
+- **Absent capability means the feature is unavailable — visibly.** Hide or disable the verbs that need it, with a one-tap explanation (`[ QUEUED: NO SPOOLER ]`, `[ LOCKED: NO FACTOTUM ]`); never crash, hang, render a blank view, or fake success. Features queue where semantics allow: spool jobs written to `spool/out/` simply wait for a spooler (`utility.md` §7.6); sealed content stays listed but unopenable.
+- **Standalone is the product, not a fallback.** The core loop must be worth using with zero host services; anything that cannot degrade — a feature with no standalone story — needs explicit justification in the bundle README (`utility.md` §8 capability profiles), and usually belongs in the host graph rather than the ROM.
+
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
@@ -227,7 +243,7 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 - [ ] Universal `.snarf` copy/cut/paste (`Ctrl+C`/`X`/`V` and `Snarf` tag verb; menu bindings on the Max) works in inputs, readers, and lists up to 4096 bytes
 - [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
 - [ ] Nordic letters render from the shared atlases (e.g. a list row showing `Lille ø`), and unsupported Latin-1 falls back to `?`
-- [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
+- [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present, every capability-gated feature visibly unavailable (badges, disabled verbs) rather than breaking, and capability loss while running transitioning cleanly per §7.5
 - [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`) — the bundle Kelvin degree lives in the signed manifest, not the metadata strings
 - [ ] (direct-networking apps only) Console transport request: connect/close via `addr`/`mode`/`exec`, `type` byte ignored, `[ OFFLINE ]` on dead status bytes, standalone fallback when the extension is absent, request string built from user configuration only
 - [ ] Suspend/kill-and-relaunch restores view, selection, scroll, zoom, and entered fields; absent, corrupt, or stale-format state files fall back to defaults without wedging the boot
