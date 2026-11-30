@@ -175,6 +175,8 @@ my-utility/
 
 ### 6.8 README and AGENTS requirements
 
+The bundle is designed for disassembly: source, assembled ROM and symbols, graphs, schemas, and this README ship together so a user can understand, repair, or extend the utility without its author online — off-grid, there is no tech support.
+
 `README.md` MUST contain: problem statement; capability profile (standalone vs. Factotum vs. host/companion adapters); run instructions (bare `uxnemu`, desktop/mobile, companion pairing); working directory layout; spool table; default per-view Acme command bars and key map; Factotum `needs=` line; Assumptions, Deviations, and Platform requests; target platform degree (`100K`); and vendoring instructions.
 
 ## 7 Architecture

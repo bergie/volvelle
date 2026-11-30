@@ -215,7 +215,7 @@ The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https
 
 ### 7.5 Capability discovery and graceful degradation
 
-Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usable in a bare `uxnemu`/`uxn11` where nobody processes spools, `factotum/` does not exist, the `sys/` tree is absent, and the Console transport extension (§7.3) is missing. Host services are a **feature ladder** the ROM discovers at runtime, never a requirement it assumes:
+Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usable in a bare `uxnemu`/`uxn11` where nobody processes spools, `factotum/` does not exist, the `sys/` tree is absent, and the Console transport extension (§7.3) is missing. Host services are a **feature ladder** the ROM discovers at runtime, never a requirement it assumes — design for descent: as energy, links, and host services fall away, the app scales down cleanly toward the standalone core instead of failing, using only the resources actually available (§6):
 
 | Capability present | Unlocks |
 |---|---|
