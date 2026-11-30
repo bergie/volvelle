@@ -15,7 +15,9 @@
 ( Dispatch calls the manifest entry's own routine, so actions are plain )
 ( ( -> ) labels in the ROM. menubar/key returns 0 for keys it does not )
 ( consume so the ROM can handle everything else. Editing the visible )
-( arrangement - Acme-style, persisted per view - is planned. )
+( arrangement - Acme-style, persisted per view - is planned. Words )
+( render in the ink blend #01 by default; a ROM that gives the bar a )
+( dark chrome fill stores #00 into menubar/blend for light-on-dark. )
 
 @menubar/cat $2
 @menubar/w $2
@@ -26,6 +28,7 @@
 @menubar/cw $1
 @menubar/ch $1
 @menubar/count $1
+@menubar/blend $1
 @menubar/vis-n $1
 @menubar/vis $10
 @menubar/x0 $10
@@ -45,6 +48,7 @@
 	#0000 ;menubar/cat STA2
 	#00 ;menubar/vis-n STA
 	#00 ;menubar/prev STA
+	#01 ;menubar/blend STA
 	#01 menubar/set-scale
 	JMP2r
 
@@ -255,7 +259,7 @@
 	;menubar/gi LDA2 #30 SFT2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 	;menubar/dx LDA2 .Screen/x DEO2
 	;menubar/y0 LDA2 .Screen/y DEO2
-	#01 .Screen/sprite DEO
+	;menubar/blend LDA .Screen/sprite DEO
 	JMP2r
 	&g-not0
 		DUP #01 NEQ ?&g-not1
@@ -264,11 +268,11 @@
 		;menubar/gi LDA2 #40 SFT2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 		;menubar/dx LDA2 .Screen/x DEO2
 		;menubar/y0 LDA2 .Screen/y DEO2
-		#01 .Screen/sprite DEO
+		;menubar/blend LDA .Screen/sprite DEO
 		( second tile computed from gi: hosts need not implement addr read-back )
 		;menubar/gi LDA2 #40 SFT2 #0008 ADD2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 		;menubar/y0 LDA2 #0008 ADD2 .Screen/y DEO2
-		#01 .Screen/sprite DEO
+		;menubar/blend LDA .Screen/sprite DEO
 		JMP2r
 		&g-not1
 			POP
@@ -280,10 +284,10 @@
 				;menubar/gi LDA2 #0030 MUL2 ADD2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 				;menubar/dx LDA2 .Screen/x DEO2
 				;menubar/y0 LDA2 ;menubar/gk LDA #00 SWP #0008 MUL2 ADD2 .Screen/y DEO2
-				#01 .Screen/sprite DEO
+				;menubar/blend LDA .Screen/sprite DEO
 				;menubar/gi LDA2 #0030 MUL2 #0018 ADD2 ;menubar/atlas LDA2 ADD2 .Screen/addr DEO2
 				;menubar/dx LDA2 #0008 ADD2 .Screen/x DEO2
-				#01 .Screen/sprite DEO
+				;menubar/blend LDA .Screen/sprite DEO
 				;menubar/gk LDA INC ;menubar/gk STA
 				;menubar/gk LDA #03 LTH ?&g2-loop
 			JMP2r

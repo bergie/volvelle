@@ -18,7 +18,30 @@
 		{
 			"id": "ui-gallery",
 			"name": "Volvelle Gallery",
-			"description": "Widget gallery showcasing the Volvelle UI framework"
+			"description": "Widget gallery showcasing the Volvelle UI framework",
+			"menus": [
+				{
+					"name": "Main",
+					"verbs": [
+						{
+							"binding": "Alt+D",
+							"label": "Dump KV"
+						},
+						{
+							"binding": "Alt+R",
+							"label": "Reset"
+						},
+						{
+							"binding": "Alt+T",
+							"label": "Zoom"
+						},
+						{
+							"binding": "Alt+Q",
+							"label": "Quit"
+						}
+					]
+				}
+			]
 		}
 	]
 }
