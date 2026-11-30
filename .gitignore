@@ -2,3 +2,8 @@ dist/
 .DS_Store
 calculator.state
 gallery-state.kv
+platform/web/build/
+platform/web/roms/
+platform/web/apps/
+platform/web/test/manifest-fixture.rom
+platform/web/test/manifest-fixture.rom.sym
