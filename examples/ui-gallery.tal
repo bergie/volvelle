@@ -26,6 +26,9 @@
 	&down-y* $2 ( Pointer down Y )
 	&last-y* $2 ( Previous frame Y for scroll delta )
 	&ctx-open $1 ( 1 = bottom contextual action bar active )
+	&font-scale $1 ( Active font zoom step: 0 compact 8x8, 1 standard 8x16, 2 large 16x24 )
+	&cell-w $1 ( Active cell width in px: 8 / 8 / 16 )
+	&cell-h $1 ( Active cell height in px: 8 / 16 / 24 )
 
 |0100 ( -> )
 	;meta #06 DEO2
@@ -79,6 +82,12 @@ BRK
 	#01 .System/state DEO
 BRK
 
+@on-zoom ( -> )
+	( demo hook for the three-step font zoom, HIG §4.3; the Tier-A
+	  host intercepts Alt+T and drives ui/set-scale directly )
+	ui/scale-cycle
+BRK
+
 ( --- 7-Widget Showcase Descriptor Table --- )
 ( 12-byte descriptors: type row col width val* sub* key* pad )
 
@@ -102,11 +111,12 @@ BRK
 	01 07 00 28 =hdr-list 0000 0000 0000
 	@w-list 07 08 01 26 =val-list 0000 0000 0000
 
-	( 7. HEADER + BUTTONS: Action triggers )
+	( 7. HEADER + BUTTONS: Action triggers + the three-step font zoom demo )
 	01 0c 00 28 =hdr-actions 0000 0000 0000
-	@w-btn1 06 0d 01 0b =btn-save =on-save 0000 0000
-	@w-btn2 06 0d 0d 0b =btn-reset =on-reset 0000 0000
-	@w-btn3 06 0d 19 0b =btn-quit =on-quit 0000 0000
+	@w-btn1 06 0d 01 09 =btn-save =on-save 0000 0000
+	@w-btn2 06 0d 0b 07 =btn-reset =on-reset 0000 0000
+	@w-btn3 06 0d 13 06 =btn-quit =on-quit 0000 0000
+	@w-btn4 06 0d 1a 06 =btn-zoom =on-zoom 0000 0000
 
 	00
 
@@ -141,7 +151,7 @@ BRK
 ( --- Chrome & Labels --- )
 
 @title-str "Volvelle 20 "Widget 20 "Gallery 00
-@hints-str "Tab 20 "Next 20 20 "Space 20 "Act 20 20 "^S 20 "Dump 20 20 "^Q 20 "Quit 00
+@hints-str "Tab 20 "Next 20 20 "Space 20 "Act 20 20 "^S 20 "Dump 20 20 "^Q 20 "Quit 20 20 "^T 20 "Zoom 00
 @dump-path "gallery-state.kv 00
 
 @hdr-inputs "1-5: 20 "CORE 20 "INPUT 20 "WIDGETS 00
@@ -152,6 +162,7 @@ BRK
 @btn-save "Dump 20 "KV 00
 @btn-reset "Reset 00
 @btn-quit "Quit 00
+@btn-zoom "Zoom 00
 
 @msg-saved "Dumped 20 "to 20 "gallery-state.kv 00
 @msg-reset "Widgets 20 "reset 20 "to 20 "defaults 00
@@ -163,11 +174,10 @@ BRK
 
 @meta
 	00 ( version )
-	"Volvelle 20 "Gallery 0a
-	"bergie 0a
-	"2025-11-28 0a
-	"Widget 20 "gallery 20 "showcasing 20 "the 20 "Volvelle 20 "UI 20 "framework 0a
-	00
+	"Volvelle 20 "Gallery 00
+	"bergie 00
+	"2025-11-28 00
+	"Widget 20 "gallery 20 "showcasing 20 "the 20 "Volvelle 20 "UI 20 "framework 00
 	02
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
