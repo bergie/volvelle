@@ -45,7 +45,7 @@ No RMS gateway response on 7102.5 kHz USB after 3 retries.
 
 ## 4. Urgency Normalization
 
-The ingress layer normalizes protocol-specific urgent indicators into the notification's `level` plus a boolean **trigger** flag, so downstream policy (§5, §6) is protocol-independent. Producer mappings (normative for the comms stack, `comms.md` §8.1):
+The ingress layer normalizes protocol-specific urgent indicators into the notification's `level` plus a boolean **trigger** flag, so downstream policy (§5, §6) is protocol-independent. Producer mappings (normative for the comms stack, `comms.md` §7):
 
 | Producer | Urgent indicator |
 |---|---|

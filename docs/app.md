@@ -119,23 +119,6 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 - **Orientation:** since there is no scrollbar, show position: a `page N/M` badge in the transient header or a 1-cell right-edge page rail; jumping is available via the command bar (e.g. `Goto 12`).
 - **Helpers:** paging helpers (page computation, flip-and-redraw, `N/M` badge, key dispatch) will land in `lib/ui.tal`; until then ROMs implement the §4.4 grammar directly.
 
-### 7.7 Audio policy
-
-* **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in non-visual output is the host-owned attention actuator (`notifications.md` §6 — piezo, speaker, LED, or screen flash depending on platform), deliberately outside the Varvara Audio device so alerts work even when no app is driving audio.
-* **Audio is an app capability, not a system service.** Only apps that legitimately produce audio as part of their experience — a media player, voice memo, voice call, or a game with sound effects — produce audible output.
-* **Every audio-capable app ships a silent option.** A visible sound on/off control (menu binding or settings field, persisted like any state, §7.4) is part of the app's declared surface; audio-capable apps also go quiet while the global `sys/alert` mode is `silent` (`notifications.md` §5), and degrade silently when the host offers no audio at all (§7.5).
-* **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
-* **Varvara Audio device:** defined by Varvara (`80K`) but not part of the Volvelle app surface today; an app with a genuine in-ROM use must declare it as a deviation and still degrade silently when the device is absent.
-
-### 7.8 Terminal front-end (`uxncli`)
-
-Some applications have a natural terminal form — the text-centric managers especially: the editor and the spool manager are the prime examples. Developers should **think about a Console front-end at design time** and add one where the workflow is line-native; apps that are inherently graphical (games, viewers, the lock screen) need not.
-
-* **One binary, two front-ends, selected at reset** — never a separate TUI build. Detection: read `Screen/width` before registering vectors; `0x0000` means headless — register **only** the Console vector and never write to `Screen`, `Controller`, or `Mouse` again (the `edit` repository specification §9 is the reference pattern).
-* **Render as ANSI/VT100:** enter the alternate screen, probe size with a cursor-position report (default 80×24), and mirror the graphical layout at cell granularity using the same layout functions. The design spirit carries over: terminals are monochrome, so the two-tone discipline (HIG §3) applies literally, system sounds stay silent (§7.7), and pagination follows §4.4 where the view is line-oriented.
-* **Input:** bytes arrive via the Console vector with type `0x1` (raw mode is a host-wrapper concern, non-normative), argv via §7.6; escape sequences require a small decoder state machine. Terminal resize is a re-probe chord, never assumed.
-* **Shared contracts:** both front-ends read/write the same state files, `.snarf`, spool jobs, plumb targets, and deep-link keys; exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — the `$VISUAL` blocking-session path. Host-service absence degrades per §7.5 exactly as in the graphical front-end.
-
 ## 5. Typography, themes, and visual style
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
@@ -252,6 +235,23 @@ Hosts, other ROMs, and plain command lines can open a ROM straight to a piece of
 - **`open` file (Volvelle hosts).** Hosts write the same request into the working root — translated from `sys/plumb` messages or `volvelle://<slug>/open?...` URIs — atomically, and deliver it at boot or on a file-change wake (`launcher.md` §2.8, §3.3).
 
 Handling is identical for both transports: consume at reset (and on wake for the file form), apply the keys the ROM understands, and **delete the `open` file**; ignore unknown keys. The request wins for the opened content over §7.4 state restoration (the reader opens at page N, not last page); afterwards state persists normally. A missing or malformed request is silently skipped — normal launch. Writing deep links happens via `sys/plumb` (HIG §5.3; format in `launcher.md` §2.8): when `sys/plumb` is absent (bare Varvara, §7.5), the verb toasts `[ NO PLUMB ]` and the ROM continues standalone — nothing queues, since delivery needs a live host.
+
+### 7.7 Audio policy
+
+* **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in non-visual output is the host-owned attention actuator (`notifications.md` §6 — piezo, speaker, LED, or screen flash depending on platform), deliberately outside the Varvara Audio device so alerts work even when no app is driving audio.
+* **Audio is an app capability, not a system service.** Only apps that legitimately produce audio as part of their experience — a media player, voice memo, voice call, or a game with sound effects — produce audible output.
+* **Every audio-capable app ships a silent option.** A visible sound on/off control (menu binding or settings field, persisted like any state, §7.4) is part of the app's declared surface; audio-capable apps also go quiet while the global `sys/alert` mode is `silent` (`notifications.md` §5), and degrade silently when the host offers no audio at all (§7.5).
+* **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
+* **Varvara Audio device:** defined by Varvara (`80K`) but not part of the Volvelle app surface today; an app with a genuine in-ROM use must declare it as a deviation and still degrade silently when the device is absent.
+
+### 7.8 Terminal front-end (`uxncli`)
+
+Some applications have a natural terminal form — the text-centric managers especially: the editor and the spool manager are the prime examples. Developers should **think about a Console front-end at design time** and add one where the workflow is line-native; apps that are inherently graphical (games, viewers, the lock screen) need not.
+
+* **One binary, two front-ends, selected at reset** — never a separate TUI build. Detection: read `Screen/width` before registering vectors; `0x0000` means headless — register **only** the Console vector and never write to `Screen`, `Controller`, or `Mouse` again (the `edit` repository specification §9 is the reference pattern).
+* **Render as ANSI/VT100:** enter the alternate screen, probe size with a cursor-position report (default 80×24), and mirror the graphical layout at cell granularity using the same layout functions. The design spirit carries over: terminals are monochrome, so the two-tone discipline (HIG §3) applies literally, system sounds stay silent (§7.7), and pagination follows §4.4 where the view is line-oriented.
+* **Input:** bytes arrive via the Console vector with type `0x1` (raw mode is a host-wrapper concern, non-normative), argv via §7.6; escape sequences require a small decoder state machine. Terminal resize is a re-probe chord, never assumed.
+* **Shared contracts:** both front-ends read/write the same state files, `.snarf`, spool jobs, plumb targets, and deep-link keys; exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — the `$VISUAL` blocking-session path. Host-service absence degrades per §7.5 exactly as in the graphical front-end.
 
 ## 8. Authoring and tooling discipline
 

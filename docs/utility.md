@@ -353,7 +353,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 - Encapsulated inside `host-link` (`0x02` capabilities, `0x47`/`0x49`/`0x4A` send, `0x48` status, `0x17` rejections, `0x20`–`0x29` read-only signatures/schemas; gaps `P1`–`P6`).
 
-## 12 Decided (D1–D23)
+## 12 Decided (D1–D27)
 
 | # | Decision |
 |---|---|

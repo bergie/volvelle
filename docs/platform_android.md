@@ -69,7 +69,7 @@ values/strings.xml        app_name from ROM metadata
 
 ## App metadata: what to put in the ROM
 
-The generator reads the standard `|0100` metadata block (`;meta #06 DEO2`, `uxn-app.md` §7.1):
+The generator reads the standard `|0100` metadata block (`;meta #06 DEO2`, `app.md` §7.1):
 
 - **Package ID & App Name** — Metadata name drives `app_name` and defaults `applicationId` to `org.volvelle.<id>` (overridable with `--package-id`).
 - **Version** — Metadata date string (`YYYY-MM-DD`) converts into a monotonic integer `versionCode` (e.g. `20251128`) and `versionName`.

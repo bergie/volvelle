@@ -65,7 +65,7 @@ finish-args:
 
 When a user pins or installs a ROM inside Volvelle (from `launcher.rom`, an RRCP spool, or an opened `.rom` file), `volvelle-host` creates a native host `.desktop` entry without leaving the sandbox:
 
-1. **Extract ROM metadata (`|0100`, `;meta #06 DEO2`, `uxn-app.md` §7.1)** — Reads the ROM's name, summary (Volvelle degree `57` fourth string, falling back to Hundred-Rabbits subtitle), and tag `83` (`24×24` 2bpp Varvara `.chr`, 144 bytes), rendering the bitmap to a 128×128 PNG `GBytesIcon` (or monogram fallback).
+1. **Extract ROM metadata (`|0100`, `;meta #06 DEO2`, `app.md` §7.1)** — Reads the ROM's name, summary (Volvelle degree `57` fourth string, falling back to Hundred-Rabbits subtitle), and tag `83` (`24×24` 2bpp Varvara `.chr`, 144 bytes), rendering the bitmap to a 128×128 PNG `GBytesIcon` (or monogram fallback).
 2. **Request user confirmation (`PrepareInstall`)** — Calls `org.freedesktop.portal.DynamicLauncher.PrepareInstall` over D-Bus with the app name, `GBytesIcon`, and target desktop ID (`org.volvelle.Shell.<id>.desktop`). The host desktop displays a native confirmation prompt and returns a one-time `token`.
 3. **Register launcher (`Install`)** — Calls `DynamicLauncher.Install` with the `token` and a generated `.desktop` payload whose `Exec=` line invokes:
 ```ini
