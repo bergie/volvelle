@@ -99,7 +99,7 @@ All text rendering uses pre-rendered bitmap font atlases — Uxntal tile tables 
 
 1. **Atkinson Hyperlegible Next (`atkinson-8x16`):** Default UI typeface for lists, labels, dialogs, and prose reading. The shipped atlas is a fixed-pitch `8px` cell cut (wide glyphs clip to the cell); the UFX companions carry proportional advance widths.
 2. **Atkinson Hyperlegible Mono (`atkinson-mono-8x16`):** Fixed-width typeface for `status.rom`, Acme command bars, tabular logs, coordinates, and code/text editors (`edit.rom`).
-3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists. Shipped as a `16 × 16` atlas cut at em 15 (`lib/ceva-16x16.tal`) with canonical companions `ceva.uf2` (`16×16`) and `ceva.uf3` (`24×24`, em 23, host large-display rasters); no `.uf1` — the face is decorative, not a text step. Note: Ceva c2 is a **unicase** font (`H` and `h` share a letterform), and its FreeType mono-hinting is broken — cuts must use the `aa`/`ss` rasterizer modes, never `mono`.
+3. **c-base Ceva (`ceva-16x16`):** Display typeface reserved strictly for signature system screens (`lock.rom` clock, splash headers, section banners). Never use Ceva for body text or dense lists. Shipped as a `16 × 16` atlas cut at em 14, threshold 112 (`lib/ceva-16x16.tal`) with canonical companions `ceva.uf2` (`16×16`) and `ceva.uf3` (`24×24`, em 23, host large-display rasters); no `.uf1` — the face is decorative, not a text step. Note: Ceva c2 is a **unicase** font (`H` and `h` share a letterform), and its FreeType mono-hinting is broken — cuts must use the `aa`/`ss` rasterizer modes, never `mono`.
 
 ### 4.2 Canonical Font Metrics (Normative)
 
