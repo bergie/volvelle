@@ -13,7 +13,7 @@ These guidelines describe how to write Varvara ROMs that:
 
 ### Kelvin versioning (`100K`)
 
-- Everything Volvelle follows **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications and platform, which ship together as one `100K` (`0064`) layer and cool together $<$ utility bundles (`128K`).
+- Everything Volvelle follows **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward **`0K`** (frozen forever, zero breaking changes). A supporting component is always strictly cooler than anything it supports: Varvara `80K` $<$ Volvelle specifications and platform, which ship together as one `100K` (`0064`) layer and cool together $<$ utility bundles (`128K`). Nothing has been released or battle-tested yet, so the degrees are deliberately hot and provisional: specifications change in place until first release, and cooling applies only from there (`utility.md`).
 - Declare Varvara `80K` in metadata field `56` (`0050`) and the target Volvelle platform degree in metadata field `57` (`0064`).
 
 ## 2. Core principles

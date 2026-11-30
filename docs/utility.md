@@ -7,8 +7,8 @@ A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI),
 
 ### Kelvin versioning (`100K`)
 
-Specifications, the Volvelle platform component set, and utility bundles use **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything starts at a somewhat high temperature:
-- **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is cut, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
+Specifications, the Volvelle platform component set, and utility bundles use **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything deliberately starts — and stays — at a somewhat high temperature: degrees are provisional while unreleased, specifications change in place at their current temperature, and only a released, battle-tested degree is immutable.
+- **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is released, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
 - **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
 - **Utilities:** Start at `128K` and count down in integer Kelvin degrees, declared in the signed manifest's `version=<degree>K` line (ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`), staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
 
