@@ -9,7 +9,7 @@ export function getComponent() {
 	const c = new Component({
 		description: 'Emits the latched value on every trigger',
 		inPorts: {
-			value: { datatype: 'all', control: true, description: 'Value to emit (Bool, Int, Byte, or Str)' },
+			value: { datatype: 'all', control: true, description: 'Value to emit (Bool, Int, or Str)' },
 			trigger: { datatype: 'bang', description: 'Fire the constant' },
 		},
 		outPorts: {

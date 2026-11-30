@@ -17,7 +17,7 @@ export function getComponent() {
 		inPorts: {
 			record: { datatype: 'all', control: true, default: {}, description: 'Record to update (latched)' },
 			key: { datatype: 'string', control: true, default: '', description: 'Field name (latched)' },
-			value: { datatype: 'all', description: 'Field value (Bool, Int, Byte, Str, or Bytes)' },
+			value: { datatype: 'all', description: 'Field value (Bool, Int, Str, or Bytes)' },
 		},
 		outPorts: {
 			record: { datatype: 'object', description: 'Updated MsgPack map' },

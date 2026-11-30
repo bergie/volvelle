@@ -12,7 +12,7 @@ export function getComponent() {
 		forwardBrackets: { in: ['out'] },
 		inPorts: {
 			reset: { datatype: 'bang', description: 'Clear the last-emitted memory' },
-			in: { datatype: 'all', description: 'Bool, Int, Byte, or Str packets to deduplicate' },
+			in: { datatype: 'all', description: 'Bool, Int, or Str packets to deduplicate' },
 		},
 		outPorts: {
 			out: { datatype: 'all', description: 'Packets that differ from the last emitted value' },
@@ -46,7 +46,7 @@ export function getComponent() {
 
 /**
  * Structural equality for the scalar packet types DropRepeat carries
- * (Bool, Int, Byte, Str).
+ * (Bool, Int, Str).
  *
  * @param {unknown} a
  * @param {unknown} b
@@ -55,7 +55,7 @@ export function getComponent() {
 function packetEquals(a, b) {
 	if (a === b) return true
 	if (typeof a === 'number' && typeof b === 'number') {
-		// Int/Byte comparisons: NaN never repeats
+		// Int comparisons: NaN never repeats
 		return Number.isNaN(a) && Number.isNaN(b)
 	}
 	return false
