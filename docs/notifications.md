@@ -1,0 +1,81 @@
+# Volvelle Notifications & Alerting Specification (`100K`)
+
+* **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
+* **License:** CC0-1.0
+* **Scope:** The platform-level notification contract: the `notify/` Maildir, urgency normalization, UI surfaces, global alert modes, and the piezo buzzer policy. Wire transports and per-app producers are specified elsewhere (`comms.md` `volvelle.notify`, app-specific ingress graphs); this document defines what every host and ROM can rely on.
+
+## 1. Principles
+
+* **Hosts decide, ROMs render.** To preserve deep sleep and avoid waking Uxn VMs on every background radio packet, all notification and buzzer decisions execute in the **host ingress layer** immediately after writing to `notify/`, `mail/`, `chat/`, or any app-owned inbox. ROMs never cold-boot in the background to process alerts (`comms.md` §1).
+* **Plain files.** A notification is a small UTF-8 text file — same shape everywhere, parsable with the ROM's existing flat `key: value` reader (`utility.md` §7.6).
+* **Visual first, audible second.** Every alert must be fully usable with the buzzer disabled and on e-ink (badges, counters, inversion). Sound is a progressive enhancement gated by the global alert mode, never the sole carrier (HIG §3).
+* **User sovereignty** (`factotum-like.md` §1): alert policy defaults protect the user from noise and third parties; the owner can always mute, re-enable, or re-route — nothing restricts what the user runs on their own machine.
+
+## 2. Notification Files (`notify/`)
+
+Notifications live in a well-known Maildir in each ROM's working root, following the single-writer rules (`utility.md` §7.6): the **host writes** complete files into `notify/new/` (atomically, staging + `sys/fs/mv`), the **foreground ROM consumes** them by moving to `notify/cur/` or deleting.
+
+Format — flat `key: value` headers, blank line, UTF-8 body, final `--end--`, under 2048 bytes:
+
+```text
+schema: platform/notify
+id: 20261201-070412-9b12
+level: error
+source: boat-pi
+ts: 2026-12-01T07:04:12Z
+title: Winlink connection failed
+action: to=winlink-sync
+
+No RMS gateway response on 7102.5 kHz USB after 3 retries.
+--end--
+```
+
+* **`level`** (required): `info` | `warn` | `error` — drives urgency normalization (§4) and rendering (inversion, `[ ALERT ]` glyphs; never color alone, HIG §3).
+* **`source`** (required): originating node slug or ROM id.
+* **`title`** (required): one-line subject, ASCII-sanitized for strip rendering.
+* **`action`** (optional): open-request parameters for deep linking (`app.md` §7.6, `launcher.md` §2.8) — `key=value` pairs such as `to=mail path=mail/winlink/new/...`; `level: error` vessel alerts commonly carry `to=buzz` style cues instead (producer's choice; unknown keys ignored).
+* Remote-origin notifications must be **signature-verified by the host** (Factotum, `factotum-like.md`) before they are written; local producers (plumber delegation failures, custody events) are inherently trusted.
+
+## 3. Surfaces
+
+* **`status.rom` strip:** the unread `notify/new/` count renders in the SPL zone alongside spool counts (or as a CTX transient alert on arrival), per HIG §6.1's minimum-information rule; arrival raises the strip automatically on hosts implementing the file-change wake (`launcher.md` §3.3).
+* **`launcher.rom`:** actionable notifications render as badge rows on the homescreen; activating one executes the `action` via `sys/plumb` and consumes the file (move to `cur/`).
+* **`lock.rom`:** the bulletin strip shows the newest notification title (`launcher.md` §5.1).
+* **App ROMs:** render their own `notify/` Maildir inline where it is task-relevant (e.g. `mail.rom` surfacing custody failures), using the §5.12 states of `utility.md`.
+
+## 4. Urgency Normalization
+
+The ingress layer normalizes protocol-specific urgent indicators into the notification's `level` plus a boolean **trigger** flag, so downstream policy (§5, §6) is protocol-independent. Producer mappings (normative for the comms stack, `comms.md` §8.1):
+
+| Producer | Urgent indicator |
+|---|---|
+| Meshtastic | literal `BEL` (`0x07`) in message text |
+| LXMF | explicit alert field in MsgPack `fields`, or `0x07` in content/title |
+| Email | `X-Priority: 1`, `Importance: high`, or `[URGENT]` / `[ALERT]` in `Subject:` |
+| Winlink | B2F `Precedence: Z` (Flash) or `O` (Immediate) |
+| Chat channels | direct `@mention` of the user's name/callsign, or `0x07` from a non-muted peer |
+| Local system | `level: warn` / `level: error` notifications |
+
+## 5. Global Alert Modes (`sys/alert`)
+
+A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, toggled from `status.rom` / `launcher.rom`:
+
+| Mode | Behavior |
+|---|---|
+| `normal` | Buzzes on `vip` senders/channels and any normalized trigger unless the sender/channel is `mute` (per-contact `alert:` setting, `comms.md` §2.1) |
+| `watch` (passage / night watch) | Suppresses normal mentions and standard triggers; buzzes only on `vip` senders, Winlink Flash (`Z`), or `level: error` vessel alerts |
+| `silent` (sleep / airplane) | Piezo disabled completely; visual badges and counters update only |
+
+## 6. Buzzer Policy (`sys/buzz`)
+
+* **Execution:** the piezo runs on a non-blocking hardware timer/PWM task owned by the host (Web Audio / vibration where the platform permits, `pwa.md`); it never blocks a VM or the ingress layer.
+* **ROM requests:** a ROM may request an alert by writing a cadence name (`chime`, `urgent`, `alarm`) to the write-only `sys/buzz` control file; the host honors it only according to the active global mode (§5) and per-contact `alert:` settings.
+* **Cadences:**
+
+| Cadence | Pattern | Used for |
+|---|---|---|
+| `chime` | 60 ms single pulse | VIP DM, `@mention`, or incoming `0x07` in `normal` mode |
+| `urgent` | 80 ms × 2 double-chirp | Winlink `Z/O` precedence, `level: warn`, or `vip` message during `watch` |
+| `alarm` | 200 ms × 3 triple-pulse | `level: error` — critical vessel telemetry, anchor alarm, hardware fault |
+
+* **Silent success emits nothing:** actions whose effect is visibly self-evident (a local ROM switch, an OS window opening) produce no notification and no buzz; only delegated-off-device or failed actions notify (§2, `comms.md` §6.3).

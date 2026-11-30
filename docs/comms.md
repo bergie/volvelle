@@ -1,0 +1,288 @@
+# Volvelle Communications, Messaging & Notification Producers (`100K`)
+
+* **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
+* **License:** CC0-1.0
+* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), NoFlo/MicroFlo host graphs (ingress bridges), RRCP spool jobs, JSON Schemas
+* **Scope:** Multi-identity contacts, Mail (`mail.rom`), Chat & Group Channels (`chat.rom`), Reader-to-Reply (`reader.rom`), RRCP Media Triage, host plumber routing, and the `volvelle.notify` producer. System notification files, alert modes, and the buzzer are the platform contract in `notifications.md`.
+
+---
+
+## 1. Architectural Principles
+
+1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
+2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **RFC 5322 Maildir** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
+3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody.
+4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `bulk` priority queues and wait in shore/boat custody until an unmetered broadband link is active, while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
+
+---
+
+## 2. Shared Identity & Multi-Endpoint Contacts (`contacts/`)
+
+Contacts represent **people or services**, while individual network addresses are ordered **routes** attached to that entity.
+
+### 2.1 Source Markdown Format (`contacts/<slug>.md`)
+Authored and synced in plain Markdown + frontmatter (compatible with Obsidian/Syncthing):
+
+```markdown
+---
+name: Anna
+slug: anna
+alert: vip                      # vip | trigger | mute (default: trigger)
+routes:
+  - proto: lxmf
+    label: handheld
+    addr: 7a3f9c1204b8e110a94d2f0188c3e412
+    prefer: 1
+  - proto: lxmf
+    label: boat-node
+    addr: 9b120e44f1a7c302d8e51109a4b7c201
+    prefer: 2
+  - proto: sms
+    label: nz-sim
+    addr: "+64210000000"
+    prefer: 3
+  - proto: ap
+    label: fediverse
+    addr: "@anna@anna.example"
+    prefer: 4
+  - proto: email
+    label: personal
+    addr: anna@example.fi
+    prefer: 1
+  - proto: winlink
+    label: ham
+    addr: OH1XXX@winlink.org
+    prefer: 2
+---
+
+Notes about Anna...
+```
+
+### 2.2 Compiled Uxn Lookup Table (`contacts/index.tsv`)
+To keep Uxn ROMs free of YAML parsing within their 64 KB RAM budget, the host file watcher compiles `contacts/*.md` into a flat tab-separated index whenever a contact file changes (a host-materialized table, `utility.md` §7.6):
+
+```text
+slug	name	alert	proto	label	addr	prefer
+anna	Anna	vip	lxmf	handheld	7a3f9c1204b8e110a94d2f0188c3e412	1
+anna	Anna	vip	lxmf	boat-node	9b120e44f1a7c302d8e51109a4b7c201	2
+anna	Anna	vip	sms	nz-sim	+64210000000	3
+anna	Anna	vip	ap	fediverse	@anna@anna.example	4
+anna	Anna	vip	email	personal	anna@example.fi	1
+anna	Anna	vip	winlink	ham	OH1XXX@winlink.org	2
+```
+
+* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `contacts/<slug>.md` or append the route to an existing contact.
+
+---
+
+## 3. Formal Correspondence: `mail.rom` & Per-Account Maildirs
+
+`mail.rom` handles subject-threaded, multi-recipient correspondence across **three daily accounts** (two standard IMAP/SMTP accounts and one Winlink radio/telnet account). LXMF is excluded from `mail.rom` to remain aligned with the Reticulum ecosystem's conversational IM model (`chat.rom`).
+
+### 3.1 Directory Layout (`mail/`)
+```text
+mail/
+├── accounts.md              # Account definitions, addresses, signatures, alert defaults
+├── personal/                # IMAP Account 1
+│   ├── {cur,new,tmp}/
+│   ├── sent/
+│   └── archive/
+├── work/                    # IMAP Account 2
+│   ├── {cur,new,tmp}/
+│   ├── sent/
+│   └── archive/
+├── winlink/                 # Winlink Account (<CALLSIGN>@winlink.org)
+│   ├── {cur,new,tmp}/
+│   └── sent/
+├── media/                   # Deferred or dithered attachments referenced by relative path
+└── outbox/                  # Outbound RFC 5322 files staged for RRCP ingestion
+```
+
+### 3.2 Canonical Message Format & Extensions
+Messages are stored as standard RFC 5322 plain-text/Markdown `.eml` files with Volvelle routing and attachment headers:
+
+```text
+From: bergie@iki.fi
+To: anna@example.fi
+Subject: Passage weather window
+Date: Tue, 01 Dec 2026 09:00:00 +1300
+Message-ID: <20261201090000.8f2a@volvelle>
+X-Volvelle-Account: personal
+X-Volvelle-Priority: routine
+X-Volvelle-Attachments: grib-tasman.grb (420 KB, deferred, bundle:rrcp-991a)
+
+Plain-text / Markdown body...
+```
+
+### 3.3 Transport Bridges & Custody Topology
+
+#### A. Two IMAP/SMTP accounts (shore gateway ⇄ RRCP ⇄ handheld)
+* **Ingress (shore → handheld):**
+  * A shore NoFlo/Node worker watches both IMAP accounts (`IDLE` / `CONDSTORE`), strips HTML bloat into clean Markdown (preserving links and `alt` text), and enqueues RFC 5322 bundles into the `mail/personal` and `mail/work` RRCP queues (graph-side `rrcp/Enqueue` — payloads ride as RRCP items/Resources, not ROM-facing spool files).
+  * **Link-tier staging:** headers and the first 4 KB of plain-text body ship at `routine` priority across all links. Attachments exceeding 16 KB (and raw HTML parts) are split into separate `bulk` RRCP bundles held in shore custody until unmetered broadband is active.
+  * **On-demand fetch:** selecting `Fetch` on a deferred attachment in `mail.rom` writes a tiny control job (`schema: mail/promote`, `bundle: rrcp-991a`) promoting that bundle from `bulk` to `flash` priority.
+* **Egress (handheld → shore → SMTP):**
+  * `mail.rom` writes composed messages to `mail/outbox/` and hands them to RRCP addressed to the shore node. Once the shore node ACKs RRCP custody, the local copy moves to `<account>/sent/`, and the shore bridge submits via SMTP MSA (`msmtp`/Postfix) and appends to IMAP `Sent`.
+* **Bidirectional flag sync:** moving a message from `new/` to `cur/` or `archive/` emits a lightweight RRCP flag-sync op (`\Seen`, `Archive`) so upstream IMAP state stays consistent across the T-Deck Max, phone, and laptop.
+
+#### B. Winlink account (boat `pat` router ⇄ RRCP ⇄ handheld)
+* **Ingress & egress custody:** Winlink traffic routes between the handheld and the boat's Linux host running `pat` (which interfaces with the HF transceiver and onboard network).
+* **Network-end transport state machine (NoFlo + `pat`):** the boat host monitors `@meri-imperiumi/signalk-internet` connectivity state:
+  1. **Internet available (Starlink / shore Wi-Fi / LTE):** triggers `pat connect telnet` immediately when outbound mail arrives in the boat's `mail/winlink` spool route, plus a periodic background poll (default: every 30 minutes).
+  2. **Offshore / no internet:** **never keys up the HF rig automatically on message compose.** Outbound messages remain safely in boat RRCP custody until either:
+     * a scheduled HF propagation window fires (e.g., `07:00` and `19:00` UTC), or
+     * the user explicitly triggers `Sync WL2K` from `mail.rom` (writing a `flash` control job, `schema: mail/winlink-sync`, with optional preferred RMS callsign/frequency).
+     * executes `pat connect varahf` against the selected or nearest reachable RMS gateway (ranked via Signal K `navigation.position`).
+
+### 3.4 `mail.rom` UI (320×240 e-ink)
+* **Account filter tabs (`Alt+1`–`Alt+4` menu bindings, `app.md` §4.1):** `[All]` `[Pers]` `[Work]` `[WL2K]`; printable digits keep type-to-filtering the list (HIG §5.3).
+* **Two-line list density:**
+  * Line 1: unread dot + resolved contact name + account tag (`[P]`, `[W]`, `[WL]`) + compact timestamp.
+  * Line 2: subject line + attachment/deferred indicator (`[GRIB 420K]`).
+* **Reader view:** collapsible headers, folded quoted replies (`> ...`), and the softkey bar: `Reply` | `ReplyAll` | `Archive` | `Fetch` | `Plumb` | `SyncWL2K`.
+* **Composer handoff:** `Compose` and `Reply` generate a pre-filled RFC 5322 draft in `mail/tmp/` and plumb `to: edit` with `path:` + `return: mail` (`app.md` §7.6).
+* **Pagination:** list and reader page per `app.md` §4.4 (`Space`/`b`, rocker); the reader view is a paginated document view, not a scroller.
+
+---
+
+## 4. Instant & Channel Messaging: `chat.rom`
+
+`chat.rom` unifies **1:1 direct messages**, **store-and-forward channels**, and **live-presence rooms** into a single contact-centric conversation interface.
+
+### 4.1 Storage Layout (`chat/`)
+To avoid inode churn and slow directory scans on constrained flash filesystems, `chat.rom` uses **append-only per-thread TSV logs** so the ROM can seek directly to the tail (last 4 KB) in milliseconds:
+
+```text
+chat/
+├── threads.tsv              # Index: slug | type(dm|channel|live) | name | last_ts | unread | alert_mode | default_route
+├── <slug>/
+│   ├── log.tsv              # Append-only: ts | dir(in|out) | proto | route_label | sender | status | text
+│   └── media/               # Optional dithered images or deferred media pointers
+└── outbox/                  # Outbound message drop files for local daemons / RRCP
+```
+
+* **`log.tsv` columns:**
+  * `ts`: Unix epoch seconds
+  * `dir`: `in` or `out`
+  * `proto`: `lxmf`, `sms`, `ap`, `xmpp`, `matrix`, `mesh`, `rrc`, `irc`, `nanochat`
+  * `route_label`: contact endpoint label (e.g., `handheld`, `nz-sim`) or channel identifier
+  * `sender`: empty/`me` for 1:1 DMs; resolved contact name or raw callsign/nick for group threads
+  * `status`: `pending` → `sent` → `propagated` → `delivered` | `failed`
+  * `text`: single-line UTF-8 message body (`\n` escaped as `\n`, tabs as `\t`)
+
+### 4.2 Supported Protocols & Key Custody Boundaries
+
+| Protocol | Type | Transport & custody path | Encryption & auth |
+| :--- | :--- | :--- | :--- |
+| **LXMF (`lxmf.delivery`)** | 1:1 DM & LXMF group hubs | **Must run locally on the endpoint holding the RNS identity** (T-Deck Max µRNS or local `reticulum-js` sidecar) because fetching from LXMF Propagation Nodes requires `link.identify()`. | Native RNS end-to-end (`X25519` + `Ed25519`). |
+| **SMS** | 1:1 DM | Boat Teltonika RUTX11 LTE router (NoFlo HTTP/AT bridge) or Android companion bridge over local Wi-Fi/RNS. | Re-encrypted on boat bridge via `RNS.encrypt()` to T-Deck identity over local RRCP. |
+| **ActivityPub DMs** | 1:1 DM | Shore single-user AP daemon (Snac/GoToSocial/NoFlo) extracts `direct` visibility notes and pushes via RRCP. | Shore bridge re-encrypts plaintext with `RNS.encrypt()` to T-Deck key; decrypted only by local Factotum. |
+| **Matrix / XMPP** | 1:1 DM & rooms | Shore bridge (`mautrix` / `slixmpp`) terminates Olm/Megolm or SASL/OMEMO on shore node and pushes via RRCP. | Re-encrypted on shore bridge with `RNS.encrypt()` to T-Deck key. |
+| **Meshtastic** | Broadcast channels | Local boat/handheld serial or BLE bridge to paired Meshtastic radio (`LongFast` / private PSK channels). | Native Meshtastic AES-256 PSK on RF; local serial/RNS bridge to T-Deck. |
+| **RRC / IRC / Nanochat** | Live-presence rooms | Direct RNS Link (RRC/Nanochat) or boat/shore IRC bouncer (`soju`/`ii`) **only while online**. | Ephemeral buffer (`type: live`); compose input disables when the link is offline rather than queuing stale chat into RRCP. |
+
+### 4.3 Endpoint Routing & UX in `chat.rom`
+* **Default reply route:** automatically replies to the exact contact endpoint (`proto:label`) from which the last inbound message arrived, falling back to the highest-preference reachable route in `contacts/index.tsv` if that link is down.
+* **Manual route cycle (`Alt+R` menu binding `Route`):** cycles through all configured IM endpoints for the active contact (`[lxmf:handheld]` → `[lxmf:boat-node]` → `[sms:nz-sim]` → `[ap:fediverse]`), showing live link availability in the transient header. `Tab` remains focus traversal (HIG §5.3).
+* **Channel alert filtering (`alert_mode`):** per-thread setting (`all` | `mentions` | `trigger` | `mute`) prevents noisy public IRC, Matrix, or Meshtastic `LongFast` channels from triggering unread badges or buzzer alerts unless directly mentioned — normalized through the platform trigger table (`notifications.md` §4).
+* **Live vs. stored:** live rooms (`type: live`) scroll within the visible buffer only; stored threads page per `app.md` §4.4. Direct networking for live rooms rides the Console transport request (`app.md` §7.3) where a host offers it, degrading to read-only history otherwise.
+
+---
+
+## 5. Reader-to-Reply & RRCP Media Triage
+
+### 5.1 Unified Article & ActivityPub Frontmatter (`reader.rom` / `feeds.rom`)
+When the shore ingestion worker fetches RSS feeds, web pages, or ActivityPub timeline items, it inspects HTML `<head>` / HTTP `Link:` headers for `rel="alternate" type="application/activity+json"` and `meta[name="fediverse:creator"]`. Any item with a Fediverse address carries social metadata in its Markdown frontmatter:
+
+```yaml
+---
+title: "Building Delay-Tolerant Mesh Networks at Sea"
+author: "Alice"
+source_url: "https://alice.example/posts/mesh-at-sea"
+protocol: "activitypub"
+ap_object_id: "https://alice.example/objects/98234"
+ap_actor: "https://alice.example/users/alice"
+ap_handle: "@alice@alice.example"
+ap_visibility: "public"
+---
+```
+
+* **One-key reader reply:** when `ap_object_id` or `ap_actor` is present, `reader.rom` activates a `Reply` softkey that generates a Markdown reply draft in `social/drafts/` and plumbs `to: edit` with `return: reader`.
+* **Shore ActivityPub minting:** because ActivityPub S2S HTTP Signatures require fresh `Date` headers and the shore domain's `actor#main-key`, the handheld signs an **RRCP custody bundle** containing the reply intent. Upon receipt, the shore AP daemon verifies the RNS signature, stamps fresh `published` / HTTP `Date` headers, and federates the `Create Note`. Subsequent back-and-forth replies in that thread route automatically into `chat/<slug>/log.tsv` (`[ap]`).
+
+### 5.2 Per-Feed Webcomic & Image Priority Rules (`notes/feeds.opml`)
+Media handling is governed at shore ingestion time using `volvelle:media` attributes mapped onto RRCP priority classes (`flash`, `routine`, `bulk`):
+
+```xml
+<outline text="xkcd" xmlUrl="https://xkcd.com/atom.xml"
+         volvelle:media="dither-2bit"
+         volvelle:priority="routine"
+         volvelle:caption="title-attr" />
+
+<outline text="Color Webcomic" xmlUrl="https://example.com/comic.rss"
+         volvelle:media="defer-bulk"
+         volvelle:priority="bulk" />
+
+<outline text="Maritime Blog" xmlUrl="https://example.com/feed.xml"
+         volvelle:media="alt-only" />
+```
+
+1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 320 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `routine` priority over metered links — while optionally queueing full-resolution originals at `bulk` priority for broadband sync.
+2. **`defer-bulk`:** skips e-ink conversion; holds original color images in shore custody under RRCP `bulk` priority until unmetered broadband is active. Until then, `reader.rom` renders a framed `alt`-text placeholder (`[Deferred: 420 KB — queued for broadband]`).
+3. **`alt-only`:** strips decorative images completely, extracting `alt` text and `<img>` `title` captions (vital for webcomics like *xkcd*) into clean Markdown blockquotes.
+
+---
+
+## 6. Plumber Routing & Escape Hatches
+
+All cross-ROM launches, document conversions, external OS fallbacks, and remote companion handoffs flow through the **platform deep-link contract** (`app.md` §7.6, `launcher.md` §2.8): ROMs write open requests (`to:` + keys) to `sys/plumb`; the host resolver evaluates them against a host-side rule table (plumbing rules in the host's own configuration tree, never mounted into any ROM's view).
+
+### 6.1 Comms routing table
+
+| Inbound token / scheme | Resolves to |
+|---|---|
+| `mailto:` / `winlink:` | `to: mail` |
+| `lxmf:` / `sms:` / `ap:` / `xmpp:` / `matrix:` | `to: chat` |
+| Local `.md` / `.epub` / `.zim` | `to: reader` with `path:` |
+| `.tal` / `.txt` / Markdown with edit intent | `to: edit` with `path:` |
+| `.gpx` / `geo:` / `.grib` | navigation / weather ROM, or the Signal K sink |
+
+### 6.2 Sequential host resolver rules
+
+1. **Internal Volvelle ROMs (same host):** the routing table above — an open request is delivered to the target's working root and the target is exec'd or woken (`launcher.md` §2.8).
+2. **Local document conversion (where supported):** `.pdf` / `.docx` with read intent → the host converts via its document adapter (`sys/doc/`, `reader.md` §8) and re-dispatches `to: reader`.
+3. **Host OS fallback ("real computer" hosts — macOS, Linux, Android):** unparseable JS-heavy web pages, rich color images, or unmatched file types open through the host OS (`open`, `xdg-open`, Android Intent). If the target file is still in `bulk` RRCP custody and broadband is up, the host pulls it on demand before opening.
+4. **Remote companion forward (constrained-host catch-all, e.g. T-Deck Max):** unmatched requests wrap into a `flash`-priority RRCP bundle (`schema: plumb/handoff`) addressed to the user's designated companion node (phone or laptop), where they enter rule 1 of that host's resolver.
+
+### 6.3 Silent local success vs. remote delegation notice
+
+When a resolved action opens an OS window or switches focus to another local ROM, **no notification is emitted** — the visual screen transition is self-evident. **Only** when execution is delegated off-device (`plumb/handoff`, offline URL staging) or fails (no handler) does the resolver write a notification into `notify/new/` per the platform contract (`notifications.md` §2), so the user knows the action did not silently drop.
+
+---
+
+## 7. `volvelle.notify` — System Alert Producer (LXMF-in-RRCP)
+
+System alerts, async shore job completions, and vessel telemetry warnings use **LXMF as a self-authenticating, end-to-end encrypted envelope transported inside RRCP** — keeping automated alerts strictly separate from human `lxmf.delivery` conversations in `chat.rom`. This section defines the *producer*; the local file, surfaces, and alerting contract live in `notifications.md`.
+
+* **Reticulum aspect:** `volvelle.notify`, registered on the user's Factotum identity, protected by a strict allowlist of the user's own nodes, boat Pi, and shore server.
+* **Transport:** carried as a `flash` or `routine` RRCP bundle (`schema: notify/volvelle`) rather than via external LXMF Propagation Nodes.
+* **Local unpacking:** upon receiving a valid `volvelle.notify` bundle (or emitting a local plumber delegation event, §6.3), the host ingress layer verifies the Ed25519 signature, decrypts with Factotum, and writes a platform notification file — `level`, `source`, `title`, `action` keys — into `notify/new/<seq>.msg` (`notifications.md` §2):
+
+```text
+schema: platform/notify
+id: 20261201-070412-9b12
+level: error
+source: boat-pi
+ts: 2026-12-01T07:04:12Z
+title: Winlink connection failed
+action: to=mail path=mail/winlink/new/20261201-0704.boat
+
+No RMS gateway response on 7102.5 kHz USB after 3 retries.
+--end--
+```
+
+* **Surfaces & alerting:** the unread counter, launcher badges, `lock.rom` bulletin line, global alert modes, and buzzer cadences are the platform contract — see `notifications.md` §3–§6.
+
+## 8. Alerting & Buzzer
+
+Extracted to the platform level: urgency normalization (per-protocol indicators → `level` + trigger), the `sys/alert` global modes (`normal` / `watch` / `silent`), and the `sys/buzz` cadences (`chime`, `urgent`, `alarm`) are specified in `notifications.md` §4–§6. This bundle's contribution to that contract is the producer mapping in §7 and the per-contact `alert:` / per-thread `alert_mode` settings (§2.1, §4.3).
