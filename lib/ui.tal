@@ -338,6 +338,11 @@ JMP2r
 	#0a LTH ?&tl-cap-go
 	POP #0a
 	&tl-cap-go ;&tl-cap STA
+	( the text column shrinks by the scrollbar gutter when the bar shows )
+	;&tl-count LDA ;&tl-cap LDA GTH ?&tw-bar
+	;&w-fit LDA !&tw-go
+	&tw-bar ;&w-fit LDA #02 SUB
+	&tw-go ;&tl-tw STA
 	( window top: keep the selected row inside the visible viewport )
 	#00 ;&tl-top STA
 	;&tl-sel LDA #00 SWP ;&tl-cap LDA #00 SWP LTH2 ?&tl-win
@@ -359,13 +364,13 @@ JMP2r
 		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
 		( plain row: ink text on paper )
 		;&tl-items LDA2 ;&tl-i LDA str/nth
-		;&tl-wcol LDA ;&tl-yr LDA ;&w-fit LDA #01 draw/text-clip
+		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #01 draw/text-clip
 		!&tl-next
 		&tl-selrow
 		( selected row: inverted pill, paper text )
 		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
 		;&tl-items LDA2 ;&tl-i LDA str/nth
-		;&tl-wcol LDA ;&tl-yr LDA ;&w-fit LDA #00 draw/text-clip
+		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #00 draw/text-clip
 		&tl-next
 		( warning badge for flagged items )
 		;&tl-flags LDA2 ;&tl-i LDA #00 SWP ADD2 LDA #00 EQU ?&tl-adv
@@ -379,20 +384,40 @@ JMP2r
 		;&tl-i LDA INC ;&tl-i STA
 		!&tl-row
 	&tl-done
+	( palm-style scrollbar when the items overflow the window: a
+	  hairline track in the gutter's center column and an ink thumb
+	  proportional to the visible window, at the window's offset )
+	;&tl-count LDA ;&tl-cap LDA LTH ?&tl-sb-done
+	;&tl-wcol LDA ;&w-fit LDA ADD #02 SUB ;&tl-sb STA
+	( track: dotted rule, color 2, down the gutter's left cell center )
+	;&tl-sb LDA #00 SWP ui/col-px .ui-zp/cell-w LDZ #01 SFT #00 SWP ADD2
+	;&vrow LDA #00 SWP ui/row-px
+	;&tl-cap LDA #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2
+	#02 draw/dotcol
+	( thumb: height = cap*cap/count, offset = top*(cap-th)/(count-cap) )
+	;&tl-cap LDA #00 SWP DUP2 MUL2 ;&tl-count LDA #00 SWP DIV2
+	DUP #00 EQU ?&tl-thumb1
+	!&tl-thumb-go
+	&tl-thumb1 POP #0001
+	&tl-thumb-go ;&tl-th STA
+	;&tl-top LDA #00 SWP ;&tl-cap LDA #00 SWP ;&tl-th LDA #00 SWP SUB2 MUL2
+	;&tl-count LDA #00 SWP ;&tl-cap LDA #00 SWP SUB2 DIV2
+	;&vrow LDA #00 SWP ADD2 ;&tl-sb2 STA2
+	;&tl-sb LDA ;&tl-sb2 LDA2 ;&tl-th LDA #01 draw/fill-cell
+	&tl-sb-done
 	POP2r
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-sb $1 &tl-sb2 $2 &tl-th $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 
 @ui/on-ptr ( -> )
-	.Mouse/scrolly DEI2 DUP2 #0000 EQU2 ,&no-wheel JCN
+	.Mouse/scrolly DEI2 DUP2 #0000 EQU2 ?&no-wheel
 		.ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/scroll-y LDZ2 ADD2 .ui-zp/scroll-y STZ2
-		#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
+		#03 ui/mark-dirty
 	&no-wheel
 	POP2
-
-	.Mouse/state DEI #00 EQU ,&ptr-up JCN
+	.Mouse/state DEI #00 EQU ?&ptr-up
 
 	.ui-zp/ptr-down LDZ #00 NEQ ,&ptr-move JCN
 		#01 .ui-zp/ptr-down STZ
@@ -490,12 +515,22 @@ JMP2r
 		;&col LDA ;&ht-w LDA2 #0002 ADD2 LDA SUB
 		DUP #80 AND ?&ht-skip
 		DUP ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&ht-skip
-		.Screen/width DEI2 ui/cols-of NIP ;&ht-w LDA2 #0002 ADD2 LDA SUB #01 SUB
-		GTH ?&next-hit-test
+		( the tap row must be inside the list's visible band )
+		;&row LDA ;&ht-w LDA2 #0001 ADD2 LDA SUB
+		DUP #80 AND ?&list-band-miss
+		;&tl-cap LDA GTH ?&list-band-miss
+		( scrollbar gutter taps are ignored for now: the wheel and the
+		  arrows scroll the list; thumb dragging is future work )
+		DUP ;&ht-w LDA2 #0003 ADD2 LDA #02 SUB LTH ?&ht-item
+		POP2 !&next-hit-test
+		&ht-item
+		( the item path: the rel-row bounds + focus + idx )
 		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
 		DUP2 #8000 GTH2 ?&ht-skip
 		DUP2 #000a LTH2 ?&ht-range
 		&ht-skip POP2 !&next-hit-test
+		&list-band-miss
+		POP2 POP2 !&next-hit-test
 		&ht-range
 		( the tap is on a list row: move keyboard focus here, so
 		  arrows step the selection right after a click )
