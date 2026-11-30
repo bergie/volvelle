@@ -56,13 +56,28 @@ def ttf_to_atlas(ttf_path: str, cell_w: int, cell_h: int, em: int, threshold: in
             ImageDraw.Draw(canvas).text((x_off, 0), chr(code), font=font, fill=255)
         px = canvas.load()
         base = (code - FIRST_CODE) * cell_h * stride
-        for row in range(cell_h):
-            for half in range(stride):
+        if stride == 1:
+            # one byte column: rows top to bottom, which is exactly the
+            # Varvara sprite column layout (auto-y batches read straight)
+            for row in range(cell_h):
                 byte = 0
                 for col in range(8):
-                    if px[half * 8 + col, row] >= threshold:
+                    if px[col, row] >= threshold:
                         byte |= 1 << (7 - col)
-                atlas[base + row * stride + half] = byte
+                atlas[base + row] = byte
+        else:
+            # half-major layout: the left 8px column block (cell_h rows),
+            # then the right block. Varvara sprites blit 8 CONSECUTIVE
+            # bytes per tile, so interleaved L/R rows cannot be batched;
+            # half-major lets lib/ui.tal draw each half with one
+            # column-mode sprite run (docs/hig.md §4.2).
+            for half in range(stride):
+                for row in range(cell_h):
+                    byte = 0
+                    for col in range(8):
+                        if px[half * 8 + col, row] >= threshold:
+                            byte |= 1 << (7 - col)
+                    atlas[base + half * cell_h + row] = byte
     return atlas
 
 
@@ -78,7 +93,7 @@ def preview(data: bytes, cell_w: int, cell_h: int, text: str) -> None:
         for row in range(cell_h):
             line = ""
             for half in range(stride):
-                b = data[base + row * stride + half]
+                b = data[base + half * cell_h + row]
                 line += "".join("#" if b & (1 << (7 - col)) else "." for col in range(8))
             print("   " + line)
 
