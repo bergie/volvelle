@@ -14,14 +14,69 @@ Canonical Volvelle font metrics (docs/hig.md §4.2):
   8x16  Standard  em 12  (atkinson-*-8x16)
   16x24 Large     em 18  (atkinson-*-16x24, two bytes per row)
 
-Usage: ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em] [threshold]
+Usage: ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em] [--mode mono|aa|ss]
+                              [--ss N] [--threshold T]
+
+Modes:
+  mono  FreeType hinted 1bpp rendering (draw onto a mode-"1" canvas).
+        Deterministic, no threshold tuning; crisp grid-fitted stems.
+  aa    Legacy: anti-aliased grayscale render at the target em, binarized
+        at --threshold. Ragged at small ems (kept for byte-exact
+        regeneration of the pre-v2 atlases).
+  ss    Supersample: render at --ss x the cell size, box-filter down to
+        the cell, binarize at --threshold.
+
+For every atlas this also writes a sibling UFX font (ufx_format.html):
+  - 256-byte per-glyph advance width table (proportional, from the TTF)
+  - pixel data as 8x8 1bpp icn tiles in column-major order (wiki: tiles
+    go down each column before moving right, so narrow glyphs skip the
+    right-hand draw calls). The .tal atlas half-major layout is already
+    column-major, so glyph bytes transfer as-is.
+Cell -> file shape:
+  8x8   -> .uf1 (256x8 data, 0x0900)
+  8x16  -> .uf2 (256x16 data, 0x1100; noncanonical: standard uf2 is
+           16x16/0x2100, this variant keeps two vertical tiles)
+  16x16 -> .uf2 (256x32 data, 0x2100, canonical)
+  16x24 -> .uf3 (256x48 data, 0x3100; noncanonical: standard uf3 is
+           24x24/0x4900, this variant keeps two 3-tile columns)
+The cell size is dropped from the .ufX filename (the extension implies
+the geometry; for the noncanonical variants the file size disambiguates).
+A family may therefore hold at most one font per extension.
 """
-import sys
+import argparse
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 FIRST_CODE = 0x20
 LAST_CODE = 0x7E
+
+
+# (extension, bytes per glyph): bytes/glyph = (cell_w // 8) * cell_h, i.e.
+# the atlas glyph block itself, which is already column-major tile data.
+UFX_SHAPES = {
+    (8, 8): (".uf1", 8),
+    (8, 16): (".uf2", 16),
+    (16, 16): (".uf2", 32),
+    (16, 24): (".uf3", 48),
+}
+
+
+def ufx_bytes(atlas: bytes, cell_w: int, cell_h: int, font: "ImageFont.FreeTypeFont") -> bytes:
+    """Wrap the atlas glyph data into a UFX font: 256-byte advance width
+    table (proportional, from the TTF at the atlas em), then 256 glyph
+    slots of column-major tile data (slots outside 0x20-0x7e stay zero).
+    The solid cell tile appended to the atlas is dropped: it is a .tal
+    drawing aid, not a glyph."""
+    ext, per_glyph = UFX_SHAPES[(cell_w, cell_h)]
+    widths = bytearray(256)
+    for code in range(FIRST_CODE, LAST_CODE + 1):
+        adv = int(round(font.getlength(chr(code))))
+        widths[code] = max(1, min(cell_w, adv))
+    glyphs = bytearray(256 * per_glyph)
+    count = LAST_CODE - FIRST_CODE + 1
+    glyph_bytes = cell_w // 8 * cell_h
+    glyphs[FIRST_CODE * per_glyph : FIRST_CODE * per_glyph + count * glyph_bytes] = atlas[: count * glyph_bytes]
+    return bytes(widths) + bytes(glyphs), ext
 
 
 def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
@@ -34,26 +89,53 @@ def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
     print(f"Wrote {out_path} ({len(data)} bytes as hex)")
 
 
-def ttf_to_atlas(ttf_path: str, cell_w: int, cell_h: int, em: int, threshold: int = 128) -> bytes:
+def ttf_to_atlas(
+    ttf_path: str,
+    cell_w: int,
+    cell_h: int,
+    em: int,
+    threshold: int = 128,
+    mode: str = "mono",
+    ss: int = 8,
+) -> bytes:
     if cell_w % 8 != 0 or cell_w < 8 or cell_w > 16:
         raise SystemExit("cell width must be 8 or 16")
+    if mode not in ("mono", "aa", "ss"):
+        raise SystemExit("mode must be mono, aa or ss")
+    if mode == "mono":
+        threshold = 1  # mode-"1" canvases yield 0/1 pixels
     font = ImageFont.truetype(ttf_path, em)
     ascent, descent = font.getmetrics()
     total = ascent + descent
     if total > cell_h:
         raise SystemExit(f"line height {total} exceeds {cell_h} rows; lower em")
+    big = ImageFont.truetype(ttf_path, em * ss) if mode == "ss" else None
     stride = cell_w // 8
     count = LAST_CODE - FIRST_CODE + 1
     atlas = bytearray(count * cell_h * stride) + bytes([0xff]) * (cell_h * stride)
 
     for code in range(FIRST_CODE, LAST_CODE + 1):
-        canvas = Image.new("L", (cell_w, cell_h), 0)
+        canvas = Image.new("L" if mode != "mono" else "1", (cell_w, cell_h), 0)
         if code != 0x20:
             # center the glyph in the cell: natural advance is narrower
-            # than the fixed cell pitch at every scale step
-            adv = round(font.getlength(chr(code)))
-            x_off = max(0, (cell_w - adv) // 2)
-            ImageDraw.Draw(canvas).text((x_off, 0), chr(code), font=font, fill=255)
+            # than the fixed cell pitch at every scale step. mono/ss use
+            # a floored slack so every glyph gets the same rounding rule;
+            # mixed round-half-up/down centering made stems wobble per
+            # glyph. aa keeps the legacy round() for byte-exact
+            # regeneration of pre-v2 atlases.
+            adv = font.getlength(chr(code))
+            if mode == "aa":
+                x_off = max(0, (cell_w - round(adv)) // 2)
+            else:
+                x_off = max(0, int((cell_w - adv) // 2))
+            if mode == "ss":
+                hi = Image.new("L", (cell_w * ss, cell_h * ss), 0)
+                ImageDraw.Draw(hi).text((x_off * ss, 0), chr(code), font=big, fill=255)
+                canvas = hi.resize((cell_w, cell_h), Image.BOX)
+            else:
+                ImageDraw.Draw(canvas).text(
+                    (x_off, 0), chr(code), font=font, fill=1 if mode == "mono" else 255
+                )
         px = canvas.load()
         base = (code - FIRST_CODE) * cell_h * stride
         if stride == 1:
@@ -78,7 +160,7 @@ def ttf_to_atlas(ttf_path: str, cell_w: int, cell_h: int, em: int, threshold: in
                         if px[half * 8 + col, row] >= threshold:
                             byte |= 1 << (7 - col)
                     atlas[base + half * cell_h + row] = byte
-    return atlas
+    return atlas, font
 
 
 def preview(data: bytes, cell_w: int, cell_h: int, text: str) -> None:
@@ -99,16 +181,34 @@ def preview(data: bytes, cell_w: int, cell_h: int, text: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4:
-        raise SystemExit(__doc__)
-    src, dst, cells = sys.argv[1], sys.argv[2], sys.argv[3]
-    em = int(sys.argv[4]) if len(sys.argv) > 4 else 12
-    threshold = int(sys.argv[5]) if len(sys.argv) > 5 else 128
-    w_s, _, h_s = cells.partition("x")
+    ap = argparse.ArgumentParser(
+        description="Convert a TTF/OTF into a fixed-cell 1bpp glyph atlas plus a sibling UFX font."
+    )
+    ap.add_argument("src")
+    ap.add_argument("dst")
+    ap.add_argument("cells")
+    ap.add_argument("em", nargs="?", type=int, default=12)
+    ap.add_argument("--mode", default="mono", choices=("mono", "aa", "ss"))
+    ap.add_argument("--ss", type=int, default=8)
+    ap.add_argument("--threshold", type=int, default=128)
+    args = ap.parse_args()
+    em = args.em
+    threshold = args.threshold
+    w_s, _, h_s = args.cells.partition("x")
     cell_w, cell_h = int(w_s), int(h_s)
-    atlas = ttf_to_atlas(src, cell_w, cell_h, em, threshold)
+    src, dst = args.src, args.dst
+    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss)
     out = Path(dst)
-    comment = f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas (em={em}, threshold={threshold})"
+    comment = (
+        f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
+        f"(em={em}, mode={args.mode}" + (f", threshold={threshold}" if args.mode != "mono" else "") + ")"
+    )
     emit_tal(atlas, out, comment)
-    if out.suffix == ".uf2":
-        emit_tal(atlas, out.with_suffix(".tal"), comment)
+    # sibling UFX font next to the atlas, size stripped from the stem:
+    # the .ufN extension implies the geometry (atlas stems keep the cell
+    # size because the .tal bundle needs per-size labels)
+    stem = out.stem.removesuffix(f"-{cell_w}x{cell_h}")
+    ufx, ext = ufx_bytes(atlas, cell_w, cell_h, font)
+    ufx_path = out.with_name(stem + ext)
+    ufx_path.write_bytes(ufx)
+    print(f"Wrote {ufx_path} ({len(ufx)} bytes, {cell_w}x{cell_h} {ext.strip('.')})")
