@@ -54,7 +54,7 @@ Target of the BAT / clock zone tap. Single job: energy policy and time behavior.
 
 * **Views:** battery panel (pct/mv/state from `sys/power/stat`, discharge trend), profile picker — `passage | anchorage | home` — mapping to radio duty windows and sync schedules, e-ink refresh cadence (partial-refresh limit, default 32 per `launcher.md` §1.2), quiet hours, time source (RTC / GPS / manual) and timezone-vs-UTC display preference.
 * **Actions:** profile and cadence → `sys/config/power.conf`; quiet hours → `sys/clock/ctl` (`quiet:2200-0600`); wakeup arming → `sys/clock/ctl` (`+60` / `+3600`).
-* **Host coupling:** profile changes re-threshold the sync policy consumed by the RRCP drain graphs (grade/age/byte thresholds, `components.md` §6 `rrcp/Drain` — A34).
+* **Host coupling:** profile changes re-threshold the sync policy consumed by the RRCP drain graphs (grade/age/byte thresholds, `components.md` §6 `rrcp/Drain` — A34). Computation follows energy: non-urgent and bulk-grade work drains when power is surplus (charging, shore power) and defers when it is scarce — the Max's small battery is the norm, not an edge case.
 
 ## 5. `spool.rom` — queue manager
 
