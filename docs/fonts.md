@@ -6,7 +6,8 @@ How Volvelle's bitmap fonts are produced, where each artifact lives, and how to 
 
 - `fonts/` — every first-party font artifact: the HIG-cell atlases (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companion binaries (`atkinson.uf1/uf2/uf3`, `atkinson-mono.*`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
 - `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas must be reproducible from these.
-- `vendor/volvelle-fonts/` — third-party binary fonts only (currently `left-8.uf1` from Left).
+
+Third-party binary fonts are not vendored; ROMs that need an external font ship its converted atlas instead.
 
 ## Canonical cuts
 
