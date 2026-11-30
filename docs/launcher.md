@@ -327,7 +327,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 ```
 
-* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt`, and `date` + `watch` from `/sys/clock/now`.
+* **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `/sys/config/identity.txt` (c_lang spelling — Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and `date` + `watch` from `/sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
 * **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `/sys/rrcp/spool/stat` and an optional single-line status note from `/sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.

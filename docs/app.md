@@ -117,6 +117,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 | **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
 - **Proportional wrapping:** Where a UFX companion provides the 256-byte width table, calculate line wraps by summing each glyph's width byte against the pane's pixel width. The Standard/Large cell atlases are fixed-pitch — never assume proportional advances from them.
+- **Letter coverage:** All Atkinson atlases and companions render ASCII `0x20-0x7e` plus the Volvelle Nordic set (`Ä Å Æ É Ö Ø Ü ß ä å æ é ö ø ü`, HIG §4.1) — user text, names and message bodies may contain them freely. The ROM atlases carry the set after the solid tile (a slot table `lib/ui.tal` draws through); any other Latin-1 code renders `?`, so never hard-code another expectation. Ceva is ASCII-only: it writes c_lang, where Scandinavian letters are romanized as digraphs (`oe`, `ae`, `aa`, `ue`, `ss`).
 - **Grid alignment:** Keep line heights in multiples of 8px or 12px so headers, tag lines, and list rows align cleanly across fonts.
 
 ### 5.2 Color, themes, and two-tone legibility
@@ -171,7 +172,7 @@ The metadata structure is canonical in **HIG §8**; register it as the **very fi
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
-- **Budget the `64 KB` address space.** Plan static allocations before adding atlases and buffers: a full 256-glyph `8x16` atlas costs ~`4 KB` (~`2 KB` at `8x8`; `16x24` and `16x16` display atlases ship as subsets), the `.snarf` buffer is `4096` bytes, and every bounded text/list buffer should stay ≤ `2 KB`. Keep total static buffers under ~`12 KB` beyond code so ROMs remain small and auditably static (HIG §7.5).
+- **Budget the `64 KB` address space.** Plan static allocations before adding atlases and buffers: a full 256-glyph `8x16` atlas costs ~`4 KB` (the shipped ones stay far below it: dense ASCII plus the Nordic section is `~1.9 KB` at `8x16`, `~1 KB` at `8x8`, `~5.4 KB` at `16x24`), the `.snarf` buffer is `4096` bytes, and every bounded text/list buffer should stay ≤ `2 KB`. Keep total static buffers under ~`12 KB` beyond code so ROMs remain small and auditably static (HIG §7.5).
 - **Declare Forth-style stack signatures** `( before -- after )` on every routine.
 - **Generate `.uf1` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
 - **Verify non-UI logic headless via TAP** (`ok` / `not ok` to Console `0x18`, exit via `0x0f`) under `uxncli`.
@@ -185,6 +186,7 @@ The metadata structure is canonical in **HIG §8**; register it as the **very fi
 - [ ] Per-view Acme command bar: `:` summon/dismiss, argument entry, and token execution via keyboard and pointer
 - [ ] Universal `.snarf` copy/cut/paste (`Ctrl+C`/`X`/`V` and `Snarf` tag verb; menu bindings on the Max) works in inputs, readers, and lists up to 4096 bytes
 - [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
+- [ ] Nordic letters render from the shared atlases (e.g. a list row showing `Lille ø`), and unsupported Latin-1 falls back to `?`
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
 - [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), Kelvin version line, and 24x24 icon (`83`)
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests
