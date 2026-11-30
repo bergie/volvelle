@@ -313,7 +313,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - One host Factotum keystore and policy engine with **two native frontends**:
   1. **ROM frontend (`factotum/` VFS):** Synthetic directory (`ctl`, `clone`, `<sid>/ctl`, `<sid>/data`) over Varvara's File device.
   2. **Host graph frontend (`factotum/*` platform components):** Audited components (`factotum/Sign`, `factotum/Verify`, `factotum/Seal`, `factotum/Unseal`, `factotum/Attenuate`) calling the Factotum engine in memory over typed ports.
-- Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads). `kosync` is deferred pending a native kosync-over-Reticulum design (`factotum-like.md` §4.4).
+- Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads). `kosync` is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3).
 - Signed bundle manifests declare `rom_sha256`, `graphs_sha256`, `schemas_sha256`, `version=<degree>K`, and `needs=`.
 
 ### 7.15 File formats

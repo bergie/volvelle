@@ -353,11 +353,7 @@ parses and `launcher.rom` consumes):
 * `0x83` — `24×24` app icon address in the Varvara [chr format](https://wiki.xxiivv.com/site/chr_format.html) (144 bytes: nine `8×8` `2bpp` tiles in row-major order, channel 1 then channel 2 per tile, zero = transparent), per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`; design language in §2.4. If omitted, `launcher.rom` renders a default ROM glyph.
 * `0xa0` — Manifest table address (upstream `manifest.tal` standard): points at the ROM's `@manifest/dat` table of `(modifier, key, routine, label)` entries grouped into named categories — the ROM's complete action vocabulary. `rom-meta.js` walks the table statically so `launcher.rom` and the app PWAs can list a ROM's verbs without running it.
 
-3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
-* `Layout: responsive | compact-only` — indicates whether the ROM adapts to split-pane desktop viewports.
-* `Plumb: <scheme-or-mime>` — registers automatic `sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`); dispatch semantics in `launcher.md` §2.8.
-* `Capabilities: <dacar-scopes>` — declares required `sys/` services and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
-* Same caveat: not yet parsed; a future revision may also add a machine-readable `License:` field.
+3. **Volvelle Routing Hints:** optional `Key: Value` lines (`Layout:`, `Plumb:`, `Capabilities:`, and a machine-readable `License:`) are a **proposal, not part of the `100K` manifest contract** — see [proposals.md](proposals.md) P2. Until adopted, a ROM's manifest carries the identity strings, tagged fields, and manifest table above; `sys/plumb` scheme dispatch resolves through the host's routing table (`launcher.md` §2.8, `comms.md` §6.1).
 
 Keybindings and softkey labels are **not** metadata lines: they are declared in the manifest table (`0xa0`) and rendered by the ROM's own menu bar (§7), so they stay user-editable and context-aware. The previously planned `1:Call`-style metadata lines are dropped.
 

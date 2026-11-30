@@ -96,7 +96,7 @@ data carries raw, unencoded binary bytes directly between Uxn memory and host cr
  * Transition & Read phase: Performing File/read on factotum/<id>/data finalizes the cryptographic operation and streams the raw binary result into Uxn RAM (returning File/success = 0x0000 at EOF).
  * Error handling on data: If finalization fails (e.g., invalid signature during unseal or verify), File/read on data returns 0 bytes (File/success = 0x0000), and reading ctl yields the exact err <reason>\n line.
 ## 4. Standard Protocol Modules (proto)
-All compliant factotum hosts MUST implement the first three protocol modules below. The fourth, kosync (§4.4), is a draft that needs proper design and is not yet required.
+All compliant factotum hosts MUST implement the three protocol modules below. A fourth module, kosync, is deferred pending a native kosync-over-Reticulum design and lives as a proposal ([proposals.md](proposals.md) P3), not a requirement.
 ### 4.1 proto=ed25519 (Digital Signatures)
 Role: sign
  * start attributes: proto=ed25519 role=sign user=<id_or_alias> [scope=<scope>] [mode=digest|stream|raw] [cap=<token>]
@@ -139,14 +139,6 @@ Role: unseal
  * data input: Either an ASCII lxm://... URI (whitespace trimmed) or raw binary LXMF paper packet bytes (auto-detected by checking for the lxm:// prefix).
  * data output: Decrypted canonical LXMF payload bytes.
  * ctl status after read: ok src=<32-hex-source-hash> sig=valid\n (or sig=unknown if sender's signing key is not cached, or err bad-sig\n / err decrypt-failed\n).
-### 4.4 proto=kosync (KOReader Sync Authentication) — DRAFT, NEEDS PROPER DESIGN
-**THIS SECTION IS AN UNIMPLEMENTED DRAFT — DO NOT BUILD AGAINST IT.** As specified below, the auth token is returned to the ROM via ctl status, which contradicts the Zero Secret Exposure principle (§1). The intended direction is a native kosync-over-Reticulum design — reading progress synchronized between the user's own devices over LXMF/RRCP, with all credentials staying in the host keystore — but until that design lands, proto=kosync is not part of the required protocol set (§4).
-Provides credential-free authentication headers for [KOReader](https://koreader.rocks/) / Calibre-Web reading progress synchronization without exposing user passwords or MD5 auth tokens to reader ROMs.
-Role: auth
- * start attributes: proto=kosync role=auth dom=<hostname> user=<id_or_alias>
- * data input: 0 bytes.
- * data output: 0 bytes.
- * ctl status after read: ok user=<kosync_username> key=<32-hex-md5-auth-token>\n (or err cap-denied\n).
 ## 5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
 ### 5.1 Host Policy Configuration (policy.ndb)
 Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies). Policy gates *provenance*, not the owner: its purpose is protecting the user from third-party software and external parties (§1 User Sovereignty), and the user may always relax or extend it for their own software:
