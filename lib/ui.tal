@@ -483,6 +483,12 @@ JMP2r
 		( keep the loop's widget pointer: the STA2 below must not eat it,
 		  or a list miss leaves the hit-test loop with nothing to advance )
 		DUP2 ;&ht-w STA2
+		( taps must land inside the widget's fitted columns )
+		;&col LDA ;&ht-w LDA2 #0002 ADD2 LDA SUB
+		DUP #80 AND ?&ht-skip
+		DUP ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&ht-skip
+		.Screen/width DEI2 ui/cols-of NIP ;&ht-w LDA2 #0002 ADD2 LDA SUB #01 SUB
+		GTH ?&next-hit-test
 		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
 		DUP2 #8000 GTH2 ?&ht-skip
 		DUP2 #000a LTH2 ?&ht-range
@@ -494,8 +500,9 @@ JMP2r
 		&ht-live
 		( remember whether the tapped row was already selected )
 		;&tl-rec LDA2 INC2 LDA #00 SWP OVR2 EQU2 STH
-		( sel' = idx )
-		;&tl-rec LDA2 INC2 STA2
+		( sel' = idx: byte store — STA pops the rec+1 address short and
+		  the byte below it, which is the index's low byte )
+		;&tl-rec LDA2 INC2 STA
 		STHr ?&ht-act
 		#02 ui/mark-dirty
 		!&ht-done
@@ -607,9 +614,11 @@ JMP2r
 	&button
 		POP #0006 ADD2 LDA2 JSR2 JMP2r
 	&list-step
-		( activate: call the list's on* callback when set, else cycle )
+		( activate: call the list's on* callback when set, else cycle —
+		  the callback pointer comes from the focused widget, not the
+		  return stack )
 		POP
-		STH2kr #0006 ADD2 LDA2 DUP2 #0000 EQU2 ?&list-cycle
+		.ui-zp/focus* LDZ2 #0006 ADD2 LDA2 DUP2 #0000 EQU2 ?&list-cycle
 		JSR2
 		POP2
 		JMP2r
