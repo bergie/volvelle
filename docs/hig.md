@@ -74,6 +74,25 @@ Volvelle is **not a character terminal**: the Varvara Screen is a pixel-addresse
 * Graphics obey the same rules as text: 1bpp only, legible in pure two-tone (§3), `8 px`-aligned bounding boxes for e-ink partial refresh (§2.2), and never the sole carrier of information — pair with a text fallback in the hint or command bar when space allows.
 * Shared pictographs belong in a common sprite atlas `~include`d per ROM, keeping ROMs small; do not embed one-off icon rasters per ROM.
 
+### 2.4 App Icon Design Language (`0x83`)
+
+Every ROM's `24×24` launcher icon (metadata tag `0x83`, §8.1 — nine `8×8` `2bpp` tiles, 144 bytes, inside the 256-byte metadata budget) follows the shared Hundred-Rabbits-corpus design language:
+
+* **Theme agility, not fixed color.** Icons render through the live 4-color palette (§3), which users change via `.theme` and the `Alt+I` polarity flip. Index `0` is the transparent canvas, `1` the structural ink, `2` a sparing accent fill, `3` minimal secondary detail or dither.
+* **Two-tone first.** The icon must read cleanly using indexes `0` and `1` alone (§3 1-bit contrast guarantee): strip the accent fill and the `1 px` contour silhouette still communicates the object. Never let colors `2`/`3` carry the shape.
+* **Safe zone.** Leave a `2–4 px` breathing margin on all sides so the glyph floats cleanly in its container — launcher rows, PWA maskable safe zone (`pwa.md`), Android adaptive icon (`platform_android.md`).
+* **Flat 1 px linework.** Outlines at 1-pixel weight (solid-block silhouettes are the block archetype's exception); no drop shadows, bevels, gradients, or faux-3D — depth comes only from overlapping contours or one accent fill. Curves are deliberate step-wise pixel symmetry, never anti-aliased; charm comes from single-pixel eyes and `2–3 px` mouths. Zero text labels — a typographic element may appear only as an iconic specimen, never as a label.
+* **Archetypes.** Pick one of the four established corpus archetypes:
+
+  | Archetype | Best for |
+  |---|---|
+  | Mascot / companion | Flagship creative tools and viewers with personality |
+  | Hardware / tangible object | Media, radio, hardware-tied utilities |
+  | UI / symbolic glyph | System utilities, configuration, diagnostics |
+  | Typographic / generative block | Font editors, pixel/drawing canvases, raw-data processors |
+
+* **Pre-flight checklist:** readable at 1× among launcher neighbours; survives light, dark, high-contrast, and inverted themes without ink bleeding into the canvas; carries one tiny asymmetric detail; pixel density under 40% (except the solid-block archetype); exactly 144 bytes.
+
 ---
 
 ## 3. Color System & Monochrome Polarity
@@ -325,7 +344,7 @@ parses and `launcher.rom` consumes):
 2. **Tagged Short Fields** (a count byte, then `tag` + 2-byte address pairs):
 * `0x56` — Varvara degree (`0x50` = 80K)
 * `0x57` — Volvelle platform degree (`0x64` = 100K)
-* `0x83` — `24×24` app icon address in the Varvara chr format (https://wiki.xxiivv.com/site/chr_format.html; 144 bytes: nine `8×8` `2bpp` tiles in row-major order, channel 1 then channel 2 per tile, zero = transparent), per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`. If omitted, `launcher.rom` renders a default ROM glyph.
+* `0x83` — `24×24` app icon address in the Varvara chr format (https://wiki.xxiivv.com/site/chr_format.html; 144 bytes: nine `8×8` `2bpp` tiles in row-major order, channel 1 then channel 2 per tile, zero = transparent), per `tools/gen-icon.mjs`, rendered beside the ROM title in `launcher.rom`; design language in §2.4. If omitted, `launcher.rom` renders a default ROM glyph.
 * `0xa0` — Manifest table address (upstream `manifest.tal` standard): points at the ROM's `@manifest/dat` table of `(modifier, key, routine, label)` entries grouped into named categories — the ROM's complete action vocabulary. `rom-meta.js` walks the table statically so `launcher.rom` and the app PWAs can list a ROM's verbs without running it.
 
 3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
