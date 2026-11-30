@@ -84,6 +84,15 @@
 	( x == col*16 advanced past 11 glyphs of 16px )
 	;draw/x-text-clip LDA2 #00f0 ;s-x16 ;tap-is JSR2
 
+	( Nordic letters: the atlas slot-table path must draw them like any
+  ASCII glyph - balanced stack, every char counted, cells advanced )
+	#01 ;ui/set-scale JSR2
+	#01 ;tap-mark JSR2
+	;nordic #04 #03 #14 #01 ;draw/text-clip JSR2
+	#00 ;tap-check JSR2
+	;draw/cnt LDA #00 SWP #0007 ;s-cnt-nordic ;tap-is JSR2
+	;draw/x-text-clip LDA2 #0058 ;s-x-nordic ;tap-is JSR2
+
 	;tap-done JSR2
 BRK
 
@@ -98,6 +107,8 @@ BRK
 @s-cap "cap 00
 @s-mono "mono 00
 @s-ink0 "ink0 00
+@s-cnt-nordic "nordic-cnt 00
+@s-x-nordic "nordic-x 00
 @s-cw16 "cw16 00
 @s-str16 "str16 00
 @s-x16 "x16 00
@@ -106,6 +117,8 @@ BRK
 @title "T 00
 @hints "h 00
 @hello "Hello 20 "Atlas 00
+( "Lille ø" - ø as its Latin-1 byte, the assembler is not UTF-8 aware )
+@nordic 4c 69 6c 6c 65 20 f8 00
 @on-save ( -- ) JMP2r
 
 ~tap.tal

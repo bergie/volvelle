@@ -63,23 +63,40 @@ UFX_SHAPES = {
 }
 
 
-def ufx_bytes(atlas: bytes, cell_w: int, cell_h: int, font: "ImageFont.FreeTypeFont") -> bytes:
+# Volvelle Nordic set (docs/hig.md 4.1): letters needed for Danish,
+# Norwegian, Swedish, Finnish and German, stored at their Latin-1 codes.
+# The atlas carries them after the solid tile: a 96-byte slot table for
+# codes 0xa0-0xff (1-based index into the Nordic glyph block, 0 = host
+# draws '?'), then the glyphs in NORDIC_ORDER. The UFX companions carry
+# the same letters directly at their raw codes.
+NORDIC_CODES = {"Ä": 0xC4, "Å": 0xC5, "Æ": 0xC6, "É": 0xC9, "Ö": 0xD6, "Ø": 0xD8,
+                "Ü": 0xDC, "ß": 0xDF, "ä": 0xE4, "å": 0xE5, "æ": 0xE6, "é": 0xE9,
+                "ö": 0xF6, "ø": 0xF8, "ü": 0xFC}
+NORDIC_ORDER = "ÄÅÆÉÖØÜßäåæéöøü"
+
+
+def ufx_bytes(atlas: bytes, nordic: dict[int, bytes], cell_w: int, cell_h: int, font: "ImageFont.FreeTypeFont") -> bytes:
     """Wrap the atlas glyph data into a UFX font: 256-byte advance width
     table (proportional, from the TTF at the atlas em), then 256 glyph
-    slots of column-major tile data (slots outside 0x20-0x7e stay zero).
-    The solid cell tile appended to the atlas is dropped: it is a .tal
-    drawing aid, not a glyph."""
+    slots of column-major tile data (slots outside 0x20-0x7e and the
+    Nordic set stay zero). The solid cell tile and the atlas slot table
+    appended after the dense range are dropped: they are .tal drawing
+    aids, not glyphs."""
     ext, per_glyph = UFX_SHAPES[(cell_w, cell_h)]
     widths = bytearray(256)
     for code in range(FIRST_CODE, LAST_CODE + 1):
         adv = int(round(font.getlength(chr(code))))
         widths[code] = max(1, min(cell_w, adv))
+    for ch, code in NORDIC_CODES.items():
+        adv = int(round(font.getlength(ch)))
+        widths[code] = max(1, min(cell_w, adv))
     glyphs = bytearray(256 * per_glyph)
     count = LAST_CODE - FIRST_CODE + 1
     glyph_bytes = cell_w // 8 * cell_h
     glyphs[FIRST_CODE * per_glyph : FIRST_CODE * per_glyph + count * glyph_bytes] = atlas[: count * glyph_bytes]
+    for code, tile in nordic.items():
+        glyphs[code * per_glyph : (code + 1) * per_glyph] = tile
     return bytes(widths) + bytes(glyphs), ext
-
 
 def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
     """Emit raw bytes as a .tal hex-data include (for assemblers like
@@ -196,7 +213,8 @@ def ttf_to_atlas(
     count = LAST_CODE - FIRST_CODE + 1
     atlas = bytearray(count * cell_h * stride) + bytes([0xff]) * (cell_h * stride)
 
-    for code in range(FIRST_CODE, LAST_CODE + 1):
+    def render_glyph(code: int) -> bytes:
+        """Render one glyph into packed half-major atlas bytes."""
         canvas = Image.new("L" if mode != "mono" else "1", (cell_w, cell_h), 0)
         if code != 0x20:
             # --pen-origin: draw at the pen origin so glyph ink sits at its
@@ -230,7 +248,7 @@ def ttf_to_atlas(
                         raise SystemExit("--slim-stems supports mono and ss modes")
                     canvas = slim_stems(canvas.convert("L"), threshold, target=slim)
         px = canvas.load()
-        base = (code - FIRST_CODE) * cell_h * stride
+        out = bytearray(cell_h * stride)
         if stride == 1:
             # one byte column: rows top to bottom, which is exactly the
             # Varvara sprite column layout (auto-y batches read straight)
@@ -239,7 +257,7 @@ def ttf_to_atlas(
                 for col in range(8):
                     if px[col, row] >= threshold:
                         byte |= 1 << (7 - col)
-                atlas[base + row] = byte
+                out[row] = byte
         else:
             # half-major layout: the left 8px column block (cell_h rows),
             # then the right block. Varvara sprites blit 8 CONSECUTIVE
@@ -252,8 +270,21 @@ def ttf_to_atlas(
                     for col in range(8):
                         if px[half * 8 + col, row] >= threshold:
                             byte |= 1 << (7 - col)
-                    atlas[base + half * cell_h + row] = byte
-    return atlas, font
+                    out[half * cell_h + row] = byte
+        return bytes(out)
+
+    for code in range(FIRST_CODE, LAST_CODE + 1):
+        atlas[(code - FIRST_CODE) * cell_h * stride : (code - FIRST_CODE + 1) * cell_h * stride] = render_glyph(code)
+
+    # Nordic section: slot table for codes 0xa0-0xff + glyph block
+    nordic_tiles = {code: render_glyph(code) for code in NORDIC_CODES.values()}
+    slot_table = bytearray(96)
+    nordic_block = bytearray()
+    for slot, ch in enumerate(NORDIC_ORDER, start=1):
+        slot_table[NORDIC_CODES[ch] - 0xA0] = slot
+        nordic_block += nordic_tiles[NORDIC_CODES[ch]]
+    atlas += slot_table + nordic_block
+    return atlas, font, nordic_tiles
 
 
 def preview(data: bytes, cell_w: int, cell_h: int, text: str) -> None:
@@ -317,7 +348,7 @@ if __name__ == "__main__":
     src, dst = args.src, args.dst
     if args.slim_stems is not None and args.mode not in ("ss", "mono"):
         raise SystemExit("--slim-stems requires --mode ss or mono")
-    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline, slim=args.slim_stems)
+    atlas, font, nordic = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin, baseline=args.baseline, slim=args.slim_stems)
     out = Path(dst)
     comment = (
         f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
@@ -334,7 +365,7 @@ if __name__ == "__main__":
     if ufx_shape:
         stem = out.stem.removesuffix(f"-{cell_w}x{cell_h}")
         ext, _per_glyph = ufx_shape
-        ufx, ext = ufx_bytes(atlas, cell_w, cell_h, font)
+        ufx, ext = ufx_bytes(atlas, nordic, cell_w, cell_h, font)
         ufx_dir = Path(args.ufx_dir) if args.ufx_dir else out.parent
         ufx_path = ufx_dir / (stem + ext)
         ufx_path.write_bytes(ufx)

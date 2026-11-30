@@ -28,6 +28,14 @@ FIRST_CODE = 0x20
 LAST_CODE = 0x7E
 CELL_W, CELL_H = 8, 8
 
+# Volvelle Nordic set (docs/hig.md 4.1): letters needed for Danish, Norwegian,
+# Swedish, Finnish and German text, stored at their Latin-1 codes. Canonical
+# slot order (1-based) into the atlas Nordic glyph block.
+NORDIC_CODES = {"Ä": 0xC4, "Å": 0xC5, "Æ": 0xC6, "É": 0xC9, "Ö": 0xD6, "Ø": 0xD8,
+                "Ü": 0xDC, "ß": 0xDF, "ä": 0xE4, "å": 0xE5, "æ": 0xE6, "é": 0xE9,
+                "ö": 0xF6, "ø": 0xF8, "ü": 0xFC}
+NORDIC_ORDER = "ÄÅÆÉÖØÜßäåæéöøü"
+
 # ---------------------------------------------------------------- glyph art
 # 8 rows x 8 cols, '#' = ink, '.' = empty. Art is drawn at the pen origin:
 # the ink's column position is the glyph's left bearing. Rows: caps and
@@ -141,7 +149,25 @@ _:........,........,........,........,........,........,........,######..
 """,
 }
 
-for block in BLOCKS.values():
+NORDIC = """
+ä:.#.#....,.#.#....,........,.###....,....#...,.####...,#...#...,.###....
+å:..##....,.#..#...,........,.###....,....#...,.####...,#...#...,.###....
+ö:.#.#....,.#.#....,........,.###....,#...#...,#...#...,#...#...,.###....
+ü:.#.#....,.#.#....,........,#...#...,#...#...,#...#...,#...#...,.###....
+é:...#....,..#.....,........,.###....,#...#...,#####...,#.......,.###....
+ø:........,........,.###....,#..##...,#.#.#...,##..#...,.###....,........
+æ:.##.###.,#..#..#.,#..#..#.,#######.,#..#..#.,#..#..#.,#..####.,........
+ß:.##.....,#..#....,#.......,#.......,.###....,#..#....,#..##...,.##.....
+Ä:.#.#....,.#.#....,.###....,#...#...,#####...,#...#...,#...#...,........
+Å:..##....,.#..#...,.###....,#...#...,#####...,#...#...,#...#...,........
+Ö:.#.#....,.#.#....,.###....,#...#...,#...#...,#...#...,.###....,........
+Ø:.###....,#..##...,#.#.#...,##..#...,#...#...,#...#...,.###....,........
+Ü:.#.#....,.#.#....,#...#...,#...#...,#...#...,#...#...,.###....,........
+Æ:.##.###.,#..#..#.,#..#..#.,#######.,#..#..#.,#..#..#.,#..####.,........
+É:...#....,..#.....,####....,#.......,.###....,#.......,.###....,........
+"""
+
+for block in (*BLOCKS.values(), NORDIC):
     for line in block.strip().splitlines():
         parts = line.split(":")
         name = parts[0] if parts[0] else ":"
@@ -165,6 +191,8 @@ ADV = {
     "y": 5, "z": 5,
     "0": 6, "1": 3, "2": 5, "3": 5, "4": 5, "5": 5, "6": 5, "7": 5,
     "8": 6, "9": 5,
+    "ä": 5, "å": 5, "ö": 5, "ü": 5, "é": 5, "ø": 5, "æ": 8, "ß": 5,
+    "Ä": 5, "Å": 5, "Ö": 6, "Ø": 6, "Ü": 5, "Æ": 8, "É": 5,
 }
 
 
@@ -192,8 +220,9 @@ def tile_rows(ch: str, x_off: int) -> list[int]:
     return out
 
 
-def build_uf1(widths: dict[str, int]) -> bytes:
-    """256-byte width table + 256 glyph tiles, raw-code indexed."""
+def build_uf1(widths: dict[str, int], mono: bool = False) -> bytes:
+    """256-byte width table + 256 glyph tiles, raw-code indexed (ASCII plus
+    the Nordic set at their Latin-1 codes)."""
     w_table = bytearray(256)
     tiles = bytearray(256 * 8)
     for code in range(FIRST_CODE, LAST_CODE + 1):
@@ -202,14 +231,22 @@ def build_uf1(widths: dict[str, int]) -> bytes:
         if ch == " ":
             continue
         ink = ink_width(ch)
-        off = (CELL_W - ink) // 2 if widths[ch] == CELL_W else 0
+        off = (CELL_W - ink) // 2 if mono else 0
+        tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(ch, off))
+    for ch, code in NORDIC_CODES.items():
+        w_table[code] = widths[ch]
+        ink = ink_width(ch)
+        off = (CELL_W - ink) // 2 if mono else 0
         tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(ch, off))
     return bytes(w_table) + bytes(tiles)
 
 
 def atlas_bytes(uf1: bytes) -> bytes:
     """Half-major 8x8 atlas: glyphs 0x20-0x7e (rows top to bottom, bit 7
-    leftmost) plus one solid cell tile - the layout lib/ui.tal draws."""
+    leftmost), one solid cell tile, then the Nordic section lib/ui.tal
+    draws through: a 96-byte slot table for codes 0xa0-0xff (1-based index
+    into the glyph block, 0 = unsupported, host draws '?') followed by
+    the Nordic glyphs in NORDIC_ORDER."""
     per = 8
     count = LAST_CODE - FIRST_CODE + 1
     atlas = bytearray(count * per) + bytes([0xFF]) * per
@@ -217,7 +254,12 @@ def atlas_bytes(uf1: bytes) -> bytes:
         atlas[(code - FIRST_CODE) * per : (code - FIRST_CODE + 1) * per] = (
             uf1[256 + code * per : 256 + (code + 1) * per]
         )
-    return bytes(atlas)
+    slot_table = bytearray(96)  # codes 0xa0-0xff, 0 = unsupported
+    nordic = bytearray()
+    for slot, ch in enumerate(NORDIC_ORDER, start=1):
+        slot_table[NORDIC_CODES[ch] - 0xA0] = slot
+        nordic += uf1[256 + NORDIC_CODES[ch] * per : 256 + (NORDIC_CODES[ch] + 1) * per]
+    return bytes(atlas) + bytes(slot_table) + bytes(nordic)
 
 
 def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
@@ -251,6 +293,7 @@ DESCENDER = set("gjpqy")
 def self_check() -> None:
     missing = [chr(c) for c in range(FIRST_CODE, LAST_CODE + 1) if chr(c) not in G]
     assert not missing, f"missing glyphs: {missing}"
+    assert set(NORDIC_ORDER) == set(NORDIC_CODES), "Nordic order/code mismatch"
     for ch in G:
         assert ch in ADV, f"missing advance for {ch!r}"
     for code in range(0x41, 0x5B):
@@ -279,7 +322,9 @@ def self_check() -> None:
         assert w <= 7, f"{ch!r}: ink {w}px exceeds the cell"
         assert ADV[ch] >= w, f"{ch!r}: advance {ADV[ch]} < ink {w}"
     assert len(build_uf1(ADV)) == 0x900
-    assert len(build_uf1({c: 8 for c in ADV})) == 0x900
+    assert len(build_uf1({c: 8 for c in ADV}, mono=True)) == 0x900
+    atlas = atlas_bytes(build_uf1({c: 8 for c in ADV}, mono=True))
+    assert len(atlas) == 95 * 8 + 8 + 96 + len(NORDIC_ORDER) * 8
 
 
 def main() -> int:
@@ -289,9 +334,9 @@ def main() -> int:
     self_check()
 
     prop = build_uf1(ADV)
-    mono = build_uf1({ch: 8 for ch in ADV})
+    mono = build_uf1({ch: 8 for ch in ADV}, mono=True)
 
-    samples = ["Hamburgefonstiv", "Volvelle reads 0123", "AWAIT! quiz? 100%"]
+    samples = ["Hamburgefonstiv", "Lille ø ærger mig!", "Volvelle reads 0123"]
     for label, font in (("atkinson.uf1 (proportional)", prop), ("atkinson-mono.uf1 (fixed 8)", mono)):
         print(f"== {label} ==")
         for s in samples:

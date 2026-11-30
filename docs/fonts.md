@@ -6,6 +6,7 @@ How Volvelle's bitmap fonts are produced, where each artifact lives, and how to 
 
 - `fonts/` — every first-party font artifact: the hand-tuned `8×8` Compact cut (`scripts/atkinson-8x8.py`, emitting `atkinson-8x8.tal`, `atkinson-mono-8x8.tal`, `atkinson.uf1`, `atkinson-mono.uf1` — the uf1 companions and the 8×8 atlases share one design), the TTF-cut HIG-cell atlases (`atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companions cut from TTFs (`atkinson.uf2/uf3`, `atkinson-mono.uf2/uf3`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
 - `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas except the hand-tuned `8×8` cut must be reproducible from these.
+- The **Volvelle Nordic set** (`Ä Å Æ É Ö Ø Ü ß ä å æ é ö ø ü`, docs/hig.md 4.1) rides along every artifact: UFX companions carry the letters at their raw Latin-1 codes; ROM atlases append a 96-byte slot table for codes `0xa0-0xff` plus the glyph block after the solid tile, and `lib/ui.tal` draws through it (slot `0` renders `?`). Unsupported Latin-1 codes add nothing.
 
 Third-party binary fonts are not vendored; ROMs that need an external font ship its converted atlas instead.
 

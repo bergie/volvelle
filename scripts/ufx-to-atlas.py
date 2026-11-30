@@ -80,6 +80,23 @@ def main() -> int:
             to_columns(glyph, cols, rows_per_tile, args.order)
         )
 
+    # Volvelle Nordic set (docs/hig.md 4.1; keep in sync with
+    # ttf-to-atlas.py): carried at the raw Latin-1 codes in the UFX file,
+    # re-packed after the solid tile as slot table + glyph block.
+    nordic_codes = {"Ä": 0xC4, "Å": 0xC5, "Æ": 0xC6, "É": 0xC9, "Ö": 0xD6, "Ø": 0xD8,
+                    "Ü": 0xDC, "ß": 0xDF, "ä": 0xE4, "å": 0xE5, "æ": 0xE6, "é": 0xE9,
+                    "ö": 0xF6, "ø": 0xF8, "ü": 0xFC}
+    nordic_order = "ÄÅÆÉÖØÜßäåæéöøü"
+    slot_table = bytearray(96)
+    nordic_block = bytearray()
+    for slot, ch in enumerate(nordic_order, start=1):
+        code = nordic_codes[ch]
+        glyph = glyphs[code * per_glyph : (code + 1) * per_glyph]
+        if any(glyph):
+            slot_table[code - 0xA0] = slot
+            nordic_block += bytes(to_columns(glyph, cols, rows_per_tile, args.order))
+    atlas += slot_table + nordic_block
+
     comment = f"{src.stem} {cell_w}x{cell_h} 1bpp glyph atlas (repacked from {src.name}, {args.order} tile order; source TTF not vendored)"
     lines = [f"( {comment} - do not edit; regenerate with scripts/ufx-to-atlas.py )", ""]
     for i in range(0, len(atlas), 16):

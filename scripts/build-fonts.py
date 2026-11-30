@@ -27,7 +27,7 @@ def atlas_bytes(path: Path) -> list[str]:
     lines = []
     for line in path.read_text().splitlines():
         parts = line.split()
-        if len(parts) == 16:
+        if 0 < len(parts) <= 16:
             try:
                 [int(p, 16) for p in parts]
             except ValueError:

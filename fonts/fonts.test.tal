@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0011 ;tap-plan JSR2
+	#0017 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -36,12 +36,23 @@
 	;font-atlas-16 #078b ADD2 LDA #00 SWP #001f ;s-h16 ;tap-is JSR2
 	;font-atlas-16 #07a3 ADD2 LDA #00 SWP #00f8 ;s-h16 ;tap-is JSR2
 
+	( Nordic section: slot table byte for 'ø' (code 0xf8, slot 14) and a
+  ø glyph byte per scale - the atlas carries the Volvelle Nordic set
+  after the solid tile, docs/hig.md 4.1 )
+	;font-atlas-8 #0358 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
+	;font-atlas-8 #03ca ADD2 LDA #00 SWP #0038 ;s-oe ;tap-is JSR2
+	;font-atlas #0658 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
+	;font-atlas #0735 ADD2 LDA #00 SWP #003c ;s-oe ;tap-is JSR2
+	;font-atlas-16 #1258 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
+	;font-atlas-16 #14d8 ADD2 LDA #00 SWP #0003 ;s-oe ;tap-is JSR2
+
 	;tap-done JSR2
 BRK
 
 @s-solid "solid 20 "cell 20 "tile 00
 @s-h8 "H 20 "8x8 20 "row 20 "2 00
 @s-h16 "H 20 "16x24 00
+@s-oe "o-slash 20 "nordic 20 "pin 00
 
 ~../lib/tap.tal
 ~volvelle-fonts.tal
