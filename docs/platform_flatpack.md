@@ -47,6 +47,7 @@ finish-args:
 
 1. **MIME package (`/app/share/mime/packages/org.volvelle.Shell.xml`)** — Maps `*.rom` to `application/x-uxn-rom`. Double-clicking a `.rom` in any file manager passes the file through Flatpak's Document Portal (`/run/user/<uid>/doc/.../<file>.rom`) to `volvelle-host`.
 2. **Desktop entry (`org.volvelle.Shell.desktop`)** — Declares `MimeType=application/x-uxn-rom;x-scheme-handler/volvelle;`, routing both file opens and `volvelle://<id>` URIs into `volvelle-host`.
+3. **Deep links** — `volvelle://<slug>/open?<key>=<value>` URIs (from a file manager, portal, or another app) are translated into the target ROM's `open` file (`launcher.md` §2.8) before exec or focus, so a ROM opens straight to the referenced content.
 
 ### Launch Modes
 

@@ -225,6 +225,15 @@ Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usa
 - **Absent capability means the feature is unavailable — visibly.** Hide or disable the verbs that need it, with a one-tap explanation (`[ QUEUED: NO SPOOLER ]`, `[ LOCKED: NO FACTOTUM ]`); never crash, hang, render a blank view, or fake success. Features queue where semantics allow: spool jobs written to `spool/out/` simply wait for a spooler (`utility.md` §7.6); sealed content stays listed but unopenable.
 - **Standalone is the product, not a fallback.** The core loop must be worth using with zero host services; anything that cannot degrade — a feature with no standalone story — needs explicit justification in the bundle README (`utility.md` §8 capability profiles), and usually belongs in the host graph rather than the ROM.
 
+### 7.6 Deep links: argv and the open request
+
+Hosts, other ROMs, and plain command lines can open a ROM straight to a piece of content — a file at a byte offset, a reader at page N. The semantic contract is one **open request** (`launcher.md` §2.8: keys `path`, `cursor`/`line`/`col`, `page`, plus ROM-declared keys) delivered by two transports:
+
+- **argv (bare Varvara, always available).** Stock emulators deliver command-line arguments through the Console vector with type byte `0x2`, newline-terminated per argument: `uxnemu edit.rom notes/todo.md +1037`, `uxnemu reader.rom books/odyssey.txt p3` — vi-style. Grammar: the first argument is the `path`; `+<N>` is a `cursor` byte offset, `+<L>:<C>` a line/column pair, `p<N>` a page; `key=value` tokens carry ROM-declared keys. Unlike the §7.3 transports, this is the one place a ROM reads the Console `type` byte (`0x2` argument vs `0x1` stdin).
+- **`open` file (Volvelle hosts).** Hosts write the same request into the working root — translated from `sys/plumb` messages or `volvelle://<slug>/open?...` URIs — atomically, and deliver it at boot or on a file-change wake (`launcher.md` §2.8, §3.3).
+
+Handling is identical for both transports: consume at reset (and on wake for the file form), apply the keys the ROM understands, and **delete the `open` file**; ignore unknown keys. The request wins for the opened content over §7.4 state restoration (the reader opens at page N, not last page); afterwards state persists normally. A missing or malformed request is silently skipped — normal launch. Writing deep links happens via `sys/plumb` (HIG §5.3; format in `launcher.md` §2.8): when `sys/plumb` is absent (bare Varvara, §7.5), the verb toasts `[ NO PLUMB ]` and the ROM continues standalone — nothing queues, since delivery needs a live host.
+
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
@@ -249,4 +258,5 @@ Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usa
 - [ ] Suspend/kill-and-relaunch restores view, selection, scroll, zoom, and entered fields; absent, corrupt, or stale-format state files fall back to defaults without wedging the boot
 - [ ] Escape hatch (`New` / `Home` / `Clear`-style) returns UI state to first-launch defaults in one action, resets state only, and never deletes user data
 - [ ] Paginated views: page size derives from viewport and font step, `PageUp`/`PageDown`/`Space`/`b` and the volume rocker (where fitted) all page, `N/M` indicator shown; editors and logs scroll freely with clean dirty-row redraws
+- [ ] Deep links: argv (`+offset`, `+L:C`, `p<N>`, `key=value`) and the host-written `open` file take effect through one handler; consumed request deleted, state restore overridden once; unknown keys ignored; `[ NO PLUMB ]` when `sys/plumb` is absent
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests

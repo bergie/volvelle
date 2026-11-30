@@ -199,7 +199,7 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 | **`PageUp` / `PageDown` / `Space` / `b`** | Page Navigation | Paginated views flip one page (`app.md` §4.4); `Space`/`b` page only in read-only paginated views — `TEXT` fields and filterable lists keep typing/type-to-filter. The volume rocker synthesizes PageUp/PageDown (§5.1). |
 | **`Tab` / `Shift+Tab`** | Focus Traversal | Moves focus sequentially across interactive `lib/ui.tal` controls. |
 | **`Enter` (`#0d`)** | Primary Action | Activates focused button, toggles checkbox, or opens selected list/spool entry. |
-| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `sys/plumb`; in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
+| **`Button B` (`#02`) / `Alt+Enter` / `Ctrl+P`** | Plumb Selection | Writes the selected token, file path, or URI to `sys/plumb` (message format: `launcher.md` §2.8); in `lib/ui.tal` also available from the long-press context menu. `Ctrl+P` is desktop/PWA only. |
 | **`Ctrl+C` / `Ctrl+X` / `Ctrl+V`** | Snarf / Cut / Paste | Reads/writes the shared Varvara clipboard (`snarf` buffer, bridged to the OS clipboard; `app.md` §4.3); `Ctrl+X` clears the focused field. On the Max, the same actions are menu bindings (`Copy` / `Cut` / `Paste`) and tag verbs. |
 | **`Ctrl+S`** | Save | Flushes form state to the ROM's working directory (`kv-save` hook); on the Max this is the `Save` menu binding (`Alt+S`). |
 | **`Ctrl+Z` / `Ctrl+Y`** | Undo / Redo | Reserved (planned): reverts or reapplies recent state mutations in memory. Desktop/PWA only. |
@@ -351,7 +351,7 @@ parses and `launcher.rom` consumes):
 
 3. **Volvelle Routing Hints (planned extension, optional `Key: Value` lines):**
 * `Layout: responsive | compact-only` — indicates whether the ROM adapts to split-pane desktop viewports.
-* `Plumb: <scheme-or-mime>` — registers automatic `sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`).
+* `Plumb: <scheme-or-mime>` — registers automatic `sys/plumb` dispatch rules (e.g., `Plumb: tel:,sms:`); dispatch semantics in `launcher.md` §2.8.
 * `Capabilities: <dacar-scopes>` — declares required `sys/` services and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
 * Same caveat: not yet parsed; a future revision may also add a machine-readable `License:` field.
 

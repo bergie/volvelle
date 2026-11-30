@@ -355,6 +355,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D24 | Suspend-anywhere persistence: ROMs persist UI state on every mutation and restore it on launch; state validation never wedges the boot path; an unconfirmed escape hatch resets UI state, never data; hosts restore window geometry where they own windows (`app.md` §7.4). |
 | D25 | Graceful degradation ladder: every feature declares the host capability it needs (bare files, spool, factotum, sys tree, console transport); absent capabilities remove or visibly disable features — never break, hang, or fake success — and standalone remains the product (`app.md` §7.5). |
 | D26 | User sovereignty: no sideloading concept and no store monopoly — ROMs are ordinary files runnable however they arrived; any app-installer ROM is convenience, never a gate; security policy protects the user from third parties, not the owner from their own machine (`factotum-like.md` §1). |
+| D27 | Deep links: one open-request contract (`path`, `cursor`, `page`, ROM-declared keys) delivered as stock-emulator argv, host-written `open` file, `sys/plumb` messages, or `volvelle://` URIs; consumed at boot/wake, overriding state restoration once (`app.md` §7.6, `launcher.md` §2.8). |
 
 ## 13 Assumptions (A1–A42)
 

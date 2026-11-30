@@ -15,7 +15,7 @@ Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroRetic
 
 In the Full Volvelle APK (`org.volvelle.shell`), installing a ROM via RRCP spool or `.rom` intent does not require building another APK:
 
-1. **Launcher icons (`ShortcutManager`)** — The shell extracts the ROM's `24×24` tag `83` bitmap into an adaptive Android `Icon` and calls `ShortcutManager.requestPinShortcut()` with intent `volvelle://launch/<id>`.
+1. **Launcher icons (`ShortcutManager`)** — The shell extracts the ROM's `24×24` tag `83` bitmap into an adaptive Android `Icon` and calls `ShortcutManager.requestPinShortcut()` with intent `volvelle://launch/<id>`. Deep links pin as `volvelle://<slug>/open?<key>=<value>` URIs; the host translates the query parameters into the target's `open` file before exec (`launcher.md` §2.8).
 2. **Separate Android Recents tasks** — The host activity declares `android:documentLaunchMode="intoExisting"`, so each pinned ROM opens as its own task card in Android's task switcher while sharing the exact same `sys/` tree, Factotum keyring, and single-owner USB/BLE LoRa transport inside `org.volvelle.shell`.
 3. **External `sys/` sync via Storage Access Framework (SAF)** — Users can bind an external folder (e.g. `Documents/Volvelle/` synced via Syncthing) via `ACTION_OPEN_DOCUMENT_TREE`. The Kotlin wrapper passes the resolved tree file descriptors (`/proc/self/fd/<fd>`) to `libvolvelle_host.so` so Termux, Obsidian, and Volvelle share live Markdown notes and RRCP spools.
 
