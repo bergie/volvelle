@@ -13,9 +13,13 @@ Canonical Volvelle font metrics (docs/hig.md §4.2):
   8x8   Compact   em 6   (atkinson-*-8x8)
   8x16  Standard  em 12  (atkinson-*-8x16)
   16x24 Large     em 18  (atkinson-*-16x24, two bytes per row)
+Canonical UFX companion cuts (host compositing; widths never clip):
+  16x16  em 12   (.uf2)
+  24x24  em 18   (.uf3)
 
 Usage: ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em] [--mode mono|aa|ss]
-                              [--ss N] [--threshold T]
+                              [--ss N] [--threshold T] [--pen-origin]
+                              [--ufx-dir DIR]
 
 Modes:
   mono  FreeType hinted 1bpp rendering (draw onto a mode-"1" canvas).
@@ -36,6 +40,8 @@ for canonical cell shapes:
 Cell -> file shape (UFX sizes are closed: the extension implies the
 geometry, and tools like Turye reject any other file size):
   8x8   -> .uf1 (256x8 data, 0x0900)
+  16x16 -> .uf2 (256x32 data, 0x2100)
+  24x24 -> .uf3 (256x72 data, 0x4900)
 Other canonical cells (8x16, 16x24) have NO UFX shape; they ship as
 .tal atlases only.
 """
@@ -52,6 +58,8 @@ LAST_CODE = 0x7E
 # Only canonical UFX shapes are emitted; 8x16 and 16x24 have none.
 UFX_SHAPES = {
     (8, 8): (".uf1", 8),
+    (16, 16): (".uf2", 32),
+    (24, 24): (".uf3", 72),
 }
 
 
@@ -91,9 +99,10 @@ def ttf_to_atlas(
     threshold: int = 128,
     mode: str = "mono",
     ss: int = 8,
+    pen_origin: bool = False,
 ) -> bytes:
-    if cell_w % 8 != 0 or cell_w < 8 or cell_w > 16:
-        raise SystemExit("cell width must be 8 or 16")
+    if cell_w % 8 != 0 or cell_w < 8 or cell_w > 24:
+        raise SystemExit("cell width must be 8, 16 or 24")
     if mode not in ("mono", "aa", "ss"):
         raise SystemExit("mode must be mono, aa or ss")
     if mode == "mono":
@@ -111,14 +120,19 @@ def ttf_to_atlas(
     for code in range(FIRST_CODE, LAST_CODE + 1):
         canvas = Image.new("L" if mode != "mono" else "1", (cell_w, cell_h), 0)
         if code != 0x20:
-            # center the glyph in the cell: natural advance is narrower
-            # than the fixed cell pitch at every scale step. mono/ss use
-            # a floored slack so every glyph gets the same rounding rule;
-            # mixed round-half-up/down centering made stems wobble per
-            # glyph. aa keeps the legacy round() for byte-exact
-            # regeneration of pre-v2 atlases.
+            # --pen-origin: draw at the pen origin so glyph ink sits at its
+            # natural bearing and the width byte matches the advance — the
+            # correct mode for proportional UFX companions. Default: center
+            # the glyph in the cell (natural advance is narrower than the
+            # fixed cell pitch at every scale step). mono/ss use a floored
+            # slack so every glyph gets the same rounding rule; mixed
+            # round-half-up/down centering made stems wobble per glyph.
+            # aa keeps the legacy round() for byte-exact regeneration of
+            # pre-v2 atlases.
             adv = font.getlength(chr(code))
-            if mode == "aa":
+            if pen_origin:
+                x_off = 0
+            elif mode == "aa":
                 x_off = max(0, (cell_w - round(adv)) // 2)
             else:
                 x_off = max(0, int((cell_w - adv) // 2))
@@ -186,6 +200,11 @@ if __name__ == "__main__":
     ap.add_argument("--ss", type=int, default=8)
     ap.add_argument("--threshold", type=int, default=128)
     ap.add_argument(
+        "--pen-origin",
+        action="store_true",
+        help="draw glyphs at the pen origin (proportional UFX companions)",
+    )
+    ap.add_argument(
         "--ufx-dir",
         default=None,
         help="directory for the sibling .ufX binary (default: next to the atlas)",
@@ -196,7 +215,7 @@ if __name__ == "__main__":
     w_s, _, h_s = args.cells.partition("x")
     cell_w, cell_h = int(w_s), int(h_s)
     src, dst = args.src, args.dst
-    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss)
+    atlas, font = ttf_to_atlas(src, cell_w, cell_h, em, threshold, mode=args.mode, ss=args.ss, pen_origin=args.pen_origin)
     out = Path(dst)
     comment = (
         f"{Path(src).stem} {cell_w}x{cell_h} 1bpp glyph atlas "
