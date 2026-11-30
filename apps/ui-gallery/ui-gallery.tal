@@ -198,16 +198,20 @@ BRK
 	"Theme: 20 "Night 00
 
 @val-list
-	04 00 =list-items =list-flags
+	08 00 =list-items =list-flags
 
 @list-flags
-	00 00 00 00
+	00 00 00 00 00 00 00 00
 
 @list-items
 	"Item 20 "1: 20 "Reticulum 20 "LoRa 20 "Node 00
 	"Item 20 "2: 20 "RRCP 20 "Spool 20 "Queue 00
 	"Item 20 "3: 20 "Signal 20 "K 20 "Logbook 00
 	"Item 20 "4: 20 "Dacar 20 "Factotum 20 "Key 00
+	"Item 20 "5: 20 "Spool 20 "Watcher 00
+	"Item 20 "6: 20 "Mail 20 "Fecher 00
+	"Item 20 "7: 20 "Kosync 20 "Peer 00
+	"Item 20 "8: 20 "Snarf 20 "Clipboard 00
 
 ( --- Chrome & Labels --- )
 
