@@ -489,6 +489,9 @@ JMP2r
 		DUP ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&ht-skip
 		.Screen/width DEI2 ui/cols-of NIP ;&ht-w LDA2 #0002 ADD2 LDA SUB #01 SUB
 		GTH ?&next-hit-test
+		( a tap on the list always moves keyboard focus there, so
+		  arrows step the selection right after a click )
+		;&ht-w LDA2 ui/focus
 		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
 		DUP2 #8000 GTH2 ?&ht-skip
 		DUP2 #000a LTH2 ?&ht-range
