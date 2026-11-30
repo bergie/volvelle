@@ -60,6 +60,7 @@ The reader bundle's working root (all paths relative to it, per `utility.md` §7
 notes/                          # Class A: Obsidian vault (bidirectional RRCP sync)
   highlights.md                 # Default target for global reading highlights
   clippings/<slug>.md           # Clipped articles/chapters with provenance frontmatter
+  drafts/<slug>.md              # Reply/comment drafts (reader-to-reply, comms.md §5.1)
   feeds.opml                    # Canonical OPML 2.0 RSS/Atom subscription list
   catalogs.opml                 # Canonical OPML 2.0 OPDS book catalog directory
 read-later/                     # Class B: Maildir for fetched web/PDF/Gemini/Wayback items

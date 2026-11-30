@@ -31,7 +31,7 @@ The host maintains two isolated 64 KB Uxn VM instances with non-overlapping scre
 
 * **E-Ink Refresh Discipline:**
 * Each ROM updates only dirty bounding boxes via `.Screen/auto` / host dirty-rect tracking so the e-ink driver triggers fast partial refreshes (`~150 ms`).
-* A full clean refresh is forced on `lock.rom` entry, on unlock, and automatically after every `32` partial refreshes to clear ghosting.
+* A full clean refresh is forced on `lock.rom` entry, on unlock, and automatically after a host-configurable number of partial refreshes (default: `32`) to clear ghosting. The cadence is platform detail — governed by the panel driver (e.g. the T-Deck Max `GDEQ031T10` controller) and adjustable from `power.rom` (`system-apps.md` §4); specs never hardcode it.
 
 
 
@@ -198,7 +198,9 @@ cursor: 1037
 * **`open` (host-write-only, in each ROM's working root):** common keys are `path` (relative to the target ROM's working root), `cursor` (byte offset, or `end` for the append position), `line` / `col`, `page` (`N` for paginated views, `app.md` §4.4), and `mode` (target-defined context hint — a reader's context mode, an editor's temp session); ROMs declare additional keys in their README and ignore unknown keys. Hosts write `open` atomically (staging file + `sys/fs/mv`) so ROMs never see a partial request. The ROM consumes it at reset — read, apply, delete — and on every wake delivered by the file-change extension (§3.3) for already-running targets; hosts without the wake support boot-time open only. An explicit open overrides state restoration (`app.md` §7.4) for the opened content; consuming deletes the file, so the next boot restores normally.
 * **Platform entry points:** `volvelle://<slug>/open?<key>=<value>` URIs (percent-encoded) route through the same contract — Android pinned shortcuts and the Flatpak URI handler translate query parameters into the target's `open` file. **argv is the bare-Varvara entry point:** stock emulators deliver command-line arguments via Console type `0x2`, so `uxnemu edit.rom notes/todo.md +1037` is a deep link with no Volvelle host at all; the positional grammar (`path`, `+<N>`, `+<L>:<C>`, `p<N>`, `key=value`) is defined in `app.md` §7.6. The M1 web host's `launch` file remains the interim app-switch contract until the system-tree host lands.
 
+### 2.9 `sys/fs/mv` — atomic rename control file
 
+* **`sys/fs/mv` (write-only):** the platform's atomic-rename primitive. A producer (ROM or graph) that cannot rename through the File device writes `src<TAB>dst` — both paths relative to the writer's mounted root(s) — to `sys/fs/mv`; the host validates that they stay inside the writer's roots, renames atomically, and (for `sys/app/<slug>/widget.pbm`) bumps `sys/widget/epoch`. Hosts use the same primitive internally for every synthetic-file update (`sys/` state files, `open` requests, `notify/new/` delivery), so readers never observe a partial file. Staged siblings follow the `.tmp` convention (`widget.pbm.tmp`).
 
 ---
 
@@ -215,7 +217,7 @@ cursor: 1037
 ```
 
 * Zone semantics (column ranges, tokens, and graphic equivalents) are canonical in **HIG §6.1**; this section records only the launcher-specific deltas:
-* **NET extension:** on wide viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
+* **NET extension:** on Large-tier viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
 * **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
 * **BAT extension:** `<pct>+` when charging.
 * **Graphic-first rendering (HIG §2.3, §6.1):** zones render as glyphs wherever a graphic carries the state faster than words — the radio set (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular bars, airplane), a mesh dot with peer count for RNS, spool arrows, and the segmented battery pill. The text tokens are the defined minimum footprint; glyphs come from the shared pictograph atlas.
@@ -370,7 +372,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 * **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `sys/config/identity.txt` (c_lang spelling — Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and `date` + `watch` from `sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
-* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (e.g., latest incoming LXMF subject or anchor watch status).
+* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (host-written, read-only: the newest notification title, `notifications.md` §3, or an app-set bulletin such as anchor watch status).
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
 
 ### 5.2 Two-Mode Factotum Unlock

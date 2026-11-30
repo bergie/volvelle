@@ -57,7 +57,7 @@ finish-args:
 * **Alt+Esc** restarts the ROM; bare `Esc` is always delivered to the ROM.
 * Fulfills the Console transport request natively (`app.md` §7.3, host contract `launcher.md` §1.4): `volvelle-host` parses the request grammar itself — BSD sockets, never `/bin/sh` — and device-attachment verbs (USB-serial, BLE) go through the flock-elected transport owner, so a ROM's direct stream never contends with the RNS stack for the same hardware; connect/close/error map onto the `0x15`/`0x16` status bytes.
 * Restores each ROM's last window geometry from the data root on relaunch (`app.md` §7.4), so placement and sizing survive restart-on-halt even on window managers without geometry memory.
-* When opened from an external Document Portal path (`/run/user/.../doc/`), `volvelle-host` runs it immediately and offers an **"Install to Volvelle"** action to copy it into `sys/roms/<id>.rom` and create a desktop launcher.
+* When opened from an external Document Portal path (`/run/user/.../doc/`), `volvelle-host` runs it immediately and offers an **"Install to Volvelle"** action to copy it into `sys/app/<id>/<id>.rom` (the installed-app contract, `launcher.md` §2.6) and create a desktop launcher.
 
 
 
@@ -69,7 +69,7 @@ When a user pins or installs a ROM inside Volvelle (from `launcher.rom`, an RRCP
 2. **Request user confirmation (`PrepareInstall`)** — Calls `org.freedesktop.portal.DynamicLauncher.PrepareInstall` over D-Bus with the app name, `GBytesIcon`, and target desktop ID (`org.volvelle.Shell.<id>.desktop`). The host desktop displays a native confirmation prompt and returns a one-time `token`.
 3. **Register launcher (`Install`)** — Calls `DynamicLauncher.Install` with the `token` and a generated `.desktop` payload whose `Exec=` line invokes:
 ```ini
-Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app sys/roms/<id>.rom
+Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app sys/app/<id>/<id>.rom
 
 ```
 

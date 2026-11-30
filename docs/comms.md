@@ -193,7 +193,7 @@ ap_visibility: "public"
 ---
 ```
 
-* **One-key reader reply:** when `ap_object_id` or `ap_actor` is present, `reader.rom` activates a `Reply` softkey that generates a Markdown reply draft in `social/drafts/` and plumbs `to: edit` with `return: reader`.
+* **One-key reader reply:** when `ap_object_id` or `ap_actor` is present, `reader.rom` activates a `Reply` softkey that generates a Markdown reply draft in `notes/drafts/` (`reader.md` §2) and plumbs `to: edit` with `return: reader`.
 * **Shore ActivityPub minting:** because ActivityPub S2S HTTP Signatures require fresh `Date` headers and the shore domain's `actor#main-key`, the handheld signs an **RRCP custody bundle** containing the reply intent. Upon receipt, the shore AP daemon verifies the RNS signature, stamps fresh `published` / HTTP `Date` headers, and federates the `Create Note`. Subsequent back-and-forth replies in that thread route automatically into `chat/<slug>/log.tsv` (`[ap]`).
 
 ### 5.2 Per-Feed Webcomic & Image Priority Rules (`notes/feeds.opml`)

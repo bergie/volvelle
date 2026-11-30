@@ -166,7 +166,7 @@ my-utility/
 
 - First-party packages (`@reticulum/*`, `dacar`, NoFlo, `signalk-*`) are distributed as signed rngit releases over Reticulum (npm as mirror).
 - `scripts/vendor.mjs` uses Node built-ins only, verifies signatures/SHA-256 hashes, copies files into `vendor/<name>/`, and updates `vendor/vendor.json` with `name`, pinned `version` (Kelvin degree for Volvelle packages, exact version for upstream), SPDX `license`, `source`, `sha256`, and `justification`.
-- Shared Uxntal libraries (`ui.tal`, `snarf.tal`, `manifest.tal`, `spool.tal`, `factotum.tal`) and the font atlases (`atkinson-*.tal`, `ceva-16x16.tal`) live under `fonts/`; canonical `.uf1`/`.uf2`/`.uf3` font companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) live under `fonts/` and are included from `rom/`.
+- Shared Uxntal libraries (`ui.tal`, `menubar.tal`, `manifest.tal`, and the planned `snarf.tal`, `spool.tal`, `factotum.tal`) live under `lib/` in the Volvelle repository and are vendored into each utility's `rom/lib/`; the font atlases (`atkinson-*.tal`, `ceva-16x16.tal`) and the canonical `.uf1`/`.uf2`/`.uf3` companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) live under `fonts/` and are included from `rom/`.
 - The platform (MicroFlo + firmware Varvara VM at `100K`) is not vendored; `README.md` names the platform Kelvin degree (`100K`).
 
 ### 6.7 Licensing (A8)
@@ -248,8 +248,8 @@ MUST follow `app.md` (`100K`):
 ├── <data files / Maildirs / account subtrees>/   app-owned plain-text state (e.g. notes/, internet/, winlink/)
 ├── spool/
 │   ├── ctl              read-only (host-maintained): available spool routes & link status
-│   ├── out/             ROM writes job requests (<seq>.msg); host validates, routes & deletes
-│   ├── in/              host writes responses/notices (<seq>.msg); ROM processes & deletes
+│   ├── out/<route>/     ROM writes job requests (<route>/<seq>.msg); host validates, routes & deletes
+│   ├── in/<route>/      host writes responses/notices (<route>/<seq>.msg); ROM processes & deletes
 │   └── tmp/             host staging area for atomic rename into spool/in/ and Maildir new/
 ├── blobs/               large payloads sent by reference (attachments, sub-grids)
 ├── factotum/            synthetic VFS served by host: cryptographic sessions (§7.14)
@@ -260,7 +260,7 @@ MUST follow `app.md` (`100K`):
 ```
 
 **Single-writer rules:**
-1. **Append/create-only message directories (`spool/out/`, `spool/in/`, Maildir `new/`, `cur/`):** One writer creates complete files; reader consumes by deleting (or copy-then-delete).
+1. **Append/create-only message directories (`spool/out/<route>/`, `spool/in/<route>/`, Maildir `new/`, `cur/`):** One writer creates complete files; reader consumes by deleting (or copy-then-delete). Routes are subdirectories named as advertised in `spool/ctl` (`components.md` §4).
 2. **Host-materialized tables (`forecast.tsv`, `peers.tsv`, `accounts.tsv`):** Written atomically by host via `spool/tmp/` + `rename`; read-only to ROM.
 3. **ROM-owned working files (`drafts/`, user notes):** Written by ROM; synced by `rrcp-sync` on save/idle.
 4. **Multi-account utilities (A39, D22):** Separate each account into `<working-root>/<account-id>/` (e.g., `internet/`, `winlink/`) listed in `accounts.tsv`, and tag `spool/out/` jobs with `account: <account-id>`.
@@ -275,7 +275,7 @@ route=lxmf/send state=local
 ```
 When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs `[ QUEUED: NO SPOOLER ]`.
 
-**Message format (`<seq>.msg`):** Eight-digit counter filename (`00000042.msg`), `key: value` headers (`id`, `schema`, optional `account`, `in-reply-to`, `ref`), blank line, flat body (`key: value`, single-space continuation lines, tab-delimited rows), and final line `--end--`. Limits: 2048 bytes max per message (use `blobs/` + Reticulum `Resource` for larger payloads), 32 pending files max per spool directory. Host graphs consume and produce these files through the `mailbox/*` platform components (`components.md` §4), which parse the plaintext format into typed MsgPack records inside graphs; the `port` inport carries the route name as advertised in `spool/ctl`.
+**Message format (`<seq>.msg`):** Eight-digit counter filename (`00000042.msg`) — counters are per-route and per-direction, persisted by the host in the `spool/<out|in>/<route>/.seq` dotfile (`components.md` §4) — `key: value` headers (`id`, `schema`, optional `account`, `in-reply-to`, `ref`), blank line, flat body (`key: value`, single-space continuation lines, tab-delimited rows), and final line `--end--`. Limits: 2048 bytes max per message (use `blobs/` + Reticulum `Resource` for larger payloads), 32 pending files max per route directory. Host graphs consume and produce these files through the `mailbox/*` platform components (`components.md` §4), which parse the plaintext format into typed MsgPack records inside graphs; the `port` inport carries the route name as advertised in `spool/ctl`.
 
 **Delivery semantics (no immediacy).** Spool networking is store-and-forward with unbounded latency: a job may drain immediately, or sit until the next scheduled window — tonight's Starlink internet hour, the next HF call (`comms.md` §3.3) — and the other party may or may not be there when it finally arrives. Any operation may also fail: custody expires into tombstones, validation rejects, adapters return error envelopes. ROMs and graphs MUST NOT block on delivery, MUST NOT promise the user immediacy (no progress UI implying imminent completion — show queue state and age, e.g. `[ QUEUED ]`, `12 h`), and MUST keep every flow correct when a job lands hours later or never. The exception is software doing its own networking (`app.md` §7.3 Console transports): a live session handles timing and failure however fits its medium.
 

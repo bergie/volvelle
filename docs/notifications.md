@@ -24,7 +24,7 @@ level: error
 source: boat-pi
 ts: 2026-12-01T07:04:12Z
 title: Winlink connection failed
-action: to=winlink-sync
+action: to=mail
 
 No RMS gateway response on 7102.5 kHz USB after 3 retries.
 --end--
