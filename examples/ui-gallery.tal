@@ -52,7 +52,7 @@ BRK
 	( apply the selected theme when it changes )
 	;val-select LDA DUP ;last-theme LDA EQU ?&theme-eq
 	DUP ;last-theme STA
-	#00 SWP #0003 MUL2 #10 SFT2 ;palettes ADD2
+	#00 SWP #0006 MUL2 ;palettes ADD2
 	DUP2 LDA2 .System/r DEO2 INC2 INC2 LDA2k .System/g DEO2 INC2 INC2 LDA2 .System/b DEO2
 	POP2
 	#02 ui/mark-dirty
@@ -140,7 +140,10 @@ BRK
 	"Theme: 20 "Night 00
 
 @val-list
-	04 00 =list-items
+	04 00 =list-items =list-flags
+
+@list-flags
+	00 00 00 00
 
 @list-items
 	"Item 20 "1: 20 "Reticulum 20 "LoRa 20 "Node 00
