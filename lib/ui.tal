@@ -353,6 +353,9 @@ JMP2r
 		&tl-wchk
 		;&tl-i LDA ;&tl-top LDA SUB #00 SWP ;&tl-cap LDA #00 SWP GTH2 ?&tl-done
 		;&vrow LDA ;&tl-i LDA ;&tl-top LDA SUB ADD ;&tl-yr STA
+		( clear the row band first: widget-only redraws don't repaint
+		  the paper, so a moved selection would leave its pill behind )
+		;&tl-wcol LDA ;&tl-yr LDA #00 ;&w-fit LDA #00 draw/fill-cell
 		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
 		( plain row: ink text on paper )
 		;&tl-items LDA2 ;&tl-i LDA str/nth
@@ -450,7 +453,7 @@ JMP2r
 		( fit the hit range to the visible columns, mirroring draw-one:
 		  skip widgets starting past the viewport, clamp the rest )
 		DUP2 #0002 ADD2 LDA ;&ht-col STA
-		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA GTH ?&next-hit-test
+		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA LTH ?&next-hit-test
 		DUP2 #0003 ADD2 LDA ;&ht-wfit STA
 		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA SUB #01 SUB
 		DUP ;&ht-wfit LDA LTH ?&hit-take
@@ -489,14 +492,14 @@ JMP2r
 		DUP ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&ht-skip
 		.Screen/width DEI2 ui/cols-of NIP ;&ht-w LDA2 #0002 ADD2 LDA SUB #01 SUB
 		GTH ?&next-hit-test
-		( a tap on the list always moves keyboard focus there, so
-		  arrows step the selection right after a click )
-		;&ht-w LDA2 ui/focus
 		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
 		DUP2 #8000 GTH2 ?&ht-skip
 		DUP2 #000a LTH2 ?&ht-range
 		&ht-skip POP2 !&next-hit-test
 		&ht-range
+		( the tap is on a list row: move keyboard focus here, so
+		  arrows step the selection right after a click )
+		;&ht-w LDA2 ui/focus
 		;&tl-top LDA #00 SWP ADD2 ( idx = rel + window top )
 		DUP2 ;&tl-count LDA #00 SWP LTH2 ?&ht-live
 		POP2 !&next-hit-test
