@@ -28,7 +28,7 @@ Related context documents, to load alongside this one:
 
 ## 2 When the spec is silent
 
-Choose the most conservative option that is consistent with the stack, graceful standalone degradation, and the aesthetic. Prefer fewer dependencies, fewer features, plain-text formats, and native platform APIs. State the assumption in one line in the README under "Assumptions". Do not ask the person about technical choices the spec could have answered; ask only about the problem.
+Choose the most conservative option that is consistent with the stack, graceful standalone degradation, and the aesthetic. Prefer fewer dependencies, fewer features, plain-text formats, and native platform APIs. File-format choice follows §7.15. State the assumption in one line in the README under "Assumptions". Do not ask the person about technical choices the spec could have answered; ask only about the problem.
 
 ## 3 Interaction workflow
 
@@ -312,6 +312,14 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads). `kosync` is deferred pending a native kosync-over-Reticulum design (`factotum-like.md` §4.4).
 - Signed bundle manifests declare `rom_sha256`, `graphs_sha256`, `schemas_sha256`, `version=<degree>K`, and `needs=`.
 
+### 7.15 File formats
+
+* **Plain text is the default substrate.** Store user data in the plain-text format most suitable for the app's purpose — one human-readable file per thing, exactly like the rest of this spec (Maildir messages, TSV tables, Markdown documents, `key: value` spool jobs). Plain text has been readable for nearly fifty years, carried through the whole microcomputer → PC → cloud → mobile transition, and stays readable for as long as there are computers; it is greppable, diffable, and `rrcp-sync`-friendly, and it never depends on a vendor staying in business. Formats tied to a particular piece of software, a company, or an online service rarely outlive a decade of business-model churn — treat them as import sources, never as storage.
+* **Prefer standardized (or pseudo-standard) formats over inventing.** Markdown for prose, Maildir/RFC 5322 for mail, TSV for tabular data, ICS for calendars, vCard for contacts, OPML for subscription lists, JSON for machine interchange (`schemas/`), ndb for key-value records. Committee-designed formats can be complex and carry warts, but they embody decades of accumulated footgun handling and buy interoperability with the wider ecosystem (Obsidian vaults, Pat/Winlink, CalDAV clients, feed readers). Use them as specified — do not fork their grammars — and keep extensions graceful (frontmatter-style pseudo-standards degrade to plain text).
+* **Bespoke formats only where no standard fits** — small app-internal state and logs (e.g. `calculator.state`, `chat/<slug>/log.tsv`). Keep them flat and line-oriented, self-describing (`key: value`, explicit terminators like the spool `--end--`), documented in the bundle README, and trivially convertible onward.
+* **Binary at the edges only.** Where data is genuinely binary (rasters, EPUB/ZIM containers, `.icn` glyphs, `widget.pbm`), use established container formats and keep binary out of the interchange path: plain-text metadata and indexes on top, binary payloads in `blobs/` or caches (`reader.md` §2 is the reference pattern). Never invent a bespoke binary container.
+* **Encoding and time:** UTF-8 everywhere; dates `YYYY-MM-DD` and times per constraint 12.
+
 ## 8 Capability profiles
 
 | Profile | Capabilities Needed | Bare Uxn (`uxnemu`) | Laptop / Phone (NoFlo) | T-Deck Max (MicroFlo) |
@@ -379,4 +387,5 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
 - [ ] Suspend/relaunch restores the exact prior view from state; corrupt state falls back to defaults; the escape hatch resets UI state without touching user data.
+- [ ] User-facing data uses plain text in standardized or pseudo-standard formats where they exist (§7.15); bespoke formats are flat, self-describing, documented, and binary stays at the edges.
 - [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.json` (EUPL-1.2-compatible licences) are complete.

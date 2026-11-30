@@ -191,7 +191,7 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 
 ### 7.2 Plain-text storage & single-writer Maildir rules
 
-- Store user data as plain-text files or Maildir collections inside the ROM's working directory (`<root>/<account-id>/` for multi-account utilities).
+- Store user data as plain-text files or Maildir collections inside the ROM's working directory (`<root>/<account-id>/` for multi-account utilities), preferring standardized or pseudo-standard formats where they exist (Markdown, Maildir, TSV, ICS, vCard, OPML — `utility.md` §7.15); binary stays at the edges.
 - Terminate variable-length records with `--end--`; skip incomplete files on read.
 - Never rewrite a shared mutable index concurrently with the host: use append/create-only message files (`spool/out/`, `spool/in/`, `new/`, `cur/`), copy-then-delete moves, and host-owned atomic `.tsv` tables.
 
