@@ -1,0 +1,106 @@
+# Volvelle on Linux (Flatpak)
+
+*How to package Volvelle as a single Flatpak (`org.volvelle.Shell`) that opens `.rom` files and installs individual ROMs as native Linux desktop launchers.*
+
+Instead of packaging each 12 KB Varvara ROM as its own Flatpak with separate OSTree metadata and sandbox boundaries, the Volvelle Linux platform ships a single Flatpak (`org.volvelle.Shell`) under `platform/linux/`:
+
+| Component | Role |
+| --- | --- |
+| `org.volvelle.Shell` | Single Flatpak containing `volvelle-host`, `status.rom`, `launcher.rom`, bundled core ROMs, and the shared `/sys/` tree |
+| MIME & URI registration | Registers `application/x-uxn-rom` (`*.rom`) and `x-scheme-handler/volvelle` on the host desktop |
+| Dynamic desktop launchers | Uses `org.freedesktop.portal.DynamicLauncher` (with XDG fallback) to install `.desktop` files and icons for individual ROMs |
+
+The Flatpak runs on the native C/C++ host binary (`volvelle-host`): `libuxn` (Varvara core + device set), `MicroFlo` (runtime FBP graph loader), and `MicroReticulum` (Reticulum/LXMF/RRCP stack over `libsodium` or `monocypher`), rendered via SDL2 against `org.freedesktop.Platform//26.08`. No JavaScript runtime or WebView is bundled.
+
+## Why a Single Shell Flatpak
+
+- **Zero per-ROM packaging friction** — Anyone can distribute a `.rom` over HTTP, Gemini, Git, or an RRCP spool without writing a Flatpak manifest, AppStream XML, or running `flatpak-builder`.
+- **Single sandbox & shared `/sys/`** — All launched ROMs execute inside `org.volvelle.Shell`'s sandbox (`~/.var/app/org.volvelle.Shell/data/volvelle/sys/`), natively sharing user documents (`apps/<id>/`), RRCP spools (`/sys/rrcp/spool/`), ROM store packages, and the Factotum keyring.
+- **Single hardware transport owner** — Multiple open windows (`volvelle-host` instances) coordinate inside the same sandbox over `$XDG_RUNTIME_DIR/volvelle/`: the first window acquires `flock()` on `transport.lock`, owns USB-Serial/BLE LoRa devices, and serves `rns.sock`, while additional windows attach as local clients and watch `/sys/` changes via `inotify`.
+
+## Sandbox Permissions (`finish-args`)
+
+```yaml
+app-id: org.volvelle.Shell
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: volvelle-host
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all
+  - --allow=bluetooth
+  - --system-talk-name=org.bluez
+  - --filesystem=xdg-data/applications:create
+  - --filesystem=xdg-data/icons:create
+
+```
+
+* `--device=all` and `--allow=bluetooth` + `org.bluez` expose USB-Serial LoRa TNCs (`/dev/ttyACM*`, `/dev/ttyUSB*`) and BLE Reticulum nodes directly to `MicroReticulum`.
+* `--filesystem=xdg-data/applications:create` and `xdg-data/icons:create` serve as a fallback for minimal window managers (Sway, i3, River) where `org.freedesktop.portal.DynamicLauncher` is unavailable.
+
+## Opening `.rom` Files & `volvelle://` URIs
+
+`org.volvelle.Shell` exports two host integrations on installation:
+
+1. **MIME package (`/app/share/mime/packages/org.volvelle.Shell.xml`)** — Maps `*.rom` to `application/x-uxn-rom`. Double-clicking a `.rom` in any file manager passes the file through Flatpak's Document Portal (`/run/user/<uid>/doc/.../<file>.rom`) to `volvelle-host`.
+2. **Desktop entry (`org.volvelle.Shell.desktop`)** — Declares `MimeType=application/x-uxn-rom;x-scheme-handler/volvelle;`, routing both file opens and `volvelle://<id>` URIs into `volvelle-host`.
+
+### Launch Modes
+
+* **Full shell (`volvelle-host`)** — Boots `launcher.rom` beneath the `320×16` `status.rom` bar. `Alt+Esc` returns from an active app to `launcher.rom`.
+* **Single-ROM mode (`volvelle-host --app <path-or-id>`)** — Boots the specified ROM directly with working directory mapped to `/sys/apps/<id>/`, compositing `status.rom` (`320×16`) above the `320×224` app viewport.
+* Restarts the ROM when it halts (`System/state` written) instead of opening `launcher.rom`.
+* **Alt+Esc** restarts the ROM; bare `Esc` is always delivered to the ROM.
+* When opened from an external Document Portal path (`/run/user/.../doc/`), `volvelle-host` runs it immediately and offers an **"Install to Volvelle"** action to copy it into `/sys/roms/<id>.rom` and create a desktop launcher.
+
+
+
+## Creating `.desktop` Launchers (`DynamicLauncher` Portal)
+
+When a user pins or installs a ROM inside Volvelle (from `launcher.rom`, an RRCP spool, or an opened `.rom` file), `volvelle-host` creates a native host `.desktop` entry without leaving the sandbox:
+
+1. **Extract ROM metadata (`|0100`, `;meta #06 DEO2`, `uxn-app.md` §7.1)** — Reads the ROM's name, summary (Volvelle degree `57` fourth string, falling back to Hundred-Rabbits subtitle), and tag `83` (`24×24` 2bpp Varvara `.chr`, 144 bytes), rendering the bitmap to a 128×128 PNG `GBytesIcon` (or monogram fallback).
+2. **Request user confirmation (`PrepareInstall`)** — Calls `org.freedesktop.portal.DynamicLauncher.PrepareInstall` over D-Bus with the app name, `GBytesIcon`, and target desktop ID (`org.volvelle.Shell.<id>.desktop`). The host desktop displays a native confirmation prompt and returns a one-time `token`.
+3. **Register launcher (`Install`)** — Calls `DynamicLauncher.Install` with the `token` and a generated `.desktop` payload whose `Exec=` line invokes:
+```ini
+Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app /sys/roms/<id>.rom
+
+```
+
+
+`xdg-desktop-portal` validates and writes the `.desktop` file and icon on the host, making the ROM searchable in GNOME Shell, KDE Plasma, and XDG application menus, and automatically removes all dynamic launchers if `org.volvelle.Shell` is uninstalled.
+4. **Minimal WM fallback** — If `org.freedesktop.portal.DynamicLauncher` is absent on the session bus, `volvelle-host` writes the `.desktop` file and PNG icon directly to `$XDG_DATA_HOME/applications/` and `$XDG_DATA_HOME/icons/hicolor/128x128/apps/` using the granted `xdg-data` permissions.
+
+## Repository Layout & Build Workflow
+
+```
+platform/linux/
+  Makefile                          builds org.volvelle.Shell Flatpak and runs tests
+  org.volvelle.Shell.yml            flatpak-builder manifest
+  org.volvelle.Shell.desktop        primary shell desktop entry + MIME/URI handlers
+  org.volvelle.Shell.metainfo.xml   AppStream metadata for Flathub / GNOME Software
+  org.volvelle.Shell.mime.xml       application/x-uxn-rom (*.rom) definition
+  src/
+    main.c                          volvelle-host CLI, flock/rns.sock election, SDL2 loop
+    portal_launcher.c               D-Bus client for org.freedesktop.portal.DynamicLauncher
+    rom_meta.c                      |0100 metadata + tag 83 2bpp .chr -> PNG renderer
+  roms/                             bundled status.rom, launcher.rom, dial.rom, rest.rom
+
+```
+
+Building and installing locally:
+
+```sh
+cd platform/linux
+make all        # assembles bundled ROMs and builds Flatpak repo
+make install    # flatpak-builder --user --install --force-clean build org.volvelle.Shell.yml
+
+```
+
+## Testing
+
+* `platform/linux/test/desktop.test.mjs` — Validates `org.volvelle.Shell.desktop`, `org.volvelle.Shell.mime.xml`, `appstreamcli validate`, and `rom_meta.c` tag `83` PNG pixel parity against known ROM metadata blocks.
+* `platform/linux/test/headless.test.mjs` — Runs `volvelle-host` under `weston --backend=headless` / `xvfb-run` with a mock `org.freedesktop.portal.DynamicLauncher` D-Bus service to verify `.rom` MIME opening, `--app` single-ROM mode (`Alt+Esc` restart-on-halt), `flock()` transport election across two windows, and `.desktop` generation.
