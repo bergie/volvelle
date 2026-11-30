@@ -9,7 +9,7 @@ Android enforces strict per-UID application sandboxing (`/data/data/<package>`),
 | Full Volvelle (`org.volvelle.shell`) | One APK containing the full shell, launcher ROM, status bar ROM, shared `sys/` system tree, and **Pinned Home-Screen Shortcuts** for individual ROMs | `platform/android/` |
 | Single-ROM APK (`org.volvelle.<id>`) | Standalone APK bundling one `.rom` as an independent Android app with its own isolated `apps/<id>/` working root — no launcher | `platform/android/apps/<id>/` (platform) or any ROM repo's own output |
 
-Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroReticulum`, `monocypher`) via the Android NDK (r30 LTS, `arm64-v8a` + `x86_64`) into `libvolvelle_host.so`, rendered onto a single `SurfaceView` via SDL2 Android (`SDLActivity`). No WebView or JavaScript VM is used.
+Both setups compile the exact same C/C++ core (`libuxn`, `MicroFlo`, `MicroReticulum`, `monocypher`) via the [Android NDK](https://developer.android.com/ndk) (r30 LTS, `arm64-v8a` + `x86_64`) into `libvolvelle_host.so`, rendered onto a single `SurfaceView` via [SDL2](https://www.libsdl.org/) Android (`SDLActivity`). No WebView or JavaScript VM is used.
 
 ## Why Pinned Shortcuts are preferred for multi-ROM suites
 
@@ -129,6 +129,6 @@ The generator is also a library: `import { generateAppAndroid } from './generate
 
 ## Distribution & Testing
 
-* **F-Droid & Obtainium** — Generated Gradle projects contain zero proprietary Google Play Services dependencies and produce deterministic NDK builds suitable for F-Droid metadata recipes and GitHub/Codeberg APK releases tracked by Obtainium.
+* **[F-Droid](https://f-droid.org/) & [Obtainium](https://github.com/ImranR98/Obtainium)** — Generated Gradle projects contain zero proprietary Google Play Services dependencies and produce deterministic NDK builds suitable for F-Droid metadata recipes and GitHub/Codeberg APK releases tracked by Obtainium.
 * `platform/android/test/project.test.mjs` verifies generated `AndroidManifest.xml`, `build.gradle.kts`, and adaptive icon XML vectors against the ROM's metadata block.
 * `platform/android/test/instrumentation.test.mjs` runs `connectedAndroidTest` on an Android emulator (`arm64-v8a` / `x86_64`) to verify ROM boot, `ShortcutManager` pinning, SAF `sys/` mounting, and `Alt+Esc` restart-on-halt.

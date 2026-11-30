@@ -2,15 +2,15 @@
 
 *How to package Volvelle as a single Flatpak (`org.volvelle.Shell`) that opens `.rom` files and installs individual ROMs as native Linux desktop launchers.*
 
-Instead of packaging each 12 KB Varvara ROM as its own Flatpak with separate OSTree metadata and sandbox boundaries, the Volvelle Linux platform ships a single Flatpak (`org.volvelle.Shell`) under `platform/linux/`:
+Instead of packaging each 12 KB Varvara ROM as its own Flatpak with separate OSTree metadata and sandbox boundaries, the Volvelle Linux platform ships a single [Flatpak](https://docs.flatpak.org/) (`org.volvelle.Shell`) under `platform/linux/`:
 
 | Component | Role |
 | --- | --- |
 | `org.volvelle.Shell` | Single Flatpak containing `volvelle-host`, `status.rom`, `launcher.rom`, bundled core ROMs, and the shared `sys/` system tree |
 | MIME & URI registration | Registers `application/x-uxn-rom` (`*.rom`) and `x-scheme-handler/volvelle` on the host desktop |
-| Dynamic desktop launchers | Uses `org.freedesktop.portal.DynamicLauncher` (with XDG fallback) to install `.desktop` files and icons for individual ROMs |
+| Dynamic desktop launchers | Uses [`org.freedesktop.portal.DynamicLauncher`](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.DynamicLauncher.html) (with XDG fallback) to install `.desktop` files and icons for individual ROMs |
 
-The Flatpak runs on the native C/C++ host binary (`volvelle-host`): `libuxn` (Varvara core + device set), `MicroFlo` (runtime FBP graph loader), and `MicroReticulum` (Reticulum/LXMF/RRCP stack over `libsodium` or `monocypher`), rendered via SDL2 against `org.freedesktop.Platform//26.08`. No JavaScript runtime or WebView is bundled.
+The Flatpak runs on the native C/C++ host binary (`volvelle-host`): `libuxn` (Varvara core + device set), `MicroFlo` (runtime FBP graph loader), and `MicroReticulum` (Reticulum/LXMF/RRCP stack over `libsodium` or `monocypher`), rendered via [SDL2](https://www.libsdl.org/) against `org.freedesktop.Platform//26.08`. No JavaScript runtime or WebView is bundled.
 
 ## Why a Single Shell Flatpak
 

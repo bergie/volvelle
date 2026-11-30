@@ -1,6 +1,6 @@
 # Volvelle Human Interface Guidelines
 
-* **Version:** `100K` (Kelvin Versioning — counting down toward `0K`)
+* **Version:** `100K` ([Kelvin Versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html) — counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
 * **Applies To:** All interactive Volvelle Uxn/Varvara ROMs — the built-in system ROMs (`launcher.rom`, `status.rom`, `lock.rom`) and first-party apps (`phone.rom`, `edit.rom`, …) — plus `lib/ui.tal` widgets, and host Hardware Abstraction Layers (HALs) across the LilyGO T-Deck Max (ESP32-S3), desktop `uxnemu`, and Web PWAs.
 
@@ -8,11 +8,11 @@
 
 ## 1. Design Philosophy & Lineage
 
-Volvelle interfaces are engineered for **permacomputing**, **Solarpunk repairability**, and **off-grid field reliability**. Every screen, glyph, and keybinding derives from four proven traditions:
+Volvelle interfaces are engineered for **[permacomputing](https://permacomputing.net/)**, **Solarpunk repairability**, and **off-grid field reliability**. Every screen, glyph, and keybinding derives from four proven traditions:
 
 1. **Zen of Palm (Minimal Taps & Zero Ceremony):** Users interact in 15–30 second bursts. ROMs cold-boot into an active, focused view in under `50 ms`, accept input immediately, auto-persist state continuously to Maildir/RRCP spools or `kv` stores, and never block on network I/O or modal *"Save changes?"* prompts. Following the PalmOS UI guideline, most information about a piece of data must be reachable in **one or two taps** from wherever it is displayed, and frequently used commands must be faster to reach than rare ones (§1.3).
 2. **Psion SIBO / EPOC (Keyboard-First Monochrome):** Every function is reachable from the keyboard without a pointing device, using flat single-level `Alt+<key>` mnemonics, the three-step bitmap font zoom (§4), and predictable hardware-normalized navigation.
-3. **Plan 9 Acme (Plaintext Plumbing & Editable Command Bars):** Data is inspectable plaintext. Every view exposes an editable command bar (invoked on demand) and supports universal plaintext **snarf** (copy) and **plumb** (dispatch token/path to `sys/plumb`).
+3. **[Plan 9 Acme](https://9p.io/magic/man2html/1/acme) (Plaintext Plumbing & Editable Command Bars):** Data is inspectable plaintext. Every view exposes an editable command bar (invoked on demand) and supports universal plaintext **[snarf](https://wiki.xxiivv.com/site/snarf.html)** (copy) and **plumb** (dispatch token/path to `sys/plumb`).
 4. **c-base Aesthetics:** High-contrast 1-bit monochrome legibility (`#000000` and `#ffffff` primary polarity) without decorative window frames, drop shadows, or unnecessary chrome.
 
 These traditions serve a **personal system**, and the platform stance follows from that: **there is no concept of sideloading** — a ROM is an ordinary file the user runs however it reached the device (copied over USB, received via an RRCP spool, opened from a file manager, pinned from a portal). An app browsing and installing interface may exist to make discovery easier, but it is a convenience layer, never a gate: Volvelle has no app store and aims for no monopoly over how software arrives. The security system (Factotum/Dacar policy, `factotum-like.md` §1) exists to protect the user from potentially malicious third-party software and external parties — never to limit what the owner does on their own computer.
@@ -74,7 +74,7 @@ These conditions are the **normative tier definitions** for the whole doc set (`
 
 Volvelle is **not a character terminal**: the Varvara Screen is a pixel-addressed 1-bit canvas, and the character grid (§4.2) is a layout convention — not a rendering constraint.
 
-* Where a 1-bit graphic communicates faster than text, draw it: battery/signal pills, unread dots, progress bars, sparklines, `24×24` app icons (metadata field `0x83`, §8), and Netpbm (`P4`) `widget.pbm` telemetry strips in launcher rows.
+* Where a 1-bit graphic communicates faster than text, draw it: battery/signal pills, unread dots, progress bars, sparklines, `24×24` app icons (metadata field `0x83`, §8), and [Netpbm](https://en.wikipedia.org/wiki/Netpbm) (`P4`) `widget.pbm` telemetry strips in launcher rows.
 * Every status-bar zone defines a minimum text footprint (§6.1); a zone SHOULD swap its text token for a graphic of the same or smaller footprint — an **icon beats a word, and both beat a single-letter identifier** (`L+W` is the defined minimum, not the target rendering) — returning to text only when the graphic would be ambiguous at Standard scale.
 * Graphics obey the same rules as text: 1bpp only, legible in pure two-tone (§3), `8 px`-aligned bounding boxes for e-ink partial refresh (§2.2), and never the sole carrier of information — pair with a text fallback in the hint or command bar when space allows.
 * Shared pictographs belong in a common sprite atlas `~include`d per ROM, keeping ROMs small; do not embed one-off icon rasters per ROM.
@@ -332,7 +332,7 @@ Activated on idle timeout, `Softkey 3` (hold), or `sys/ctl` `sleep`, before e-in
 
 ## 8. Varvara ROM Manifests (`System/metadata`)
 
-Interactive Volvelle ROMs **must** embed a standard Varvara metadata block pointed to by the `System/metadata` vector (`#06–07`) so `launcher.rom`, `status.rom`, and the `Esc` softkey bar can introspect the ROM without external sidecar files.
+Interactive Volvelle ROMs **must** embed a standard Varvara metadata block (upstream: [metadata](https://wiki.xxiivv.com/site/metadata.html), [manifest](https://wiki.xxiivv.com/site/manifest.html)) pointed to by the `System/metadata` vector (`#06–07`) so `launcher.rom`, `status.rom`, and the `Esc` softkey bar can introspect the ROM without external sidecar files.
 
 ### 8.1 Standard & Volvelle Manifest Structure
 

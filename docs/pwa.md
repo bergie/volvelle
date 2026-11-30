@@ -1,6 +1,6 @@
 # Single-ROM PWAs
 
-*How to turn one Varvara ROM into an installable, self-contained web app.*
+*How to turn one Varvara ROM into an installable, self-contained [progressive web app](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps).*
 
 The Volvelle web platform ships two PWA setups:
 
@@ -9,7 +9,7 @@ The Volvelle web platform ships two PWA setups:
 | Full Volvelle | One PWA containing the whole shell: launcher ROM, all bundled apps, shared OPFS filesystem | `platform/web/index.html` |
 | Single-ROM app | One PWA per app: a single ROM presented as a full self-contained app of its own — no launcher, no shell chrome | `platform/web/apps/<id>/` (platform) or any ROM repo's own output |
 
-Both setups run on the same backend machinery: the vendored Varvara runtime (uxn5 core + device set), the Volvelle File device over OPFS, and the shared `volvelle-app` / `volvelle-runner` web components. The only difference is what the page boots and whether a launcher exists. The vendored console device extends upstream uxn5 (output-only upstream) with the Console transport request contract (`app.md` §7.3, host contract `launcher.md` §1.4): the runtime fulfills `nc <host> <port>` itself — a binary WebSocket to the resolved endpoint, no OS process — mapping open/close/error onto the `0x15`/`0x16` status bytes; reaching plain-TCP endpoints needs a ws↔tcp proxy in the path.
+Both setups run on the same backend machinery: the vendored Varvara runtime ([uxn5](https://git.sr.ht/~rabbits/uxn5) core + device set), the Volvelle File device over [OPFS](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), and the shared `volvelle-app` / `volvelle-runner` web components. The only difference is what the page boots and whether a launcher exists. The vendored console device extends upstream uxn5 (output-only upstream) with the Console transport request contract (`app.md` §7.3, host contract `launcher.md` §1.4): the runtime fulfills `nc <host> <port>` itself — a binary WebSocket to the resolved endpoint, no OS process — mapping open/close/error onto the `0x15`/`0x16` status bytes; reaching plain-TCP endpoints needs a ws↔tcp proxy in the path.
 
 ## What the generator produces
 
@@ -32,8 +32,8 @@ The generated app behaves as follows:
 - Restarts the ROM when it halts (System/state written) instead of returning to a launcher.
 - **Alt+Esc** is the host intercept (launcher spec §1.3): in the full shell it returns to the launcher; in a single-ROM app it restarts the ROM. Bare `Esc` is always delivered to the ROM (back/cancel, HIG §5.2).
 - Ignores the `launch` app-switching contract — there is nothing to switch to.
-- Works fully offline: the service worker precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
-- Bridges the `.snarf` clipboard to `navigator.clipboard` where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
+- Works fully offline: the [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
+- Bridges the `.snarf` clipboard to [`navigator.clipboard`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard) where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
 - Persists per-app window geometry (where the browser allows) in OPFS alongside the ROM's own state file, so relaunch returns to the same window at the same point (`app.md` §7.4).
 - Pagination keys: `PageUp`/`PageDown` and less-style `Space`/`b` page from the keyboard (`app.md` §4.4); browsers cannot intercept the volume rocker, so on touch phones a completed vertical swipe flips the page (HIG §5.4).
 

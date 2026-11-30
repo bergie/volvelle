@@ -10,7 +10,7 @@
 ## 1. Architectural Principles
 
 1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
-2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **RFC 5322 Maildir** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
+2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
 3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody.
 4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `bulk` priority queues and wait in shore/boat custody until an unmetered broadband link is active, while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
 
@@ -63,7 +63,7 @@ uid	fn	alert	proto	label	addr	pref
 
 ## 3. Formal Correspondence: `mail.rom` & Per-Account Maildirs
 
-`mail.rom` handles subject-threaded, multi-recipient correspondence across **three daily accounts** (two standard IMAP/SMTP accounts and one Winlink radio/telnet account). LXMF is excluded from `mail.rom` to remain aligned with the Reticulum ecosystem's conversational IM model (`chat.rom`).
+`mail.rom` handles subject-threaded, multi-recipient correspondence across **three daily accounts** (two standard IMAP/SMTP accounts and one [Winlink](https://winlink.org/) radio/telnet account). LXMF is excluded from `mail.rom` to remain aligned with the Reticulum ecosystem's conversational IM model (`chat.rom`).
 
 ### 3.1 Directory Layout (`mail/`)
 ```text
@@ -112,7 +112,7 @@ Plain-text / Markdown body...
 * **Bidirectional flag sync:** moving a message from `new/` to `cur/` or `archive/` emits a lightweight RRCP flag-sync op (`\Seen`, `Archive`) so upstream IMAP state stays consistent across the T-Deck Max, phone, and laptop.
 
 #### B. Winlink account (boat `pat` router ⇄ RRCP ⇄ handheld)
-* **Ingress & egress custody:** Winlink traffic routes between the handheld and the boat's Linux host running `pat` (which interfaces with the HF transceiver and onboard network).
+* **Ingress & egress custody:** Winlink traffic routes between the handheld and the boat's Linux host running [pat](https://getpat.io/) (which interfaces with the HF transceiver and onboard network).
 * **Network-end transport state machine (NoFlo + `pat`):** the boat host monitors `@meri-imperiumi/signalk-internet` connectivity state:
   1. **Internet available (Starlink / shore Wi-Fi / LTE):** triggers `pat connect telnet` immediately when outbound mail arrives in the boat's `mail/winlink` spool route, plus a periodic background poll (default: every 30 minutes).
   2. **Offshore / no internet:** **never keys up the HF rig automatically on message compose.** Outbound messages remain safely in boat RRCP custody until either:
@@ -160,11 +160,11 @@ chat/
 
 | Protocol | Type | Transport & custody path | Encryption & auth |
 | :--- | :--- | :--- | :--- |
-| **LXMF (`lxmf.delivery`)** | 1:1 DM & LXMF group hubs | **Must run locally on the endpoint holding the RNS identity** (T-Deck Max µRNS or local `reticulum-js` sidecar) because fetching from LXMF Propagation Nodes requires `link.identify()`. | Native RNS end-to-end (`X25519` + `Ed25519`). |
+| **[LXMF](https://github.com/markqvist/LXMF) (`lxmf.delivery`)** | 1:1 DM & LXMF group hubs | **Must run locally on the endpoint holding the RNS identity** (T-Deck Max µRNS or local `reticulum-js` sidecar) because fetching from LXMF Propagation Nodes requires `link.identify()`. | Native RNS end-to-end (`X25519` + `Ed25519`). |
 | **SMS** | 1:1 DM | Boat Teltonika RUTX11 LTE router (NoFlo HTTP/AT bridge) or Android companion bridge over local Wi-Fi/RNS. | Re-encrypted on boat bridge via `RNS.encrypt()` to T-Deck identity over local RRCP. |
 | **ActivityPub DMs** | 1:1 DM | Shore single-user AP daemon (Snac/GoToSocial/NoFlo) extracts `direct` visibility notes and pushes via RRCP. | Shore bridge re-encrypts plaintext with `RNS.encrypt()` to T-Deck key; decrypted only by local Factotum. |
-| **Matrix / XMPP** | 1:1 DM & rooms | Shore bridge (`mautrix` / `slixmpp`) terminates Olm/Megolm or SASL/OMEMO on shore node and pushes via RRCP. | Re-encrypted on shore bridge with `RNS.encrypt()` to T-Deck key. |
-| **Meshtastic** | Broadcast channels | Local boat/handheld serial or BLE bridge to paired Meshtastic radio (`LongFast` / private PSK channels). | Native Meshtastic AES-256 PSK on RF; local serial/RNS bridge to T-Deck. |
+| **[Matrix](https://spec.matrix.org/) / [XMPP](https://xmpp.org/)** | 1:1 DM & rooms | Shore bridge (`mautrix` / `slixmpp`) terminates Olm/Megolm or SASL/OMEMO on shore node and pushes via RRCP. | Re-encrypted on shore bridge with `RNS.encrypt()` to T-Deck key. |
+| **[Meshtastic](https://meshtastic.org/)** | Broadcast channels | Local boat/handheld serial or BLE bridge to paired Meshtastic radio (`LongFast` / private PSK channels). | Native Meshtastic AES-256 PSK on RF; local serial/RNS bridge to T-Deck. |
 | **RRC / IRC / Nanochat** | Live-presence rooms | Direct RNS Link (RRC/Nanochat) or boat/shore IRC bouncer (`soju`/`ii`) **only while online**. | Ephemeral buffer (`type: live`); compose input disables when the link is offline rather than queuing stale chat into RRCP. |
 
 ### 4.3 Endpoint Routing & UX in `chat.rom`

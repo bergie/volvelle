@@ -46,7 +46,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 
 ### Core design principles
 
-* **Markdown as the universal interchange format:** `reader.rom` renders strictly UTF-8 CommonMark-subset Markdown. All external formats (EPUB, PDF, Kiwix ZIM, OPDS catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
+* **Markdown as the universal interchange format:** `reader.rom` renders strictly UTF-8 [CommonMark](https://commonmark.org/)-subset Markdown. All external formats ([EPUB](https://www.w3.org/TR/epub-33/), PDF, Kiwix [ZIM](https://wiki.openzim.org/wiki/ZIM_file_format), [OPDS](https://opds.io/) catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
 * **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
 * **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
 * **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local NoFlo watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
@@ -137,7 +137,7 @@ Proper raw-water flow depends on impeller condition and heat-exchanger cleanline
 * **Source-URL vs. Canonical-URL vs. Fetched-URL:** Source-URL preserves the original tapped link; Canonical-URL is the normalized primary key in `url.tsv`; Fetched-URL records the actual retrieval source when different (such as a Wayback `id_` snapshot or Gemini mirror).
 * **Feed-URL & OPDS-URL:** populated automatically by the ingest worker from `<link rel="alternate">` tags in `<head>` (or from the feed/catalog MIME type itself), enabling 1-key subscription in `reader.rom`.
 
-### 3.2 Canonical OPML lists (`notes/feeds.opml` & `notes/catalogs.opml`)
+### 3.2 Canonical [OPML](http://opml.org/spec2.opml) lists (`notes/feeds.opml` & `notes/catalogs.opml`)
 
 * `notes/feeds.opml` (RSS/Atom): nested `<outline text="Category">` folders map to `feed/<category>/<slug>/`; top-level `<outline type="rss" xmlUrl="..." htmlUrl="..." />` items map to `feed/<slug>/`. Projected to `var/cache/feeds.tsv` (`<slug>⇥<category>⇥<title>⇥<xmlUrl>⇥<htmlUrl>`).
 * `notes/catalogs.opml` (OPDS book catalogs): stores `<outline type="opds" text="Project Gutenberg" xmlUrl="https://m.gutenberg.org/ebooks.opds/" />` entries separately so the background RSS poller never floods Maildirs with tens of thousands of catalog entries. Projected to `var/cache/catalogs.tsv` (`<slug>⇥<title>⇥<xmlUrl>`).
@@ -241,7 +241,7 @@ Printable keys not listed type nothing in the reader (it is a read-only paginate
 
 | Context (path prefix) | Softkey 1 | Softkey 2 | Softkey 3 |
 |---|---|---|---|
-| Obsidian (`notes/`) | Edit → plumbs `to: edit` with `path:` + `line:` + `return: reader` | Highlight → enters selection mode | Links → opens numbered link & info drawer |
+| [Obsidian](https://obsidian.md/) (`notes/`) | Edit → plumbs `to: edit` with `path:` + `line:` + `return: reader` | Highlight → enters selection mode | Links → opens numbered link & info drawer |
 | Read-later (`read-later/`) | Mark Read → renames `new/` → `cur/…:2,S` & returns to `read-later` | Highlight → saves quote to `notes/highlights.md` | Star → toggles `:2,FS` GC exemption |
 | RSS (`feed/`) | Mark Read → renames `new/` → `cur/…:2,S` & advances/returns | Save → copies to `read-later/new/` | Links → opens numbered link & info drawer |
 | Books & ZIM (`sys/book/`, `sys/zim/`) | TOC → opens book/archive index | Highlight → saves quote + `#page-N` citation | Clip → saves current chapter/article to `notes/clippings/` |
@@ -385,7 +385,7 @@ Workers draining `fetch` jobs execute four stages in order:
   * Challenge heuristic check: reject HTML responses matching "Just a moment...", Anubis proof-of-work shells, HTTP 401/403/429, or prose under 250 chars when `<script>` dominates.
 * **Stage 2 — browser WebExtension (reticulum-js):**
   * Runs in Firefox/Chrome on macOS and Firefox on Android, connected via WebSocket to the local Reticulum/RRCP node.
-  * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links, and runs Readability + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
+  * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links, and runs [Readability](https://github.com/mozilla/readability) + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
   * Manual toolbar capture: clicking the extension icon on any open tab captures the live DOM immediately and injects it into `spool/in/fetch/`.
 * **Stage 3 — Wayback CDX API fallback:** triggered automatically on 404, 410, DNS/connection failure, or soft-404 redirect: `GET https://web.archive.org/cdx/search/cdx?url=<encoded_url>&output=json&filter=statuscode:200&fl=timestamp,original&limit=1&closest=<from_date>&sort=closest` — fetches raw unrewritten HTML via `https://web.archive.org/web/{timestamp}id_/{original}` (60 s timeout), extracts via Readability/HTML-flatten, and records `Fetched-URL:` and `Archive-Date:` in the provenance header while indexing `<url_hash>` under the Canonical-URL.
 * **Stage 4 — tombstone generation:** if all stages fail (or the user clicks tombstone in the WebExtension / `read-later.rom`), the worker emits a signed tombstone record updating `var/cache/url.tsv` to `<url_hash>⇥9⇥TOMBSTONE:<reason>` and deletes the job file, closing RRCP custody cleanly.

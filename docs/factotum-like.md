@@ -3,7 +3,7 @@ Varvara Factotum & Multi-Principal Capability Specification (factotum-like.md)
  * Status: Working Specification
  * License: CC0 1.0 Universal (Public Domain Dedication)
 ## 1. Overview & Design Goals
-This specification defines factotum/, a Plan 9-inspired cryptographic agent and capability-enforcement interface for Varvara/Uxn host runtimes (including embedded microcontrollers such as the ESP32-S3, POSIX/desktop hosts, and browser hosts).
+This specification defines factotum/, a Plan 9-inspired (via [factotum(4)](https://9p.io/magic/man2html/4/factotum)) cryptographic agent and capability-enforcement interface for Varvara/Uxn host runtimes (including embedded microcontrollers such as the ESP32-S3, POSIX/desktop hosts, and browser hosts).
 Uxn virtual machines provide 64 KiB of main memory and a 16-bit stack architecture. Implementing elliptic-curve cryptography, key derivation, and capability verification inside Uxntal bytecode is slow, memory-intensive, and error-prone. factotum/ removes all private key material and cryptographic primitives from Uxn ROMs by exposing a synthetic filesystem interface over Varvara's standard File device (0xa0).
 Core Principles
  * Zero Secret Exposure: Private keys, symmetric secrets, and passwords reside exclusively in isolated host memory (or hardware secure elements) and are never readable by Uxn ROMs.
@@ -14,13 +14,13 @@ Core Principles
 ## 2. Multi-Principal Provenance & Trust Model
 When a host launcher loads a .rom binary, it establishes a Provenance Record before mounting the synthetic factotum/ directory into the ROM's sandboxed working directory.
 ### 2.1 Principals
- * User (user): The human operator's root Ed25519/X25519 Reticulum identity hash (16-byte hash, 32 hex chars).
+ * User (user): The human operator's root [Ed25519](https://www.rfc-editor.org/rfc/rfc8032)/[X25519](https://www.rfc-editor.org/rfc/rfc7748) Reticulum identity hash (16-byte hash, 32 hex chars).
  * Device (device): The physical or virtual host's Ed25519 identity hash (stored in hardware NVS, TPM, or host keystore).
  * ROM Bytecode (rom_sha256): The SHA-256 digest of the raw .rom image loaded into Uxn main memory (bytes 0x0100 through EOF).
  * Author (author): Optional Ed25519 public key (32-byte key, 64 hex chars) identifying the software publisher, verified via a detached or embedded rngit release manifest.
 ### 2.2 Signed vs. Anonymous ROMs
 Signed ROM Releases
-A signed ROM release accompanies the .rom binary with an author-signed manifest (e.g., <name>.rom.sig or an rngit release tag) formatted in Plan 9 ndb attribute-value syntax:
+A signed ROM release accompanies the .rom binary with an author-signed manifest (e.g., <name>.rom.sig or an rngit release tag) formatted in Plan 9 [ndb](https://9p.io/magic/man2html/6/ndb) attribute-value syntax:
 rom_sha256=4b825dc642cb6eb9a060e54bf8d69288fbee49041234567890abcdef12345678
 graphs_sha256=5a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6a7b8c9de0f1a2b3c4d5
 schemas_sha256=6b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6
@@ -125,7 +125,7 @@ Verifies a received Dacar capability chain against trusted root keys and the cur
  * data output: 0 bytes.
  * ctl status after read: ok issuer=<hex> subject=<hex> scope=<scope>\n or err <reason>\n.
 ### 4.3 proto=lxmf-paper (LXMF Paper Message Sealing & Unsealing)
-Implements LXMF paper message cryptography (single-use ephemeral X25519 ECDH key agreement, HKDF-SHA256 key derivation, and Fernet AES-128-CBC + HMAC-SHA256 authenticated encryption, wrapped with Ed25519 sender signature).
+Implements [LXMF](https://github.com/markqvist/LXMF) paper message cryptography (single-use ephemeral X25519 ECDH key agreement, [HKDF-SHA256](https://www.rfc-editor.org/rfc/rfc5869) key derivation, and [Fernet](https://github.com/fernet/spec) AES-128-CBC + HMAC-SHA256 authenticated encryption, wrapped with Ed25519 sender signature).
 Role: seal
  * start attributes: proto=lxmf-paper role=seal dest=<32-hex-dest-hash> user=<id_or_alias> [format=uri|raw]
    * format=uri (default): Outputs ASCII lxm://<base64url> string suitable for QR rendering or text export.
@@ -141,7 +141,7 @@ Role: unseal
  * ctl status after read: ok src=<32-hex-source-hash> sig=valid\n (or sig=unknown if sender's signing key is not cached, or err bad-sig\n / err decrypt-failed\n).
 ### 4.4 proto=kosync (KOReader Sync Authentication) — DRAFT, NEEDS PROPER DESIGN
 **THIS SECTION IS AN UNIMPLEMENTED DRAFT — DO NOT BUILD AGAINST IT.** As specified below, the auth token is returned to the ROM via ctl status, which contradicts the Zero Secret Exposure principle (§1). The intended direction is a native kosync-over-Reticulum design — reading progress synchronized between the user's own devices over LXMF/RRCP, with all credentials staying in the host keystore — but until that design lands, proto=kosync is not part of the required protocol set (§4).
-Provides credential-free authentication headers for KOReader / Calibre-Web reading progress synchronization without exposing user passwords or MD5 auth tokens to reader ROMs.
+Provides credential-free authentication headers for [KOReader](https://koreader.rocks/) / Calibre-Web reading progress synchronization without exposing user passwords or MD5 auth tokens to reader ROMs.
 Role: auth
  * start attributes: proto=kosync role=auth dom=<hostname> user=<id_or_alias>
  * data input: 0 bytes.

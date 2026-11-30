@@ -5,16 +5,16 @@ How Volvelle's bitmap fonts are produced, where each artifact lives, and how to 
 ## Layout
 
 - `fonts/` — every first-party font artifact: the hand-tuned `8×8` Compact cut (`scripts/atkinson-8x8.py`, emitting `atkinson-8x8.tal`, `atkinson-mono-8x8.tal`, `atkinson.uf1`, `atkinson-mono.uf1` — the uf1 companions and the 8×8 atlases share one design), the TTF-cut HIG-cell atlases (`atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companions cut from TTFs (`atkinson.uf2/uf3`, `atkinson-mono.uf2/uf3`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
-- `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas except the hand-tuned `8×8` cut must be reproducible from these.
+- `vendor/fonts/` — third-party source TTFs ([Atkinson Hyperlegible](https://en.wikipedia.org/wiki/Atkinson_Hyperlegible) and c-base Ceva) plus their license files (SIL OFL 1.1). Every atlas except the hand-tuned `8×8` cut must be reproducible from these.
 - The **Volvelle Nordic set** (`Ä Å Æ É Ö Ø Ü ß ä å æ é ö ø ü`, docs/hig.md 4.1) rides along every artifact: UFX companions carry the letters at their raw Latin-1 codes; ROM atlases append a 96-byte slot table for codes `0xa0-0xff` plus the glyph block after the solid tile, and `lib/ui.tal` draws through it (slot `0` renders `?`). Unsupported Latin-1 codes add nothing.
 
 Third-party binary fonts are not vendored; ROMs that need an external font ship its converted atlas instead.
 
 ## Canonical cuts
 
-ROM-side cells (HIG §4.2, normative): `8×8` (Compact, hand-tuned cut at cap 7 / x-height 5 — see below), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint for TTF cuts is `ascent + descent ≤ cell height` — check with `PIL.ImageFont.getmetrics()` and pick the largest em that fits.
+ROM-side cells (HIG §4.2, normative): `8×8` (Compact, hand-tuned cut at cap 7 / x-height 5 — see below), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint for TTF cuts is `ascent + descent ≤ cell height` — check with [`PIL.ImageFont.getmetrics()`](https://python-pillow.github.io/) and pick the largest em that fits.
 
-UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The `uf1` pair is the hand-tuned Compact cut; `uf2`/`uf3` are baseline-pinned, stem-normalized TTF cuts (`em 15` with 1 px stems in `16×16`, `em 24` with 2 px stems in `24×24`) sized to use the full cell like the Kare-era corpus, in geometries that never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
+UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries ([file formats](https://wiki.xxiivv.com/site/file_formats.html)), which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The `uf1` pair is the hand-tuned Compact cut; `uf2`/`uf3` are baseline-pinned, stem-normalized TTF cuts (`em 15` with 1 px stems in `16×16`, `em 24` with 2 px stems in `24×24`) sized to use the full cell like the Kare-era corpus, in geometries that never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
 
 ## Generating
 
@@ -30,7 +30,7 @@ python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.tt
 
 Rasterizer modes (`--mode`):
 
-- `mono` (default) — FreeType hinted 1bpp rendering: deterministic, crisp grid-fitted stems, no threshold tuning. Breaks on fonts with broken hinting bytecode (c-base Ceva renders garbage through it) — verify a few glyphs before trusting it.
+- `mono` (default) — [FreeType](https://freetype.org/) hinted 1bpp rendering: deterministic, crisp grid-fitted stems, no threshold tuning. Breaks on fonts with broken hinting bytecode (c-base Ceva renders garbage through it) — verify a few glyphs before trusting it.
 - `aa` — grayscale render at the target em, binarized at `--threshold`. Kept for byte-exact regeneration of legacy atlases.
 - `ss` — supersample (`--ss`, default ×8), box-filter down, binarize at `--threshold`.
 
@@ -60,7 +60,7 @@ python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-24x24.tal 24
 2. Cut the HIG-cell atlases: choose the largest em with `ascent + descent ≤ cell height`; regenerate any pinned test bytes.
 3. Add the atlases to `scripts/build-fonts.py` and rebuild the bundle.
 4. If a canonical UFX geometry applies, cut the companion with `--pen-origin` and `--ufx-dir fonts`.
-5. Verify companions load in Turye (canonical sizes only; check a few glyphs against the atlas).
+5. Verify companions load in [Turye](https://wiki.xxiivv.com/site/turye) (canonical sizes only; check a few glyphs against the atlas).
 6. Add the face to `hig.md` §4.1/§4.2 and `app.md` §5.1.
 
 ## Ingesting a UFX-only font

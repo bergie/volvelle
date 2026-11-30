@@ -35,7 +35,7 @@ Target of the `status.rom` NET zone tap (`launcher.md` §3.2). Single job: conne
 
 ### 3.1 RNS interface configuration (`sys/config/rns.conf`)
 
-ndb-style records, one per configured interface. The host validates, applies to its RNS node (reticulum-js / MicroReticulum), and persists the file:
+ndb-style records, one per configured interface. The host validates, applies to its RNS node ([reticulum-js](https://reticulum.js.org/) / MicroReticulum), and persists the file:
 
 ```text
 iface=auto type=AutoInterface enabled=yes

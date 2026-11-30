@@ -1,6 +1,6 @@
 # Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`)
 
-*Status: Volvelle UI & ROM convention (`100K`). License: CC0 1.0 Universal (Public Domain). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)). Host graphs, RRCP spools, and Factotum contracts are defined in `utility.md` (`100K`).*
+*Status: Volvelle UI & ROM convention (`100K`). License: CC0 1.0 Universal (Public Domain). Written for ROM authors and for LLM coding agents writing Uxntal. Device-level details — port layouts, File device semantics, controller bits, the metadata port — are condensed in the `varvara.md` context doc in the Volvelle agent context library (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)). Host graphs, RRCP spools, and Factotum contracts are defined in `utility.md` (`100K`).*
 
 ## 1. Purpose and design targets
 
@@ -9,7 +9,7 @@ These guidelines describe how to write Varvara ROMs that:
 1. **Operate standalone-first** over plain-text files and Maildirs in any stock Varvara emulator (`uxnemu`, `uxn11`), while progressively enhancing when a Volvelle host (`spool/`, `factotum/`) is present.
 2. Fit and remain fully usable on a **320x240** screen with a **pure hardware keyboard** and **no trackball or pointer** (the LilyGO T-Deck Max).
 3. **Progressively enhance** across smartphones (touch + optional keyboard) and laptops/desktops (tiled multi-column layouts + pointer) using the exact same ROM binary.
-4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and **Plan 9 Acme** (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
+4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and [Plan 9 Acme](https://9p.io/magic/man2html/1/acme) (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
 
 ### Kelvin versioning (`100K`)
 
@@ -97,11 +97,11 @@ Inspired by **Plan 9 Acme**, every view owns a 1-row editable command bar. On Co
 
 ### 4.3 Host-level plaintext clipboard (`.snarf`)
 
-Every utility MUST support universal plain-text copy and paste through `.snarf`, the host-level clipboard:
+Every utility MUST support universal plain-text copy and paste through `.snarf`, the host-level clipboard (upstream convention: [snarf](https://wiki.xxiivv.com/site/snarf.html)):
 
 - **Scope:** On Volvelle hosts, the `.snarf` file in the ROM's working directory is a host-managed bridge to the **single system clipboard**, shared across all running ROMs and synced with the OS clipboard (PWA: `navigator.clipboard`; desktop: system selection). `.snarf` is the clipboard's **only name** — there is no separate host clip path; hosts manage and bridge that same file. Cross-ROM clipboard transfer is a deliberate user-level action, not a capability channel: no secrets ever enter `.snarf` (`utility.md` §5.13), and Factotum capabilities never flow through it. On bare `uxnemu`, `.snarf` is an ordinary file in the working directory — copy/paste still works within the ROM.
 
-- **Format:** Raw UTF-8 / printable ASCII plain text with no headers, no `--end--` terminator, and no trailing NUL bytes, ensuring compatibility with stock Varvara ROMs (*Left*, *Nebu*, *Notepad*).
+- **Format:** The upstream convention is deliberately minimal — a plain-text file in the working directory, read and written through the File device, with no size or framing rules. Volvelle stays byte-compatible with it and with the stock clipboard ROMs (*Left*, *Nebu*, *Nasu*, *Turye*; coverage list on the upstream [ROMs](https://wiki.xxiivv.com/site/roms.html) page): raw UTF-8 / printable ASCII plain text with no headers, no `--end--` terminator, and no trailing NUL bytes.
 - **Bounds:** Cap clipboard buffers at **4096 bytes**. If `.snarf` exceeds 4096 bytes on paste, read the first 4096 bytes and show a transient `[ SNARF TRUNCATED 4K ]` status badge.
 - **Context-aware copy (`Ctrl+C` or `Snarf` tag verb):**
   - In a **text input / editor**: copies the active selection (or current line if no selection is active).
@@ -121,7 +121,7 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 
 ## 5. Typography, themes, and visual style
 
-### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
+### 5.1 Typography ([Atkinson Hyperlegible](https://en.wikipedia.org/wiki/Atkinson_Hyperlegible) + `Ceva`)
 
 Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `fonts/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus a canonical UFX companion family (`.uf1`/`.uf2`/`.uf3`, both Atkinson faces) under `fonts/` for hosts that composite text themselves:
 
@@ -137,7 +137,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 
 ### 5.2 Color, themes, and two-tone legibility
 
-- Load `.theme` (6 bytes encoding 4 RGB colors) at reset; fall back to built-in defaults when absent.
+- Load `.theme` (6 bytes encoding 4 RGB colors; [upstream format](https://wiki.xxiivv.com/site/theme.html)) at reset; fall back to built-in defaults when absent.
 - **Two-tone legibility (MUST):** Text and interactive targets must remain fully legible using only colors `0` (canvas) and `1` (ink). Monochrome and e-paper hosts map `2` (hairline) and `3` (accent) to foreground ink or drop them entirely. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
 - **Selection:** Show active row/token selection by **video inversion**, never by color `2` or `3`.
 
@@ -160,7 +160,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 
 ### 7.1 Metadata
 
-The metadata structure is canonical in **HIG §8.1**; register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes. The four strings are Title, Author, Date (`YYYY-MM-DD`), and Summary — this is the exact shape `../calculator` and `platform/web/js/rom-meta.js` consume. Bundle Kelvin degrees are declared in the bundle's signed manifest (`version=<degree>K`, `utility.md` §7.14), never inside these strings; the ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`:
+The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https://wiki.xxiivv.com/site/metadata.html), [manifest table](https://wiki.xxiivv.com/site/manifest.html)); register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes. The four strings are Title, Author, Date (`YYYY-MM-DD`), and Summary — this is the exact shape `../calculator` and `platform/web/js/rom-meta.js` consume. Bundle Kelvin degrees are declared in the bundle's signed manifest (`version=<degree>K`, `utility.md` §7.14), never inside these strings; the ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`:
 
 ```uxntal
 |0100

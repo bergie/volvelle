@@ -13,7 +13,7 @@
 
 ## 2. Notification Files (`notify/`)
 
-Notifications live in a well-known Maildir in each ROM's working root, following the single-writer rules (`utility.md` §7.6): the **host writes** complete files into `notify/new/` (atomically, staging + `sys/fs/mv`), the **foreground ROM consumes** them by moving to `notify/cur/` or deleting.
+Notifications live in a well-known [Maildir](https://en.wikipedia.org/wiki/Maildir) in each ROM's working root, following the single-writer rules (`utility.md` §7.6): the **host writes** complete files into `notify/new/` (atomically, staging + `sys/fs/mv`), the **foreground ROM consumes** them by moving to `notify/cur/` or deleting.
 
 Format — flat `key: value` headers, blank line, UTF-8 body, final `--end--`, under 2048 bytes:
 

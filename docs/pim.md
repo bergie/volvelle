@@ -11,7 +11,7 @@ Volvelle manages the classic PDA triad — Contacts, Calendars, and Tasks — as
 
 ### Architectural tenets
 
-* **Standard wire formats at rest** (`utility.md` §7.15): contacts use RFC 6350 vCard (`.vcf`) and calendars use RFC 5545 iCalendar (`.ics`) natively on disk. Both share a single line-oriented `KEY[;PARAM]:VALUE` grammar that parses cleanly in a zero-allocation streaming state machine inside a 64 KB Uxn VM while remaining natively readable by external tools, email clients, and CalDAV/CardDAV servers. Tasks use frontmatter Markdown, directly editable in `edit.rom` and Obsidian.
+* **Standard wire formats at rest** (`utility.md` §7.15): contacts use [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard (`.vcf`) and calendars use [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) iCalendar (`.ics`) natively on disk. Both share a single line-oriented `KEY[;PARAM]:VALUE` grammar that parses cleanly in a zero-allocation streaming state machine inside a 64 KB Uxn VM while remaining natively readable by external tools, email clients, and CalDAV/CardDAV servers. Tasks use frontmatter Markdown, directly editable in `edit.rom` and Obsidian.
 * **Directory-as-trust-boundary:** access control and replication scopes operate at the directory level, never via per-line ACLs inside monolithic files. Private records never share a folder with shared records.
 * **One-file-per-entity + derived fast indices:** each contact, calendar event (or recurring series), and active task lives in its own file (`<uid>.vcf`, `<uid>.ics`, `<id>.md`) to prevent offline merge collisions over delay-tolerant LoRa/HF links. Host nodes maintain flat `index.tsv` caches inside each folder so constrained Uxn ROMs render list views in a single sequential file read.
 * **Edge normalization & projection:** resource-intensive tasks — VTIMEZONE resolution, complex RRULE expansion, free/busy redaction, Obsidian Tasks extraction, CalDAV/CardDAV HTTP serving — run as deterministic NoFlo/MicroFlo sidecar graphs on capable host nodes (phone, laptop, boat server), keeping the Uxn ROMs small, fast, and deterministic.
@@ -201,7 +201,7 @@ END:VCALENDAR
 
 Because `freebusy.ics` is typically under 2 KB, it replicates effortlessly over low-bandwidth LoRa/Reticulum links to external peers holding a Dacar read token on `cal/freebusy/` — subject to the usual spool delivery semantics (immediate to days later, `utility.md` §7.6).
 
-### 4.5 External scheduling & iTIP intake (`cal/inbox/`)
+### 4.5 External scheduling & [iTIP](https://www.rfc-editor.org/rfc/rfc5546) intake (`cal/inbox/`)
 
 * **Inbound:** when an `.ics` attachment arrives via IMAP, Winlink (`comms.md` §3), or an RRCP/LXMF message with `METHOD:REQUEST`, the host intake graph normalizes timestamps to UTC, strips VTIMEZONE, and writes `cal/inbox/<uid>.ics`.
 * **Triage in `cal.rom`:** `cal.rom` badges pending items in `cal/inbox/`. Pressing Accept, Tentative, or Decline:
@@ -251,7 +251,7 @@ a94f1c20	open	2026-12-05	high	Inspect Yanmar raw-water impeller
 
 ### 5.3 Bi-directional Obsidian Tasks sync (NoFlo/MicroFlo bridge)
 
-On host nodes that hold the user's `notes/` tree, two event-driven NoFlo pipelines keep inline Obsidian Tasks (`- [ ] ...`) synchronized with `tasks/<scope>/` without ever exposing `notes/` to shared task peers.
+On host nodes that hold the user's `notes/` tree, two event-driven NoFlo pipelines keep inline [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) (`- [ ] ...`) synchronized with `tasks/<scope>/` without ever exposing `notes/` to shared task peers.
 
 **Scope precedence (notes → `tasks/<scope>/`)**
 
@@ -296,7 +296,7 @@ Once per day, a host janitor scans `tasks/<scope>/` for files with `status: done
 * Appends a compact tab-separated record (`id ⇥ completed_date ⇥ updated_by ⇥ title`) to `tasks/<scope>/archive/YYYY-MM.tsv`.
 * Removes `tasks/<scope>/<id>.md` so LittleFS flash usage and RRCP directory manifests stay lean over multi-year operation.
 
-## 6. CalDAV & CardDAV Bridge (`volvelle-dav`)
+## 6. [CalDAV](https://www.rfc-editor.org/rfc/rfc4791) & [CardDAV](https://www.rfc-editor.org/rfc/rfc6352) Bridge (`volvelle-dav`)
 
 Any POSIX host node (e.g. boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/phone) can run `volvelle-dav`, a stateless WebDAV/CalDAV/CardDAV HTTP adapter backed directly by `contacts/`, `cal/`, and `tasks/`.
 
@@ -315,7 +315,7 @@ Any POSIX host node (e.g. boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/p
 ### 6.2 Zero-database sync tokens & ETags
 
 * **Resource ETag:** SHA-256 hex digest of the underlying file (matching the RRCP manifest entry digest).
-* **Collection getctag / sync-token (RFC 6578):** derived directly from the RRCP directory version vector / manifest hash (`urn:rrcp:vv:<base64url>`). REPORT sync-collection compares the client's previous manifest snapshot against the current directory manifest to return exact `200 OK` (added/modified) and `404 Not Found` (deleted) hrefs without maintaining an external SQL database.
+* **Collection getctag / sync-token ([RFC 6578](https://www.rfc-editor.org/rfc/rfc6578)):** derived directly from the RRCP directory version vector / manifest hash (`urn:rrcp:vv:<base64url>`). REPORT sync-collection compares the client's previous manifest snapshot against the current directory manifest to return exact `200 OK` (added/modified) and `404 Not Found` (deleted) hrefs without maintaining an external SQL database.
 * **Translation rules:**
   * **Contacts & calendars:** served and accepted verbatim as `.vcf` and `.ics` (inbound PUT runs the §4.1 UTC/VTIMEZONE normalizer before writing to disk).
   * **Tasks:** translated on-the-fly between `<id>.md` frontmatter and RFC 5545 VTODO (`UID`, `SUMMARY`, `STATUS:NEEDS-ACTION|COMPLETED|CANCELLED`, `DUE;VALUE=DATE`, `PRIORITY:1|3|5|9`, `RRULE`, `DESCRIPTION`).

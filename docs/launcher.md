@@ -9,7 +9,7 @@
 
 ## 1. Architectural Overview & VM Lifecycle
 
-Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`); direct byte-stream transports ride the Console transport fulfillment (§1.4). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
+Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard [Varvara](https://wiki.xxiivv.com/site/varvara.html) devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`); direct byte-stream transports ride the Console transport fulfillment (§1.4). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
 
 ### 1.1 Concurrent Dual-VM Topology
 
@@ -326,7 +326,7 @@ Until the system-tree host ships, the web platform implements a reduced launcher
 
 Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` on `320px` width; `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
 
-1. **File Format:** Raw binary Netpbm PBM (`P4`) at `sys/app/<slug>/widget.pbm`:
+1. **File Format:** Raw binary [Netpbm](https://en.wikipedia.org/wiki/Netpbm) PBM (`P4`) at `sys/app/<slug>/widget.pbm`:
 * Header: `P4\n<width> <height>\n` (ASCII decimal, `#` comment lines permitted).
 * Constraints: `width <= 160` (multiple of 8), `height <= 16`.
 * Payload: `ceil(width / 8) * height` bytes, MSB-first (`1` = foreground ink, `0` = transparent background).
