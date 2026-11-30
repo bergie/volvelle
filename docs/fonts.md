@@ -34,6 +34,14 @@ Rasterizer modes (`--mode`):
 - `aa` — grayscale render at the target em, binarized at `--threshold`. Kept for byte-exact regeneration of legacy atlases.
 - `ss` — supersample (`--ss`, default ×8), box-filter down, binarize at `--threshold`.
 
+Ceva uses the same pipeline with one wrinkle: the `16×16` cut needs two runs — the ROM atlas is centered, the companion is pen-origin:
+
+```
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-16x16.tal 16x16 14 --mode ss --ufx-dir /tmp
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf /tmp/ceva-16x16.tal 16x16 14 --mode ss --pen-origin --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-24x24.tal 24x24 23 --mode ss --pen-origin --ufx-dir fonts
+```
+
 `--pen-origin` draws glyphs at their natural bearing instead of centering them in the cell; use it for proportional UFX companions so the width byte equals the advance. Centered (default) is correct for fixed-pitch ROM atlases.
 
 `--baseline N` pins the baseline to cell row N instead of drawing from the cell top, letting an em whose `ascent + descent` exceeds the cell use it fully (ink outside the cell clips, Kare-corpus style). The shipped companion cuts use it: `uf2` at em 15 with baseline 13 (cap 11, x-height 8), `uf3` at em 24 with baseline 19 (cap 17, x-height 12). Without the flag the script keeps enforcing `ascent + descent ≤ cell height`.
