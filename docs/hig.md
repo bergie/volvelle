@@ -98,11 +98,24 @@ Every ROM's `24×24` launcher icon (metadata tag `0x83`, §8.1 — nine `8×8` `
 
 * **Pre-flight checklist:** readable at 1× among launcher neighbours; survives light, dark, high-contrast, and inverted themes without ink bleeding into the canvas; carries one tiny asymmetric detail; pixel density under 40% (except the solid-block archetype); exactly 144 bytes.
 
+### 2.5 Calm Craft & Daylight-First
+
+Solarpunk as a visual philosophy is not art-nouveau decoration — it is how a 1-bit e-ink interface behaves. The rules below are the aesthetic expression of the chrome discipline (§2.2) and honest-materials principles; they cost no cells and no bytes.
+
+* **Daylight-first polarity:** the Day polarity (paper background, deep ink) is the platform's default identity — reflective e-ink exists to be read in sunlight, on a boat, in a garden. Night (`Alt+I`) is the low-light accommodation, never the brand; a backlight, where fitted, is the last resort.
+* **Rules over chrome:** prefer clean `1 px` hairline rules and generous paper space around type; avoid heavy inverted title bars and thick black borders that eat contrast. Secondary dividers may use a `1 px` stipple/dither line; **solid black fills are reserved for active selection and primary focus** — never decoration.
+* **Soft geometry:** modal dialogs, selection pills, and icon tiles carry `2–3 px` rounded corners — the standard 1-bit corner pattern — softening the pixel grid without spending a cell.
+* **Field-stationery typography:** the screen is typeset like a nautical almanac or a field notebook — bold headers, tabular figures for numbers, quiet metadata — not a terminal of ASCII box-drawing. Compose frames and rules with the `lib/ui.tal` graphical primitives (§7.7), never `+---+` literals.
+* **Calm instrumentation:** telemetry shows direction, level, and rhythm — `↑2 queued`, `84%`, `LoRa · quiet` — styled after barographs and tide tables. Urgency glyphs and inverted alerts are reserved for genuine alert levels (`notifications.md` §4); chrome never inflates urgency to hijack attention.
+* **The volvelle motif:** concentric rings, tick marks, and compass-rose geometry — the rotating paper dial the platform is named after — are the signature zero-power identity. Use them in lock/boot/sleep screens and empty states; `launcher.md` §5.1's center dial is the canonical instance.
+* **Convivial density:** a `40 × 15` grid should feel like a calm pocket notebook. Density is earned by the content — a real index may be dense — never by chrome; let paper space do the work.
+* **Decisive feedback:** on e-ink, beauty is clean state transitions — crisp partial refreshes, exact inverse-video selection, zero-latency key response. §2.2's refresh discipline is the aesthetic as much as the power hygiene.
+
 ---
 
 ## 3. Color System & Monochrome Polarity
 
-Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`; [.theme format](https://wiki.xxiivv.com/site/theme.html)). Volvelle enforces strict semantic roles across all 4 indices so ROMs share a unified visual identity and respond instantaneously to global Day/Night polarity inversion (`Alt+I`).
+Varvara provides a 4-color indexed palette (`System/r`, `System/g`, `System/b`; [.theme format](https://wiki.xxiivv.com/site/theme.html)). Volvelle enforces strict semantic roles across all 4 indices so ROMs share a unified visual identity and respond instantaneously to global Day/Night polarity inversion (`Alt+I`). Day polarity is the default identity (§2.5): the platform is designed to be read outdoors on reflective e-ink; Night polarity is the low-light accommodation.
 
 | Palette Index | Semantic Role | Day Polarity (E-Ink Default) | Night Polarity (OLED / Low-Light) | Usage Rules |
 | --- | --- | --- | --- | --- |
@@ -238,7 +251,7 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 * **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
 * **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
 * **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
-* **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — the wireframe's text tokens define the minimum information, not the pixels (§2.3). Preferred renderings: `NET` draws one glyph per radio — Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular signal bars, and the airplane glyph whenever `airplane:on` — plus a filled mesh dot with peer count for RNS; `SPL` draws the up/down arrows or an inverted unread pill; `BAT` draws a segmented battery pill (inverted under `15%`). Single-letter identifiers (`L`, `W`, `u`, `d`) are the floor, never the goal; glyphs come from the shared pictograph atlas (§2.3) and obey two-tone legibility (§3).
+* **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — the wireframe's text tokens define the minimum information, not the pixels (§2.3). Preferred renderings: `NET` draws one glyph per radio — Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular signal bars, and the airplane glyph whenever `airplane:on` — plus a filled mesh dot with peer count for RNS; `SPL` draws the up/down arrows or an inverted unread pill; `BAT` draws a segmented battery pill (inverted under `15%`). Single-letter identifiers (`L`, `W`, `u`, `d`) are the floor, never the goal; glyphs come from the shared pictograph atlas (§2.3) and obey two-tone legibility (§3). The strip reads as calm instrumentation (§2.5) — direction, level, rhythm; inverted alerts only where the alert level warrants them (`notifications.md` §4).
 
 ### 6.2 `launcher.rom` (Niagara-Style Homescreen)
 

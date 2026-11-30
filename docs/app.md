@@ -139,6 +139,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 
 - Load `.theme` (6 bytes encoding 4 RGB colors; [upstream format](https://wiki.xxiivv.com/site/theme.html)) at reset; fall back to built-in defaults when absent.
 - **Platform theming is host-side.** Where a platform has its own theming conventions, the host maps the Varvara palette onto them — [Material You](https://m3.material.io/styles/color/dynamic-color/overview) dynamic color on Android, [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme) and `theme-color` in PWAs, desktop dark modes — while the ROM only ever sees the 4-color Varvara palette; the user's `Alt+I` polarity and any loaded `.theme` win over automatic mapping (HIG §3).
+- **Daylight-first (HIG §2.5):** Day polarity is the default identity — the platform is read outdoors on reflective e-ink; Night (`Alt+I`) is the low-light accommodation.
 - **Two-tone legibility (MUST):** Text and interactive targets must remain fully legible using only colors `0` (canvas) and `1` (ink). Monochrome and e-paper hosts map `2` (hairline) and `3` (accent) to foreground ink or drop them entirely. Never rely on color alone to convey unread state, staleness, or focus—always use **inversion**, glyphs (`*`, `>`, `[ UNREAD ]`), or 1px underlines.
 - **Selection:** Show active row/token selection by **video inversion**, never by color `2` or `3`.
 
@@ -149,7 +150,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 - `ui-tagline ( tag-struct* -- )`: Renders and edits the per-view Acme command line (summoned with `:` in Compact/Regular, persistent per pane in Large; `prefix | editable`), handling cursor movement, horizontal scroll, `.snarf` paste, and `Enter` token dispatch.
 - `ui-list ( list-struct* -- )`: Line-oriented list over `.tsv` or directory buffers with inverted selection bar and page-oriented navigation (§4.4): paging with a `N/M` indicator and a 1-cell right-edge page rail replacing the scrollbar track. Paging helpers in `lib/ui.tal` are planned; ROMs implement the §4.4 grammar directly until they land.
 - `ui-buffer ( buf-struct* -- )`: Bounded single-line or multi-line text viewer/editor with width-table wrapping (where the UFX companion provides it) and `.snarf` clipboard hooks.
-- `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
+- `ui-modal ( modal-struct* -- )`: Centered 1px-bordered dialog with 2–3px rounded corners (HIG §2.5) for confirmations, Palm-style account pickers, `?` shortcut overlays, and Factotum `needconfirm` wait states.
 - `snarf-write ( addr* len* -- ok )` / `snarf-read ( buf* max* -- actual* )`: Bounded `.snarf` I/O helpers.
 
 ## 6. Battery & e-paper display discipline
