@@ -34,6 +34,7 @@ The generated app behaves as follows:
 - Ignores the `launch` app-switching contract — there is nothing to switch to.
 - Works fully offline: the service worker precaches the page, manifest, icons and ROM at install, and runtime-caches everything else on first use.
 - Bridges the `.snarf` clipboard to `navigator.clipboard` where the browser grants it: `.snarf` is the host-level system clipboard (`app.md` §4.3), shared across ROMs and the OS.
+- Persists per-app window geometry (where the browser allows) in OPFS alongside the ROM's own state file, so relaunch returns to the same window at the same point (`app.md` §7.4).
 
 ## App metadata: what to put in the ROM
 

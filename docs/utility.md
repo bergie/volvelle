@@ -278,6 +278,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ### 7.7 State and persistence
 - Working files and Maildirs persist directly on disk and sync via `rrcp-sync`.
+- UI state (view, selection, scroll, zoom step, entered fields, requested size) persists in the working root — `<utility-id>.state` or `key: value` lines via `ui/kv-save` — written on every mutation, so a suspend or terminate at any point restores the exact prior view; a documented escape hatch resets UI state without touching user data (`app.md` §7.4).
 - Optional `prefs.tsv` stores UI preferences and customized per-view Acme command bars.
 - Utilities with host databases provide `export` and `import` spool jobs with confirmation previews before overwriting.
 
@@ -350,6 +351,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D21 | Capability-based spool routing: local fulfillment on capable hosts, RRCP companion forwarding on constrained devices. |
 | D22 | Multi-account utilities isolate accounts in `<working-root>/<account-id>/` and tag `spool/out/` jobs with `account:`. |
 | D23 | Varvara (`80K`), the Volvelle specifications and platform (one `100K` layer, cooling together), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
+| D24 | Suspend-anywhere persistence: ROMs persist UI state on every mutation and restore it on launch; state validation never wedges the boot path; an unconfirmed escape hatch resets UI state, never data; hosts restore window geometry where they own windows (`app.md` §7.4). |
 
 ## 13 Assumptions (A1–A42)
 
@@ -371,4 +373,5 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, chrome hidden until invoked), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
+- [ ] Suspend/relaunch restores the exact prior view from state; corrupt state falls back to defaults; the escape hatch resets UI state without touching user data.
 - [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.json` (EUPL-1.2-compatible licences) are complete.

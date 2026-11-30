@@ -26,6 +26,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **One ROM, one job.** Each ROM has a single clear use case; workflows cooperate through plain-text files, Maildirs, RRCP spools, and the `sys/plumb` service — never mega-ROMs (HIG §1.2).
 - **Degrade, don't break.** Bare `uxnemu` (no `spool/ctl`, no `factotum/`), missing pointer, monochrome display, small screen, no `.theme` file: all MUST still work cleanly.
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
+- **Suspended, not exited.** The host may suspend, terminate, or restart the ROM at any moment (§7.4): persist state on every mutation so the next launch restores the exact prior view — and give the user one obvious escape hatch back to a clean first-launch state.
 
 ## 3. Screen size and progressive enhancement
 
@@ -186,6 +187,16 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 
 **Security.** Build the request only from user-entered configuration — never from network-received data (no auto-dialing learned addresses; hosts reject unparseable or non-allowlisted requests). Secrets never cross the console: keys and cryptographic operations stay in Factotum/host (`factotum-like.md`; `utility.md` §5, constraint 14) — a direct stream carries application protocol bytes only.
 
+### 7.4 Suspension, state persistence, and the escape hatch
+
+**Suspended, not exited.** Like PalmOS and Psion EPOC, a Volvelle host may suspend, terminate, or restart a ROM at any moment — warm lock, launcher switch, halt-restart hosts, a crash. There is no reliable exit-time save: state is persisted **on every mutation**, never on quit (the calculator reference saves in its key handler; `lib/ui.tal` widgets flush on idle/blur/exit, HIG §7.3). The next launch must return the user to the same point: same view, selection/cursor, scroll position, zoom step (for ROMs shipping multiple atlases — the host-global `sys/ui/font-scale` step is host state), per-view command-bar edits (`prefs.tsv`, §4.2), and entered field values.
+
+**Storage and validation.** UI state lives in the ROM's working directory, conventionally `<utility-id>.state` — a small snapshot marshalled through `System/expansion` (the calculator reference: 0x212 bytes) — or `key: value` lines written via `ui/kv-save ( path* form* -> )`. Keep state files within the bounded-buffer budget (§8). On load, apply only **full-length current-format state**: absent, corrupt, short, or stale-format files fall back silently to first-launch defaults — a bad save must never wedge the boot path or render garbage.
+
+**Window geometry (where the platform owns windows).** ROMs that request a preferred size (§3.2) persist the last user-chosen size in state and re-request it at reset; hosts may still clamp or ignore (§3.2). The platform hosts restore window placement/size themselves: the PWA shell per app in OPFS, `volvelle-host` from the data root, Android across Recents tasks.
+
+**The escape hatch.** Every ROM exposes one discoverable action that returns UI state to first-launch defaults without touching user data: the editor opens a new empty file, the file manager returns to its home directory, a form utility clears all entered fields — via a menu binding, command-bar verb, or context-menu entry reachable in one action (HIG §1.3). The hatch resets **state, never data**; it runs unconfirmed, while irreversible *data* destruction still requires confirmation (HIG §7.3).
+
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
@@ -207,4 +218,6 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
 - [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`) — the bundle Kelvin degree lives in the signed manifest, not the metadata strings
 - [ ] (direct-networking apps only) Console transport request: connect/close via `addr`/`mode`/`exec`, `type` byte ignored, `[ OFFLINE ]` on dead status bytes, standalone fallback when the extension is absent, request string built from user configuration only
+- [ ] Suspend/kill-and-relaunch restores view, selection, scroll, zoom, and entered fields; absent, corrupt, or stale-format state files fall back to defaults without wedging the boot
+- [ ] Escape hatch (`New` / `Home` / `Clear`-style) returns UI state to first-launch defaults in one action, resets state only, and never deletes user data
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests
