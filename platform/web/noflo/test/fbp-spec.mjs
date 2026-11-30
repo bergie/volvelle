@@ -4,6 +4,18 @@
 // Suites use the classic fbp-spec YAML schema (suites are stored as JSON,
 // which is a valid YAML subset, so the same files can be fed to other
 // runners — including MicroFlo's, when the MicroFlo component variant lands).
+//
+// Dialect alignment (noflo work document #56): the baseline vocabulary is
+// the classic fbp-spec 0.8.0 semantics as implemented by @noflo/fbp-spec-runner —
+// `equals` asserts deep equality of the single received packet, and an
+// array-valued input or expectation is one packet whose payload is that
+// array. The platform extensions below (`envelope`, silence, the pairs
+// input form) collide with nothing in that baseline. This runner still
+// implements two deprecated deviations pending the suite rewrite (they
+// collide with the baseline): array-valued object-form inputs post one
+// packet per element, and array-valued `equals` asserts a packet sequence.
+// New suites must not use them; `subset` has been dropped as unused.
+//
 // Supported subset:
 //
 //   {
@@ -18,29 +30,29 @@
 //     ]
 //   }
 //
-// Input values: strings, numbers, booleans, arrays (multi-packet sequence),
-// null (a Bang packet — MicroFlo bangs carry no payload), objects/arrays of
-// non-array shape are single decoded-MsgPack payloads.
+// Input values: strings, numbers, booleans, null (a Bang packet — MicroFlo
+// bangs carry no payload); objects and arrays are single decoded-MsgPack
+// payloads. DEPRECATED deviation: an array input value currently means a
+// multi-packet sequence (a single-element array whose element is an array
+// escapes to one array-shaped payload).
 //
 // Expectation expressions per outport:
-//   { "equals": v }      sequence of received data IPs equals [v] when v is
-//                        a scalar, or equals v itself when v is an array
-//                        (one packet per element; array-shaped payloads are
-//                        wrapped: { "equals": [[1,2]] } means one [1,2] packet)
-//   { "subset": [...] }  every listed value received, in order, as a
-//                        subsequence of the received packets
+//   { "equals": v }      DEPRECATED deviation: currently a sequence — the
+//                        received data IPs equal [v] when v is a scalar, or
+//                        equal v element-per-packet when v is an array
+//                        (array-shaped payloads are wrapped: { "equals":
+//                        [[1,2]] } means one [1,2] packet). Baseline
+//                        semantics: the single received packet deep-equals v.
 //   { "envelope": { "code": n, "source": s } }
-//                        exactly one packet, decoded as the standard error
-//                        envelope [uint8 code, str source, str message];
+//                        the single received packet, decoded as the standard
+//                        error envelope [uint8 code, str source, str message];
 //                        `code` is required, `source` optional (message
 //                        wording is deliberately not asserted — it may
 //                        differ between the NoFlo and MicroFlo variants)
 //   []                   the port receives no data packets
 //
 // Input forms:
-//   object form: { "in": "x" } — keys posted in key order; an array value is
-//     a sequence of packets (a single-element array whose element is an array
-//     is an escaped single array-shaped payload)
+//   object form: { "in": "x" } — keys posted in key order
 //   pairs form: [["in", "a"], ["reset", null], ["in", "b"]] — an ordered
 //     interleaved sequence across ports (JSON cannot express duplicate keys)
 //
