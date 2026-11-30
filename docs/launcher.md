@@ -87,8 +87,9 @@ online:1
 
 ### 2.2 `sys/radio/state`, `sys/radio/ctl` & `sys/rns/state`
 
-* `sys/radio/state` (read-only): one line per radio plus mesh telemetry:
+* `sys/radio/state` (read-only): the airplane master plus one line per radio and mesh telemetry:
 ```text
+airplane:off
 wifi:on
 bt:off
 lora:active
@@ -97,9 +98,9 @@ peers:4
 rssi:-91
 
 ```
-`lora`: `on | rxonly | active | off`; `cell`: `on | stby | off`; `wifi` / `bt`: `on | off`. `peers` and `rssi` report LoRa/RNS mesh telemetry for the status strip (`HIG §6.1`).
+`airplane`: `on | off` — the master switch: while `on`, every radio reads `off` here regardless of stored values, and no duty cycle, sync window, or per-radio control may power a radio; exiting airplane restores the stored per-radio values. `lora`: `on | rxonly | active | off`; `cell`: `on | stby | off`; `wifi` / `bt`: `on | off`. `peers` and `rssi` report LoRa/RNS mesh telemetry for the status strip (`HIG §6.1`).
 
-* `sys/radio/ctl` (write-only): accepts per-radio `key=value` lines (`wifi=on`, `bt=off`, `lora=active`, `cell=on`); the bare LoRa shorthand (`active`, `rxonly`, `off`) remains valid for the single-radio quick-toggle path.
+* `sys/radio/ctl` (write-only): accepts `airplane=on|off` plus per-radio `key=value` lines (`wifi=on`, `bt=off`, `lora=active`, `cell=on`); writes arriving while airplane is on are accepted and stored but take effect only after airplane exits. The bare LoRa shorthand (`active`, `rxonly`, `off`) remains valid for the single-radio quick-toggle path.
 
 * `sys/rns/state` (read-only): the local RNS node's effective view — written by the host from `sys/config/rns.conf` (`system-apps.md` §3.1):
 ```text
