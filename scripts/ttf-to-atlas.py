@@ -26,22 +26,18 @@ Modes:
   ss    Supersample: render at --ss x the cell size, box-filter down to
         the cell, binarize at --threshold.
 
-For every atlas this also writes a sibling UFX font (ufx_format.html):
+For every atlas this also writes a sibling UFX font (ufx_format.html)
+for canonical cell shapes:
   - 256-byte per-glyph advance width table (proportional, from the TTF)
   - pixel data as 8x8 1bpp icn tiles in column-major order (wiki: tiles
     go down each column before moving right, so narrow glyphs skip the
     right-hand draw calls). The .tal atlas half-major layout is already
     column-major, so glyph bytes transfer as-is.
-Cell -> file shape:
+Cell -> file shape (UFX sizes are closed: the extension implies the
+geometry, and tools like Turye reject any other file size):
   8x8   -> .uf1 (256x8 data, 0x0900)
-  8x16  -> .uf2 (256x16 data, 0x1100; noncanonical: standard uf2 is
-           16x16/0x2100, this variant keeps two vertical tiles)
-  16x16 -> .uf2 (256x32 data, 0x2100, canonical)
-  16x24 -> .uf3 (256x48 data, 0x3100; noncanonical: standard uf3 is
-           24x24/0x4900, this variant keeps two 3-tile columns)
-The cell size is dropped from the .ufX filename (the extension implies
-the geometry; for the noncanonical variants the file size disambiguates).
-A family may therefore hold at most one font per extension.
+Other canonical cells (8x16, 16x24) have NO UFX shape; they ship as
+.tal atlases only.
 """
 import argparse
 from pathlib import Path
@@ -53,11 +49,9 @@ LAST_CODE = 0x7E
 
 # (extension, bytes per glyph): bytes/glyph = (cell_w // 8) * cell_h, i.e.
 # the atlas glyph block itself, which is already column-major tile data.
+# Only canonical UFX shapes are emitted; 8x16 and 16x24 have none.
 UFX_SHAPES = {
     (8, 8): (".uf1", 8),
-    (8, 16): (".uf2", 16),
-    (16, 16): (".uf2", 32),
-    (16, 24): (".uf3", 48),
 }
 
 
@@ -191,6 +185,11 @@ if __name__ == "__main__":
     ap.add_argument("--mode", default="mono", choices=("mono", "aa", "ss"))
     ap.add_argument("--ss", type=int, default=8)
     ap.add_argument("--threshold", type=int, default=128)
+    ap.add_argument(
+        "--ufx-dir",
+        default=None,
+        help="directory for the sibling .ufX binary (default: next to the atlas)",
+    )
     args = ap.parse_args()
     em = args.em
     threshold = args.threshold
@@ -204,11 +203,14 @@ if __name__ == "__main__":
         f"(em={em}, mode={args.mode}" + (f", threshold={threshold}" if args.mode != "mono" else "") + ")"
     )
     emit_tal(atlas, out, comment)
-    # sibling UFX font next to the atlas, size stripped from the stem:
-    # the .ufN extension implies the geometry (atlas stems keep the cell
-    # size because the .tal bundle needs per-size labels)
-    stem = out.stem.removesuffix(f"-{cell_w}x{cell_h}")
-    ufx, ext = ufx_bytes(atlas, cell_w, cell_h, font)
-    ufx_path = out.with_name(stem + ext)
-    ufx_path.write_bytes(ufx)
-    print(f"Wrote {ufx_path} ({len(ufx)} bytes, {cell_w}x{cell_h} {ext.strip('.')})")
+    # sibling UFX font next to the atlas, size stripped from the stem;
+    # skipped entirely for cells with no canonical UFX shape
+    ufx_shape = UFX_SHAPES.get((cell_w, cell_h))
+    if ufx_shape:
+        stem = out.stem.removesuffix(f"-{cell_w}x{cell_h}")
+        ext, _per_glyph = ufx_shape
+        ufx, ext = ufx_bytes(atlas, cell_w, cell_h, font)
+        ufx_dir = Path(args.ufx_dir) if args.ufx_dir else out.parent
+        ufx_path = ufx_dir / (stem + ext)
+        ufx_path.write_bytes(ufx)
+        print(f"Wrote {ufx_path} ({len(ufx)} bytes, {cell_w}x{cell_h} {ext.strip('.')})")
