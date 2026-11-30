@@ -283,6 +283,6 @@ No RMS gateway response on 7102.5 kHz USB after 3 retries.
 
 * **Surfaces & alerting:** the unread counter, launcher badges, `lock.rom` bulletin line, global alert modes, and buzzer cadences are the platform contract — see `notifications.md` §3–§6.
 
-## 8. Alerting & Buzzer
+## 8. Alerting & Attention Actuator
 
-Extracted to the platform level: urgency normalization (per-protocol indicators → `level` + trigger), the `sys/alert` global modes (`normal` / `watch` / `silent`), and the `sys/buzz` cadences (`chime`, `urgent`, `alarm`) are specified in `notifications.md` §4–§6. This bundle's contribution to that contract is the producer mapping in §7 and the per-contact `alert:` / per-thread `alert_mode` settings (§2.1, §4.3).
+Extracted to the platform level: urgency normalization (per-protocol indicators → `level` + trigger), the `sys/alert` global modes (`normal` / `watch` / `silent`), and the `sys/buzz` cadences — fulfilled by whatever actuator the platform has (piezo, speaker, LED, screen flash) — are specified in `notifications.md` §4–§6. This bundle's contribution to that contract is the producer mapping in §7 and the per-contact `alert:` / per-thread `alert_mode` settings (§2.1, §4.3).

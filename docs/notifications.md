@@ -8,7 +8,7 @@
 
 * **Hosts decide, ROMs render.** To preserve deep sleep and avoid waking Uxn VMs on every background radio packet, all notification and buzzer decisions execute in the **host ingress layer** immediately after writing to `notify/`, `mail/`, `chat/`, or any app-owned inbox. ROMs never cold-boot in the background to process alerts (`comms.md` §1).
 * **Plain files.** A notification is a small UTF-8 text file — same shape everywhere, parsable with the ROM's existing flat `key: value` reader (`utility.md` §7.6).
-* **Visual first, audible second.** Every alert must be fully usable with the buzzer disabled and on e-ink (badges, counters, inversion). Sound is a progressive enhancement gated by the global alert mode, never the sole carrier (HIG §3).
+* **Visual first.** Every alert must be fully usable with no attention actuator at all (badges, counters, inversion). A non-visual attention signal is a progressive enhancement gated by the global alert mode, never the sole carrier (HIG §3). Which actuator fulfills it — piezo, speaker, LED, screen flash, vibration — is a platform decision (§6).
 * **User sovereignty** (`factotum-like.md` §1): alert policy defaults protect the user from noise and third parties; the owner can always mute, re-enable, or re-route — nothing restricts what the user runs on their own machine.
 
 ## 2. Notification Files (`notify/`)
@@ -62,15 +62,16 @@ A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, to
 
 | Mode | Behavior |
 |---|---|
-| `normal` | Buzzes on `vip` senders/channels and any normalized trigger unless the sender/channel is `mute` (per-contact `alert:` setting, `comms.md` §2.1) |
-| `watch` (passage / night watch) | Suppresses normal mentions and standard triggers; buzzes only on `vip` senders, Winlink Flash (`Z`), or `level: error` vessel alerts |
-| `silent` (sleep / airplane) | Piezo disabled completely; audible app output goes quiet; visual badges and counters update only |
+| `normal` | Attention signal on `vip` senders/channels and any normalized trigger unless the sender/channel is `mute` (per-contact `alert:` setting, `comms.md` §2.1) |
+| `watch` (passage / night watch) | Suppresses normal mentions and standard triggers; signals only on `vip` senders, Winlink Flash (`Z`), or `level: error` vessel alerts |
+| `silent` (sleep / airplane) | Actuator disabled completely; audible app output goes quiet; visual badges and counters update only |
 
-## 6. Buzzer Policy (`sys/buzz`)
+## 6. Attention Actuator (`sys/buzz`)
 
-* **Execution:** the piezo runs on a non-blocking hardware timer/PWM task owned by the host (Web Audio / vibration where the platform permits, `pwa.md`); it never blocks a VM or the ingress layer. It is hardware-level alerting, deliberately not the Varvara Audio device (`app.md` §7.7).
+* **Platform-defined actuator.** The physical "something important arrived" mechanism is up to the platform: piezo pulses on the T-Deck, speaker tones on desktop/PWA, LED blink, screen flash, or vibration. What is normative is the contract — cadence requests gated by the global mode (§5) — not the hardware. Platforms with no non-visual actuator fulfill requests with a brief visual attention pulse (e.g. an inverted status-strip flash) or no-op; the visual surfaces (§3) always carry the information regardless.
+* **Execution:** the actuator runs on a non-blocking task owned by the host (hardware PWM, Web Audio, vibration API, compositor flash — `pwa.md`); it never blocks a VM or the ingress layer. It is deliberately not the Varvara Audio device (`app.md` §7.7).
 * **ROM requests:** a ROM may request an alert by writing a cadence name (`chime`, `urgent`, `alarm`) to the write-only `sys/buzz` control file; the host honors it only according to the active global mode (§5) and per-contact `alert:` settings.
-* **Cadences:**
+* **Cadences** — pulse patterns a platform maps onto its actuator (piezo pulses directly; a speaker tone, LED blink count, or screen-flash repeats of the same count/duration elsewhere):
 
 | Cadence | Pattern | Used for |
 |---|---|---|

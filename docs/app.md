@@ -28,7 +28,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 - **Suspended, not exited.** The host may suspend, terminate, or restart the ROM at any moment (§7.4): persist state on every mutation so the next launch restores the exact prior view — and give the user one obvious escape hatch back to a clean first-launch state.
 - **Paginate, don't scroll.** The primary target is e-ink: line-oriented views page instead of free-scrolling, so a flip is one bounded redraw (§4.4); editors and caret-stream surfaces are the exception.
-- **No system audio.** No beeps or boops on input — feedback is visual (HIG §2.2); alerts use the host buzzer (`notifications.md` §6); audio-producing apps drive host-side playback rather than the Varvara Audio device (§7.7).
+- **No system audio.** No beeps or boops on input — feedback is visual (HIG §2.2); alerts use the host attention actuator (`notifications.md` §6, platform-defined: piezo, speaker, LED, screen flash); audio-producing apps drive host-side playback rather than the Varvara Audio device (§7.7).
 
 ## 3. Screen size and progressive enhancement
 
@@ -120,7 +120,7 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 
 ### 7.7 Audio policy
 
-* **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in audible output is the host-owned alert buzzer (`notifications.md` §6), deliberately hardware-level and outside the Varvara Audio device so alerts work even when no app is driving audio.
+* **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in non-visual output is the host-owned attention actuator (`notifications.md` §6 — piezo, speaker, LED, or screen flash depending on platform), deliberately outside the Varvara Audio device so alerts work even when no app is driving audio.
 * **Audio is an app capability, not a system service.** Only apps that legitimately produce audio as part of their experience — a media player, voice memo, voice call, or a game with sound effects — produce audible output.
 * **Every audio-capable app ships a silent option.** A visible sound on/off control (menu binding or settings field, persisted like any state, §7.4) is part of the app's declared surface; audio-capable apps also go quiet while the global `sys/alert` mode is `silent` (`notifications.md` §5), and degrade silently when the host offers no audio at all (§7.5).
 * **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
