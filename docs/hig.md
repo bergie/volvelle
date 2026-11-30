@@ -66,7 +66,7 @@ These conditions are the **normative tier definitions** for the whole doc set (`
 * **No Continuous Animations:** Blinking cursors, animated spinners, and ticking second hands are forbidden. Progress is shown via discrete step counters (`[2/5]`) or static status labels (`SYNC`).
 * **Partial Refresh Alignment:** On e-ink hosts, UI region redraws align to `8 px` horizontal boundaries where possible to minimize partial-update ghosting.
 * **Paginate, Don't Scroll:** Line-oriented views paginate instead of free-scrolling (`app.md` §4.4): one page flip = one bounded content-region redraw; text editors and caret-stream surfaces are the exception.
-* **No System Sounds:** Keypresses, toasts, and focus changes are silent — feedback is visual (`ui/toast`, badges, inversion, §7). The only audible outputs are the host-owned alert buzzer (`notifications.md` §6) and apps whose *purpose* is audio (`app.md` §7.7).
+* **No System Sounds:** Keypresses, toasts, and focus changes are silent — feedback is visual (`ui/toast`, badges, inversion, §7). Audible output belongs to the host-owned alert buzzer (`notifications.md` §6) and to apps that legitimately produce audio as part of their experience — media players, voice apps, games with sound effects (`app.md` §7.7). Every such app ships a sound on/off option, and all of it goes quiet in the global `silent` mode.
 
 ### 2.3 Graphical Surface, Not a TUI
 

@@ -64,7 +64,7 @@ A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, to
 |---|---|
 | `normal` | Buzzes on `vip` senders/channels and any normalized trigger unless the sender/channel is `mute` (per-contact `alert:` setting, `comms.md` §2.1) |
 | `watch` (passage / night watch) | Suppresses normal mentions and standard triggers; buzzes only on `vip` senders, Winlink Flash (`Z`), or `level: error` vessel alerts |
-| `silent` (sleep / airplane) | Piezo disabled completely; visual badges and counters update only |
+| `silent` (sleep / airplane) | Piezo disabled completely; audible app output goes quiet; visual badges and counters update only |
 
 ## 6. Buzzer Policy (`sys/buzz`)
 

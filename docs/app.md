@@ -121,7 +121,8 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 ### 7.7 Audio policy
 
 * **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in audible output is the host-owned alert buzzer (`notifications.md` §6), deliberately hardware-level and outside the Varvara Audio device so alerts work even when no app is driving audio.
-* **Audio is an app capability, not a system service.** Only apps whose purpose is audio — a media player, voice memo, voice call — produce audible output.
+* **Audio is an app capability, not a system service.** Only apps that legitimately produce audio as part of their experience — a media player, voice memo, voice call, or a game with sound effects — produce audible output.
+* **Every audio-capable app ships a silent option.** A visible sound on/off control (menu binding or settings field, persisted like any state, §7.4) is part of the app's declared surface; audio-capable apps also go quiet while the global `sys/alert` mode is `silent` (`notifications.md` §5), and degrade silently when the host offers no audio at all (§7.5).
 * **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
 * **Varvara Audio device:** defined by Varvara (`80K`) but not part of the Volvelle app surface today; an app with a genuine in-ROM use must declare it as a deviation and still degrade silently when the device is absent.
 
@@ -267,4 +268,5 @@ Handling is identical for both transports: consume at reset (and on wake for the
 - [ ] Escape hatch (`New` / `Home` / `Clear`-style) returns UI state to first-launch defaults in one action, resets state only, and never deletes user data
 - [ ] Paginated views: page size derives from viewport and font step, `PageUp`/`PageDown`/`Space`/`b` and the volume rocker (where fitted) all page, `N/M` indicator shown; editors and logs scroll freely with clean dirty-row redraws
 - [ ] Deep links: argv (`+offset`, `+L:C`, `p<N>`, `key=value`) and the host-written `open` file take effect through one handler; consumed request deleted, state restore overridden once; unknown keys ignored; `[ NO PLUMB ]` when `sys/plumb` is absent
+- [ ] (audio-capable apps only) sound on/off option present and persisted, and all app audio silenced while the global `sys/alert` mode is `silent`
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests
