@@ -368,11 +368,11 @@ JMP2r
 		&tl-wchk
 		;&tl-i LDA ;&tl-top LDA SUB #00 SWP ;&tl-cap LDA #00 SWP GTH2 ?&tl-done
 		;&vrow LDA ;&tl-i LDA ;&tl-top LDA SUB ADD ;&tl-yr STA
+		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
+		( plain row: ink text on paper )
 		( clear the row band first: widget-only redraws don't repaint
 		  the paper, so a moved selection would leave its pill behind )
 		;&tl-wcol LDA ;&tl-yr LDA #00 ;&w-fit LDA #00 draw/fill-cell
-		;&tl-i LDA ;&tl-sel LDA EQU ?&tl-selrow
-		( plain row: ink text on paper )
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #01 draw/text-clip
 		!&tl-next
@@ -413,11 +413,10 @@ JMP2r
 	;&tl-top LDA #00 SWP ;&tl-cap LDA #01 ADD ;&tl-th LDA #00 SWP SUB2 MUL2
 	;&tl-count LDA #00 SWP ;&tl-cap LDA #01 ADD SUB2 DIV2
 	;&vrow LDA #00 SWP ADD2 ;&tl-sb2 STA2
-	;&tl-sb LDA ;&tl-sb2 LDA2 ;&tl-th LDA #01 draw/fill-cell
+	;&tl-sb LDA ;&tl-sb2 LDA ;&tl-th LDA #01 #01 draw/fill-cell
 	&tl-sb-done
-	POP2r
 JMP2r
-&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1 &tl-sb2 $2 &tl-th $1
+&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2 &tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1 &tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-sb $1 &tl-sb2 $1 &tl-th $1
 
 ( --- Input Routing: Pointer & Keyboard --- )
 

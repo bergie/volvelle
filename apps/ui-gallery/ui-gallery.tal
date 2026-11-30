@@ -53,6 +53,17 @@
 BRK
 
 @on-frame ( -> )
+	( resize watch first, every frame: hosts change Screen/width/height
+	  after the first paint (window manager, device rotation), and the
+	  dirty gate below must not swallow that repaint )
+	.Screen/width DEI2 ;vp-w LDA2 NEQ2 ?&resized
+	.Screen/height DEI2 ;vp-h LDA2 NEQ2 ?&resized
+	!&resized-done
+	&resized
+		.Screen/width DEI2 ;vp-w STA2
+		.Screen/height DEI2 ;vp-h STA2
+		#03 ui/mark-dirty
+	&resized-done
 	( Large-grid re-layout: swap forms when the zoom step changes —
 	  the 20x10 Large grid drops the buttons row (the menu bar carries
 	  the same verbs) and compresses the rows )
@@ -181,6 +192,8 @@ BRK
 
 ( cap 0x18: header 3B + 24 chars + NUL = 28B reserved )
 @buf-text 18 0a 0a "Hello 20 "Uxn! 00 $0e
+@vp-w $2
+@vp-h $2
 @last-theme 00
 @last-scale 01
 @val-toggle 01
