@@ -127,6 +127,15 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 * **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
 * **Varvara Audio device:** defined by Varvara (`80K`) but not part of the Volvelle app surface today; an app with a genuine in-ROM use must declare it as a deviation and still degrade silently when the device is absent.
 
+### 7.8 Terminal front-end (`uxncli`)
+
+Some applications have a natural terminal form — the text-centric managers especially: the editor and the spool manager are the prime examples. Developers should **think about a Console front-end at design time** and add one where the workflow is line-native; apps that are inherently graphical (games, viewers, the lock screen) need not.
+
+* **One binary, two front-ends, selected at reset** — never a separate TUI build. Detection: read `Screen/width` before registering vectors; `0x0000` means headless — register **only** the Console vector and never write to `Screen`, `Controller`, or `Mouse` again (the `edit` repository specification §9 is the reference pattern).
+* **Render as ANSI/VT100:** enter the alternate screen, probe size with a cursor-position report (default 80×24), and mirror the graphical layout at cell granularity using the same layout functions. The design spirit carries over: terminals are monochrome, so the two-tone discipline (HIG §3) applies literally, system sounds stay silent (§7.7), and pagination follows §4.4 where the view is line-oriented.
+* **Input:** bytes arrive via the Console vector with type `0x1` (raw mode is a host-wrapper concern, non-normative), argv via §7.6; escape sequences require a small decoder state machine. Terminal resize is a re-probe chord, never assumed.
+* **Shared contracts:** both front-ends read/write the same state files, `.snarf`, spool jobs, plumb targets, and deep-link keys; exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — the `$VISUAL` blocking-session path. Host-service absence degrades per §7.5 exactly as in the graphical front-end.
+
 ## 5. Typography, themes, and visual style
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
@@ -270,4 +279,5 @@ Handling is identical for both transports: consume at reset (and on wake for the
 - [ ] Paginated views: page size derives from viewport and font step, `PageUp`/`PageDown`/`Space`/`b` and the volume rocker (where fitted) all page, `N/M` indicator shown; editors and logs scroll freely with clean dirty-row redraws
 - [ ] Deep links: argv (`+offset`, `+L:C`, `p<N>`, `key=value`) and the host-written `open` file take effect through one handler; consumed request deleted, state restore overridden once; unknown keys ignored; `[ NO PLUMB ]` when `sys/plumb` is absent
 - [ ] (audio-capable apps only) sound on/off option present and persisted, and all app audio silenced while the global `sys/alert` mode is `silent`
+- [ ] (console-front-end apps) `Screen/width == 0` at reset switches to the Console TUI: Console-vector only, no Screen/Controller/Mouse writes, alternate screen entered and restored on every exit, shared state/contracts with the graphical front-end, exit code surfaced per `launcher.md` §2.7
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests

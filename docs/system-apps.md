@@ -69,6 +69,7 @@ Target of the SPL zone tap / OPEN QUEUE quick action. Single job: the RRCP queue
 * **Removing:** cancel/delete a pending job, and purge tombstoned entries — both behind confirm modals (destructive, HIG §7.3). Deletion removes the `.msg` from the spool directory on the user's behalf, exercising the same consume-by-delete authority as the host drain (single-writer rule 1, `utility.md` §7.6).
 * **Honest display:** ages and grades always visible; `[ DEFERRED ]` marks payloads held in remote custody until an unmetered window; a "sync now" request never promises delivery.
 * **Deep links:** opened at a specific route or job via the open-request contract (`app.md` §7.6).
+* **Console variant:** a natural `uxncli` TUI — list, filter, grade, and prune are line-native operations (`app.md` §7.8; the `edit` spec §9 pattern).
 
 ## 6. `settings.rom` — platform preferences (the remainder only)
 
