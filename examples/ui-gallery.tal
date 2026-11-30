@@ -257,11 +257,16 @@ BRK
 	"bergie 00
 	"2025-11-28 00
 	"Widget 20 "gallery 20 "showcasing 20 "the 20 "Volvelle 20 "UI 20 "framework 00
-	03
+	04
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
 	a0 =manifest/dat ( menu bar categories, hig.md §8.1 )
+	83 =appicon ( 24x24 2bpp chr icon )
 
 ~../lib/ui.tal
+
+@appicon
+~appicon.tal
+
 ~../lib/manifest.tal
 ~../lib/menubar.tal
