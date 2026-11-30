@@ -108,7 +108,7 @@ Every utility MUST support universal plain-text copy and paste through `.snarf`,
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
 
-Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `lib/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus canonical UFX companions (`.uf1`) under `vendor/volvelle-fonts/` for hosts that composite text themselves:
+Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `lib/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus a canonical UFX companion family (`.uf1`/`.uf2`/`.uf3`, both Atkinson faces) under `vendor/volvelle-fonts/` for hosts that composite text themselves:
 
 | Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under
 | **Atkinson Hyperlegible Next** | Reading prose, email/LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x24` |
 | **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
-- **Proportional wrapping:** Where a UFX companion provides the 256-byte width table (canonical `.uf1`, Compact step), calculate line wraps by summing each glyph's width byte against the pane's pixel width. The Standard/Large cell atlases are fixed-pitch — never assume proportional advances from them.
+- **Proportional wrapping:** Where a UFX companion provides the 256-byte width table, calculate line wraps by summing each glyph's width byte against the pane's pixel width. The Standard/Large cell atlases are fixed-pitch — never assume proportional advances from them.
 - **Grid alignment:** Keep line heights in multiples of 8px or 12px so headers, tag lines, and list rows align cleanly across fonts.
 
 ### 5.2 Color, themes, and two-tone legibility
