@@ -14,6 +14,8 @@
 3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody.
 4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `W` (bulk) grade queues and wait in shore/boat custody until an unmetered window is active — broadband, or a sneakernet courier (a USB stick riding a mail run or marina visit; the ultimate bulk bearer, `utility.md` §7.6), while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
 
+The comms stack follows the [Zen of Reticulum](https://reticulum.network/manual/zen.html): no center, cryptographic proof over institutional trust, and store-and-forward as the primary mode of existence rather than a fallback.
+
 ---
 
 ## 2. Shared Identity & Multi-Endpoint Contacts

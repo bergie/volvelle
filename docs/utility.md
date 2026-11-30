@@ -344,7 +344,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 10 Identity, access, and Reticulum
 
-- **Identity:** X25519 + Ed25519 keypair (16-byte hash), one identity per app install by default; deliberate announces only. Host keystore is the single root of identity backing both `factotum/` and `reticulum`/`lxmf` adapters.
+- **Identity:** X25519 + Ed25519 keypair (16-byte hash), one identity per app install by default; deliberate announces only — presence is a deliberate act, and the user chooses when, how often, and to whom to announce ([Zen of Reticulum](https://reticulum.network/manual/zen.html), Announcing Presence). Host keystore is the single root of identity backing both `factotum/` and `reticulum`/`lxmf` adapters.
 - **No sideloading concept:** bundles are pure data (§4) and run from wherever the user puts them, however they arrived; any app-browsing/installing interface is a convenience, never a gate. Policy and provenance protect the user from third-party software and external parties — never the owner from their own machine (`factotum-like.md` §1).
 - **Browser identity:** IndexedDB with `navigator.storage.persist()` and mandatory PBKDF2 + AES-GCM / 64-byte raw backup.
 - **Dacar access control:** Host identity is root trust anchor (`admin` on `<utility-id>:*`); 32-byte random privacy salt; persisted hybrid logical clock; provenance record gates directory mounts, `spool/ctl` routes, and Factotum sessions.
