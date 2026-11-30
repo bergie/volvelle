@@ -7,7 +7,7 @@
 ( taps - Controller/key #f1-#f3, positional - or by tapping a word. )
 ( The ROM provides @manifest/dat and the mono atlases per zoom step: )
 (   @font-atlas-mono-8 8x8, @font-atlas-mono 8x16, and 16x24 half-major )
-(   @font-atlas-mono-16 - see lib/manifest.tal and lib/volvelle-fonts.tal )
+(   @font-atlas-mono-16 - see lib/manifest.tal and fonts/volvelle-fonts.tal )
 ( and calls from its own code: menubar/resize - w* h* on boot and resize; )
 (   menubar/set-scale - zoom step 0/1/2; menubar/init once at boot; )
 (   menubar/set-cat - cat* when the view changes; menubar/layout computes )
@@ -108,6 +108,18 @@
 
 @menubar/layout ( -- )
 	#0008 ;menubar/dx STA2
+	( zero every hit range first: words dropped for width keep no
+	  stale region from a previous layout )
+	#00 ;menubar/di STA
+	&lay-zero
+		;menubar/di LDA ;menubar/vis-n LDA LTH ?&lay-zero-body
+		!&lay-go
+		&lay-zero-body
+			#0000 ;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x0 ADD2 STA2
+			#0000 ;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x1 ADD2 STA2
+			;menubar/di LDA INC ;menubar/di STA
+			!&lay-zero
+	&lay-go
 	#00 ;menubar/di STA
 	&lay-loop
 		;menubar/di LDA ;menubar/vis-n LDA LTH ?&lay-body

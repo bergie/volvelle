@@ -131,4 +131,4 @@ BRK
 ~tap.tal
 ~manifest.tal
 ~menubar.tal
-~volvelle-fonts.tal
+~../fonts/volvelle-fonts.tal
