@@ -103,7 +103,8 @@ END:VCARD
 * **Required:** `BEGIN:VCARD`, `VERSION:4.0`, `UID`, `FN`, `END:VCARD`.
 * **Identity & routing:**
   * `X-RNS-IDENTITY:<32-hex>`: primary Reticulum destination/identity hash (used for Factotum/Dacar resolution, RRCP peer lookup, and free/busy ACLs).
-  * `IMPP;TYPE=<proto>:<uri>`: multi-protocol messaging handles (`lxmf:<hash>`, `meshtastic:!id`, `matrix:@user:server`, `xmpp:user@domain`, `ap:@user@instance`, `irc:nick@server`).
+  * `IMPP;TYPE=<proto>:<uri>`: multi-protocol messaging handles (`lxmf:<hash>`, `meshtastic:!id`, `matrix:@user:server`, `xmpp:user@domain`, `ap:@user@instance`, `irc:nick@server`); routes may carry `PREF` (preference order, 1 = first choice) and an `X-LABEL` endpoint name (`handheld`, `boat-node`), which the comms routing projection reads (`comms.md` §2.1–§2.2).
+  * `X-VOLVELLE-ALERT:vip|trigger|mute` (default `trigger`): per-contact attention policy, consumed by the comms stack and the notifications urgency normalization (`comms.md` §2.1, `notifications.md` §4–§5).
   * `X-WINLINK:<callsign>`: amateur radio Winlink callsign (distinct from standard `EMAIL` so `mail.rom` routes via Vara HF / Winlink telnet only, `comms.md` §3).
 * **Standard PIM fields:** `N`, `NICKNAME`, `ORG`, `TITLE`, `TEL`, `EMAIL`, `ADR`, `TZ`, `GEO`, `BDAY`, `CATEGORIES`, `NOTE`, `REV`.
 * **Unknown properties:** preserved verbatim when edited by external CardDAV clients; ignored by `contacts.rom`.

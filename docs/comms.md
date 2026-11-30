@@ -16,62 +16,48 @@
 
 ---
 
-## 2. Shared Identity & Multi-Endpoint Contacts (`contacts/`)
+## 2. Shared Identity & Multi-Endpoint Contacts
 
-Contacts represent **people or services**, while individual network addresses are ordered **routes** attached to that entity.
+Contacts are the PIM bundle's vCard store, canonical in `pim.md` §3: one [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard 4.0 file per person or service (`contacts/<scope>/<uid>.vcf`), synced and shared per the `pim.md` §2 trust scopes. Contacts represent **people or services**, while individual network addresses are ordered **routes** attached to that entity:
 
-### 2.1 Source Markdown Format (`contacts/<slug>.md`)
-Authored and synced in plain Markdown + frontmatter (compatible with Obsidian/Syncthing):
-
-```markdown
----
-name: Anna
-slug: anna
-alert: vip                      # vip | trigger | mute (default: trigger)
-routes:
-  - proto: lxmf
-    label: handheld
-    addr: 7a3f9c1204b8e110a94d2f0188c3e412
-    prefer: 1
-  - proto: lxmf
-    label: boat-node
-    addr: 9b120e44f1a7c302d8e51109a4b7c201
-    prefer: 2
-  - proto: sms
-    label: nz-sim
-    addr: "+64210000000"
-    prefer: 3
-  - proto: ap
-    label: fediverse
-    addr: "@anna@anna.example"
-    prefer: 4
-  - proto: email
-    label: personal
-    addr: anna@example.fi
-    prefer: 1
-  - proto: winlink
-    label: ham
-    addr: OH1XXX@winlink.org
-    prefer: 2
----
-
-Notes about Anna...
-```
-
-### 2.2 Compiled Uxn Lookup Table (`contacts/index.tsv`)
-To keep Uxn ROMs free of YAML parsing within their 64 KB RAM budget, the host file watcher compiles `contacts/*.md` into a flat tab-separated index whenever a contact file changes (a host-materialized table, `utility.md` §7.6):
+### 2.1 Routing-relevant vCard properties
 
 ```text
-slug	name	alert	proto	label	addr	prefer
-anna	Anna	vip	lxmf	handheld	7a3f9c1204b8e110a94d2f0188c3e412	1
-anna	Anna	vip	lxmf	boat-node	9b120e44f1a7c302d8e51109a4b7c201	2
-anna	Anna	vip	sms	nz-sim	+64210000000	3
-anna	Anna	vip	ap	fediverse	@anna@anna.example	4
-anna	Anna	vip	email	personal	anna@example.fi	1
-anna	Anna	vip	winlink	ham	OH1XXX@winlink.org	2
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:7f3b9c12-4a10-4e8b-9d21-0c8e5a112233
+FN:Anna
+X-RNS-IDENTITY:4e8f2a1b9c3d5e6f7a8b9c0d1e2f3a4b
+X-VOLVELLE-ALERT:vip
+IMPP;TYPE=lxmf;X-LABEL=handheld;PREF=1:lxmf:7a3f9c1204b8e110a94d2f0188c3e412
+IMPP;TYPE=lxmf;X-LABEL=boat-node;PREF=2:lxmf:9b120e44f1a7c302d8e51109a4b7c201
+IMPP;TYPE=sms;X-LABEL=nz-sim;PREF=3:sms:+64210000000
+IMPP;TYPE=ap;X-LABEL=fediverse;PREF=4:ap:@anna@anna.example
+EMAIL;TYPE=personal;PREF=1:anna@example.fi
+X-WINLINK:OH1XXX@winlink.org
+REV:20261201T080000Z
+END:VCARD
 ```
 
-* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `contacts/<slug>.md` or append the route to an existing contact.
+* **Routes:** `IMPP;TYPE=<proto>` lines — `lxmf:<hash>`, `sms:`, `ap:`, `xmpp:`, `matrix:`, `meshtastic:!id`, `irc:nick@server` — plus `TEL`, `EMAIL`, and `X-WINLINK:<callsign>` for telephony, mail, and Winlink radio. Route order is the vCard `PREF` parameter (1 = first choice); the optional `X-LABEL` parameter names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling (§4.3).
+* **Identity:** `X-RNS-IDENTITY:<32-hex>` — Reticulum identity hash for Factotum/Dacar resolution and RRCP peer lookup.
+* **Alert policy:** `X-VOLVELLE-ALERT:vip | trigger | mute` (default `trigger`) — per-contact attention policy, consumed by the notifications urgency normalization and global alert modes (`notifications.md` §4–§5).
+
+### 2.2 Compiled Uxn Lookup Table (`contacts/index.tsv`)
+
+The vCard tree is owned by the PIM bundle (typically RRCP-shared); the comms host graph compiles its routing view into the comms working root as a flat tab-separated index whenever a contact file changes (a host-materialized table, `utility.md` §7.6) — keeping Uxn ROMs free of vCard line-unfolding within their 64 KB RAM budget:
+
+```text
+uid	fn	alert	proto	label	addr	pref
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	lxmf	handheld	7a3f9c1204b8e110a94d2f0188c3e412	1
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	lxmf	boat-node	9b120e44f1a7c302d8e51109a4b7c201	2
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	sms	nz-sim	+64210000000	3
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	ap	fediverse	@anna@anna.example	4
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	email	personal	anna@example.fi	1
+7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	winlink	ham	OH1XXX@winlink.org	2
+```
+
+* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.vcf` or append the route (`IMPP`, `TEL`, `X-WINLINK`) to an existing contact.
 
 ---
 
