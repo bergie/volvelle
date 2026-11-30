@@ -33,10 +33,10 @@
 |0100 ( -> )
 	;meta #06 DEO2
 
-	( Two-tone e-ink palette roles per HIG: c0 canvas, c1 primary ink, c2 hairline, c3 accent )
-	#4af0 .System/r DEO2
-	#08f0 .System/g DEO2
-	#72f0 .System/b DEO2
+	( Two-tone e-ink palette roles per HIG: c0 canvas #ffffff, c1 primary ink #000000, c2 hairline #aaaaaa, c3 accent #444444 )
+	#f0a4 .System/r DEO2
+	#f0a4 .System/g DEO2
+	#f0a4 .System/b DEO2
 
 	;on-frame .Screen/vector DEO2
 	;on-key .Controller/vector DEO2
@@ -160,8 +160,8 @@ BRK
 @lim-number 0000 0064 ( 0..100 )
 
 @palettes
-	4af0 08f0 72f0 ( Day: c0 paper, c1 ink, c2 hairline, c3 accent — via Varvara r/g/b decode )
-	04f0 4af0 72f0 ( Night: inverted )
+	f0a4 f0a4 f0a4 ( Day: HIG c0 paper white, c1 ink, c2 hairline, c3 accent )
+	0f5c 0f5c 0f5c ( Night: HIG inverted c0 black, c1 white, c2 dim, c3 pale )
 
 @opt-theme
 	02
