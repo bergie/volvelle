@@ -9,7 +9,7 @@
 
 ## 1. Architectural Overview & VM Lifecycle
 
-Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
+Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard Varvara devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`); direct byte-stream transports ride the Console transport fulfillment (§1.4). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
 
 ### 1.1 Concurrent Dual-VM Topology
 
@@ -49,6 +49,15 @@ To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboa
 | `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `sys/roms/lock.rom` | Immediate warm lock & sleep card |
 | Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
 | Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
+
+### 1.4 Console Transport Fulfillment (Volvelle Host Extension, `100K`)
+
+The ROM-side contract is the Console transport request (`app.md` §7.3): spool-first networking, with a direct Console byte stream reserved for latency-sensitive app classes. Varvara itself has no network device; Volvelle-controlled VMs — the T-Deck firmware VM, the WASM/PWA runtime, and the native hosts (`volvelle-host`, `libvolvelle_host.so`) — fulfill the request in-process instead of spawning a child:
+
+* **No shell in the path.** Hosts parse the request grammar themselves and treat the first word as an allowlisted transport verb (`nc <host> <port>` byte-stream; device-attachment verbs per platform). A malformed or unallowlisted request fails the exec with status `0xff 0xff` — a ROM-supplied string is never passed to any shell.
+* **Constant ROM-visible semantics** across backends: the request grammar, mode semantics (`#03` streaming, `#08` close-only — close MUST NOT reconnect), the status bytes (`0x15` live/dead, `0x16` code), and 8-bit-clean byte-stream fidelity. Receive is non-blocking and delivered vector-per-byte; hosts MAY batch internally (collect bytes, fire the vector once per byte in a single host→VM crossing) to amortize crossing cost.
+* **Transport resolution per platform:** browser/WASM — a binary WebSocket to the resolved endpoint (plain-TCP far ends need a ws↔tcp proxy in the path); native desktop — BSD sockets, device verbs through the platform transport owner; T-Deck firmware — the serial and radio drivers the firmware already owns, subject to radio power policy.
+* **Optional per host.** Hosts without the extension deliver a plain stdio console; ROMs degrade to spool/standalone (`app.md` §7.3) and MUST NOT depend on the extension for correctness.
 
 ---
 

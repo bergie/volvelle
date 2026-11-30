@@ -30,6 +30,7 @@ When `BuildConfig.SINGLE_ROM_MODE` is enabled (`assets/app.rom` present):
 - Restarts the ROM when it halts (`System/state` written) instead of returning to a launcher.
 - **Alt+Esc** (or Android system Back gesture when configured) restarts the ROM rather than returning to a launcher.
 - Ignores the `launch` app-switching contract unless dispatching an explicit `volvelle://` Android `Intent`.
+- Fulfills the Console transport request natively inside `libvolvelle_host.so` (`app.md` §7.3, host contract `launcher.md` §1.4): `nc <host> <port>` opens an NDK BSD socket — Android grants apps no usable shell, so nothing is ever spawned — and device-attachment verbs resolve through the USB/BLE JNI bridge below; connect/close/error map onto the `0x15`/`0x16` status bytes.
 
 ## Hardware Transports (JNI Bridge)
 

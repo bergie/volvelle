@@ -9,7 +9,7 @@ The Volvelle web platform ships two PWA setups:
 | Full Volvelle | One PWA containing the whole shell: launcher ROM, all bundled apps, shared OPFS filesystem | `platform/web/index.html` |
 | Single-ROM app | One PWA per app: a single ROM presented as a full self-contained app of its own — no launcher, no shell chrome | `platform/web/apps/<id>/` (platform) or any ROM repo's own output |
 
-Both setups run on the same backend machinery: the vendored Varvara runtime (uxn5 core + device set), the Volvelle File device over OPFS, and the shared `volvelle-app` / `volvelle-runner` web components. The only difference is what the page boots and whether a launcher exists.
+Both setups run on the same backend machinery: the vendored Varvara runtime (uxn5 core + device set), the Volvelle File device over OPFS, and the shared `volvelle-app` / `volvelle-runner` web components. The only difference is what the page boots and whether a launcher exists. The vendored console device extends upstream uxn5 (output-only upstream) with the Console transport request contract (`app.md` §7.3, host contract `launcher.md` §1.4): the runtime fulfills `nc <host> <port>` itself — a binary WebSocket to the resolved endpoint, no OS process — mapping open/close/error onto the `0x15`/`0x16` status bytes; reaching plain-TCP endpoints needs a ws↔tcp proxy in the path.
 
 ## What the generator produces
 

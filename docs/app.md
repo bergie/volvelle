@@ -172,6 +172,20 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 - Terminate variable-length records with `--end--`; skip incomplete files on read.
 - Never rewrite a shared mutable index concurrently with the host: use append/create-only message files (`spool/out/`, `spool/in/`, `new/`, `cur/`), copy-then-delete moves, and host-owned atomic `.tsv` tables.
 
+### 7.3 Direct networking: the Console transport request
+
+**Spool first.** Networking is delay-tolerant by default — jobs go out through `spool/out/`, notices arrive through `spool/in/` (§7.2; `utility.md` §7.6). Only latency-sensitive app classes (real-time chat, voice, live telemetry) justify a direct stream, and even those degrade to the spool path, or to standalone, whenever no stream is available.
+
+**The pattern.** Varvara has no network device; the ecosystem convention (electrum and the nanochat family) treats the Console device as a transport boundary — the ROM never networks, it talks to whatever answers on the other side of the console. Detailed survey, port map, and reference implementation: `uxn-networking.md` in the `uxn/reticulum` repository; electrum (https://git.phial.org/d6/electrum). The contract:
+
+- Write a NUL-terminated transport request into RAM — the de-facto grammar is `nc <host> <port>` — point `Console/addr` (`0x1c/0x1d`) at it, latch `Console/mode` (`0x1e`) to `#03` (write + read), and write any byte to `Console/exec` (`0x1f`) to connect; `mode #08` + `exec` closes.
+- Send bytes to `Console/out` (`0x18`); receive through the Console vector from `Console/in` (`0x12`), **ignoring the `type` byte** (`0x17`) so one binary works on every backend.
+- Poll console bytes `0x15`/`0x16` (live/dead, exit code) for link state: dead renders `[ OFFLINE ]`; a host without the extension at all runs standalone — no stream, spool path only.
+
+**A request, not a process.** On Unix emulators the request may spawn a real child (`/bin/sh -c nc ...`) or run behind an external shim; elsewhere there is no shell at all — a Volvelle host fulfills the same contract itself (a WebSocket in the PWA runtime, native sockets, serial, or radio drivers on device), with no process involved. ROMs therefore treat the command string purely as a transport request: no assumptions about processes, paths, or anything beyond the byte stream, the mode semantics, and the two status bytes. Per-platform fulfillment: the normative host contract is `launcher.md` §1.4, with notes in `pwa.md`, `platform_android.md`, and `platform_flatpack.md`.
+
+**Security.** Build the request only from user-entered configuration — never from network-received data (no auto-dialing learned addresses; hosts reject unparseable or non-allowlisted requests). Secrets never cross the console: keys and cryptographic operations stay in Factotum/host (`factotum-like.md`; `utility.md` §5, constraint 14) — a direct stream carries application protocol bytes only.
+
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
@@ -192,4 +206,5 @@ The metadata structure is canonical in **HIG §8.1**; register it as the **very 
 - [ ] Nordic letters render from the shared atlases (e.g. a list row showing `Lille ø`), and unsupported Latin-1 falls back to `?`
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present
 - [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`) — the bundle Kelvin degree lives in the signed manifest, not the metadata strings
+- [ ] (direct-networking apps only) Console transport request: connect/close via `addr`/`mode`/`exec`, `type` byte ignored, `[ OFFLINE ]` on dead status bytes, standalone fallback when the extension is absent, request string built from user configuration only
 - [ ] Every routine has a `( before -- after )` stack signature and model routines pass headless TAP tests
