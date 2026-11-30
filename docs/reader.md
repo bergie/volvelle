@@ -1,0 +1,407 @@
+# Volvelle Reader, Index & Deferred Fetch Pipeline Specification (`100K`)
+
+* **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
+* **License:** CC0-1.0
+* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), NoFlo/MicroFlo host graphs (ingest + adapters), RRCP spool jobs (deferred fetch), JSON Schemas (`schemas/`)
+* **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), browser PWA (`pwa.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5)
+
+## 1. Architectural Overview
+
+Volvelle separates document presentation, collection triage, format adaptation, and network/archive fetching across four composable layers:
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ 1. COLLECTION INDEX ROMs (notes, read-later, feeds, books)           │
+│    Fast filterable lists (~3–6 KB each) · triage & plumb launchers   │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │ sys/plumb → open request
+                                │ (to: reader · path: · cursor: · …)
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ 2. UNIFIED PAGINATED READER (reader.rom) + MODAL EDITOR (edit.rom)   │
+│    Byte-offset dynamic pagination (app.md §4.4) · softkey bar        │
+│    Relative & URL link resolution · on-demand 1-bit image overlay    │
+└───┬──────────────────┬───────────────────────┬───────────────────┬───┘
+    │                  │                       │                   │
+    ▼                  ▼                       ▼                   ▼
+┌──────────┐   ┌────────────────┐   ┌─────────────────────┐   ┌────────────────┐
+│ notes/   │   │ sys/url/       │   │ sys/book/, sys/zim/ │   │ sys/nomad/     │
+│ Maildirs │   │ url.tsv        │   │ sys/opds/, sys/doc/ │   │ Direct RNS +   │
+│          │   │ prefixes.tsv   │   │ streaming adapters  │   │ link.identify  │
+└──────────┘   └───────┬────────┘   └─────────────────────┘   └───────┬────────┘
+                       │ MISS (uncached https:// or gemini://)        │ OFFLINE
+                       ▼                                              ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ 3. RRCP SPOOL (spool/out/fetch/<seq>.msg)                            │
+│    Custody-tracked bundles across T-Deck Max ⇄ boat node ⇄ phone/Mac │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ 4. MULTI-STAGE FETCH & INGEST PIPELINE (NoFlo graph + WebExtension)  │
+│    TLS-impersonated HTTP → browser DOM extension → Wayback CDX       │
+│    Produces Maildir Markdown, updates var/cache/url.tsv, runs GC     │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### Core design principles
+
+* **Markdown as the universal interchange format:** `reader.rom` renders strictly UTF-8 CommonMark-subset Markdown. All external formats (EPUB, PDF, Kiwix ZIM, OPDS catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
+* **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
+* **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
+* **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local NoFlo watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
+* **Standalone-first** (`app.md` §7.5): with no host present, the reader and all index ROMs work fully over working-directory files — reading, triage, highlights, and linking; only fetching and remote archives degrade, visibly (`[ QUEUED: NO SPOOLER ]`).
+
+## 2. Storage Layout & Retention Classes
+
+The reader bundle's working root (all paths relative to it, per `utility.md` §7.6 — the File device cannot reach outside):
+
+```text
+notes/                          # Class A: Obsidian vault (bidirectional RRCP sync)
+  highlights.md                 # Default target for global reading highlights
+  clippings/<slug>.md           # Clipped articles/chapters with provenance frontmatter
+  feeds.opml                    # Canonical OPML 2.0 RSS/Atom subscription list
+  catalogs.opml                 # Canonical OPML 2.0 OPDS book catalog directory
+read-later/                     # Class B: Maildir for fetched web/PDF/Gemini/Wayback items
+  new/<ts>.<rand>.<node>        # Unread fetched items
+  cur/<ts>.<rand>.<node>:2,S    # Read / archived items (30-day GC grace)
+  cur/<ts>.<rand>.<node>:2,FS   # Starred / flagged items (exempt from GC)
+feed/[<category>/]<sub-slug>/   # Class C: Maildir per RSS/Atom subscription
+  new/<ts>.<rand>.<node>        # Unread feed items (21-day GC TTL)
+  cur/<ts>.<rand>.<node>:2,S    # Read feed items (5-day GC TTL)
+books/<slug>.epub               # Class A: Permanent EPUB library (manual + OPDS downloads)
+zim/<archive>.zim               # Class A: Local Kiwix ZIM archives
+var/cache/
+  url.tsv                       # Sorted 16-hex-hash URL-to-Markdown lookup table
+  feeds.tsv                     # Flat TSV projection of notes/feeds.opml
+  catalogs.tsv                  # Flat TSV projection of notes/catalogs.opml
+  pos/<doc_hash>.pos            # Reading progress (byte_offset, total_bytes, mtime)
+  hl/<doc_hash>.tsv             # Highlight byte ranges (start_byte⇥end_byte)
+  doc/<hash>.md                 # LRU cache of converted EPUB/ZIM/PDF Markdown (32 MB cap)
+  opds/<hash>.md                # LRU cache of rendered OPDS catalog/search pages
+  img/<hash>.icn                # Pre-dithered 1-bit image bitmaps
+  nomad/<dest_hash>/...         # Cached Micron-to-Markdown pages
+spool/
+  out/fetch/<seq>.msg           # Outbound fetch requests awaiting custody/resolution
+  out/doc-convert/<seq>.msg     # Heavy PDF/OCR conversion jobs offloaded from T-Deck Max
+  in/fetch/                     # Inbound completions / tombstones (host-written)
+  ctl                           # Read-only route & link status (utility.md §7.6)
+sys/
+  plumb                         # Deep-link dispatch (launcher.md §2.8)
+  url/prefixes.tsv              # Prefix-to-virtual-path rules (e.g. ZIM base URLs)
+  book/<slug>/...               # Virtual EPUB filesystem (host adapter)
+  opds/<slug>/...               # Virtual OPDS catalog & search filesystem
+  zim/<archive>/...             # Virtual ZIM filesystem (libzim adapter)
+  doc/<path>.md                 # Virtual PDF/text reflow filesystem
+  nomad/<dest_hash>/page/...    # Direct on-device Reticulum/Micron filesystem
+```
+
+### Retention & garbage collection rules
+
+Garbage collection runs event-driven inside the ingest pipeline immediately after any RRCP bundle arrival (and as an emergency sweep if free storage drops below 128 MB):
+
+| Class | Paths | Retention policy |
+|---|---|---|
+| Permanent | `notes/`, `books/`, `zim/`, `read-later/cur/*:2,FS` | Never purged automatically |
+| Curated | `read-later/new/`, `read-later/cur/*:2,S` | Unread (`new/`) kept indefinitely; seen (`:2,S`) purged 30 days after the status rename's mtime unless flagged (`F`) |
+| Ephemeral | `feed/**/new/`, `feed/**/cur/*:2,S`, `var/cache/doc/`, `var/cache/opds/`, `var/cache/img/` | Unread RSS purged at 21 days; seen RSS at 5 days; `var/cache/{doc,opds,img}/` trimmed by LRU above 32 MB |
+
+Whenever GC deletes a file, it compacts `var/cache/url.tsv` in a single sequential pass, pruning rows whose target path no longer exists (while preserving `TOMBSTONE:` rows for 90 days).
+
+## 3. Provenance Headers & Subscription Lists
+
+### 3.1 Maildir + Markdown provenance schema
+
+Every item in `read-later/` and `feed/` begins with an RFC-822-style provenance ledger terminated by a blank line. When clipped to `notes/clippings/<slug>.md`, these keys map 1:1 to frontmatter:
+
+```text
+Title: Yanmar 3GM30F Cooling System Overhaul
+Source-URL: https://example.com/marine/yanmar-cooling?utm_source=hn
+Canonical-URL: https://example.com/marine/yanmar-cooling
+Fetched-URL: https://web.archive.org/web/20210514081200id_/https://example.com/marine/yanmar-cooling
+Archive-Date: 2021-05-14
+Feed-URL: https://example.com/feed.xml
+Feed-Title: Example Marine Blog
+OPDS-URL:
+Fetched-By: lille-oe-server (curl-impersonate -> wayback-cdx)
+Fetched-At: 2026-11-30T09:15:00Z
+Content-SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+Reading-Time: 6m
+
+# Yanmar 3GM30F Cooling System Overhaul
+
+Proper raw-water flow depends on impeller condition and heat-exchanger cleanliness...
+```
+
+* **Source-URL vs. Canonical-URL vs. Fetched-URL:** Source-URL preserves the original tapped link; Canonical-URL is the normalized primary key in `url.tsv`; Fetched-URL records the actual retrieval source when different (such as a Wayback `id_` snapshot or Gemini mirror).
+* **Feed-URL & OPDS-URL:** populated automatically by the ingest worker from `<link rel="alternate">` tags in `<head>` (or from the feed/catalog MIME type itself), enabling 1-key subscription in `reader.rom`.
+
+### 3.2 Canonical OPML lists (`notes/feeds.opml` & `notes/catalogs.opml`)
+
+* `notes/feeds.opml` (RSS/Atom): nested `<outline text="Category">` folders map to `feed/<category>/<slug>/`; top-level `<outline type="rss" xmlUrl="..." htmlUrl="..." />` items map to `feed/<slug>/`. Projected to `var/cache/feeds.tsv` (`<slug>⇥<category>⇥<title>⇥<xmlUrl>⇥<htmlUrl>`).
+* `notes/catalogs.opml` (OPDS book catalogs): stores `<outline type="opds" text="Project Gutenberg" xmlUrl="https://m.gutenberg.org/ebooks.opds/" />` entries separately so the background RSS poller never floods Maildirs with tens of thousands of catalog entries. Projected to `var/cache/catalogs.tsv` (`<slug>⇥<title>⇥<xmlUrl>`).
+
+## 4. Unified URL Normalization & Resolution (`var/cache/url.tsv`)
+
+### Canonical URL normalization
+
+Both `reader.rom` (in Uxntal) and all ingest workers normalize URLs identically before hashing:
+
+* Lowercase scheme and host (`HTTPS://Example.COM/Path/` → `https://example.com/Path/`).
+* Strip `#fragment` (retained separately in `reader.rom` RAM for post-open heading jump).
+* Strip known tracking query parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`).
+* Remove trailing `/` unless path is `/`.
+* Compute 64-bit FNV-1a hash formatted as 16 lowercase hex characters (`<url_hash>`).
+
+### Index file format (`var/cache/url.tsv`)
+
+Sorted lexicographically by `<url_hash>` so `reader.rom` performs binary search via Varvara `File/seek` with O(log N) sector reads and zero heap table allocation:
+
+```text
+<16-hex-hash>⇥<prio>⇥<target_or_status>⏎
+```
+
+| Priority (`<prio>`) | Meaning | Example `<target_or_status>` |
+|---|---|---|
+| 1 | User Obsidian note | `notes/clippings/yanmar-cooling.md` |
+| 2 | Saved read-later article | `read-later/cur/1732981200.M412.tdeck:2,S` |
+| 3 | Cached RSS feed item | `feed/hackernews/new/1732990105.M881.tdeck` |
+| 4 | Local archive / book / cache | `sys/book/the-odyssey/index.md` or `sys/zim/wikimed/A/Diesel_engine.md` |
+| 8 | Outbound spool pending | `PENDING:19b4e02a77c1d804` |
+| 9 | Dead / dismissed link | `TOMBSTONE:404+no-wayback` |
+
+### Prefix rules (`sys/url/prefixes.tsv`)
+
+Mounted ZIM archives register base URL prefixes so millions of encyclopedia articles resolve without bloating `url.tsv`:
+
+```text
+https://en.wikipedia.org/wiki/		sys/zim/wikipedia_en_mini/A/
+https://www.ifixit.com/Guide/		sys/zim/ifixit_en/A/
+```
+
+## 5. Unified Paginated Reader Specification (`reader.rom`)
+
+The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); human title: "Reader".
+
+### 5.1 Uxn memory map (64 KB)
+
+| Address range | Size | Allocation |
+|---|---|---|
+| `0x0000–0x00ff` | 256 B | Zero-page variables (viewport dims, cursor state, active context mode, byte offsets) |
+| `0x0100–0x2fff` | ~11.7 KB | `reader.rom` code + `lib/ui.tal` + `lib/docview.tal` |
+| `0x3000–0x37ff` | 2 KB | Page history ring buffer (512 × 32-bit page-start byte offsets) |
+| `0x3800–0x3bff` | 1 KB | Document navigation stack (32 entries: path_hash + byte_offset) |
+| `0x3c00–0x47ff` | 3 KB | Current-page link & image hitbox table (64 interactive targets per page) |
+| `0x4800–0x4fff` | 2 KB | Current-page highlight span overlay table (64 × [start_byte, end_byte]) |
+| `0x5000–0x5fff` | 4 KB | Glyph width table (Atkinson Hyperlegible width tables, `fonts.md`) + scratch I/O |
+| `0x6000–0xffff` | 40 KB | Sliding UTF-8 document stream window (4 KB lookbehind + 36 KB lookahead) |
+
+### 5.2 Supported Markdown subset & visual cues
+
+* **Block elements:** ATX headings (`#`–`####`), paragraphs, bullet/numbered lists (`*`, `-`, `1.`), blockquotes (`>`), fenced code blocks (```` ``` ````), horizontal rules (`---`), and simple pipe tables (`| a | b |`, collapsed to stacked key-value blocks when viewport width is less than 50 columns).
+* **Inline elements:** `**bold**`, `*italic*`, `` `code` ``, `[label](target)`, `![alt](target)`.
+* **Visual link cues:**
+  * Solid underline: local relative link or external URL already cached (prio 1–4 in `url.tsv` or prefix match).
+  * Dotted underline + `↗`: uncached external URL (`https://`, `gemini://`, or `opds-acq://`).
+  * `✓` suffix: URL currently in PENDING state.
+  * `✕` strikethrough: URL in TOMBSTONE state.
+  * Bordered `[IMG: alt text]` box: on-demand image placeholder (`✓` if the `.icn` is cached locally).
+* All cues are glyph/two-tone legible (HIG §3) — never color alone.
+
+### 5.3 Dynamic byte-offset pagination & reflow
+
+* **Viewport geometry:** on load or resize, `reader.rom` reads `Screen/width` and `Screen/height` (never the requested values, `app.md` §3.2) and lays out inside the full-screen content region: the document title/provenance line renders as the transient inverted header (`ui-header`, HIG §2.2 — hidden until invoked with `Alt+Space`), and the bottom row belongs to the menubar/softkey strip (HIG §7.8) carrying the page indicator `p. 3/14 · 21%` per `app.md` §4.4. Text column width clamps to `min(Screen/width − 16px, 68 × avg_glyph_width)`, centered horizontally.
+* **Forward layout:** starting at `page_start_byte`, `reader.rom` streams UTF-8 tokens from the 40 KB sliding buffer, word-wraps against exact glyph width tables, records hitboxes (x, y, w, h, target_offset, target_len) for links/images, and stops when `cursor_y + line_height` exceeds the content bottom. The stopping byte offset becomes `next_page_byte`. A page flip redraws exactly the content region once (HIG §2.2 paginate-don't-scroll).
+* **Backward navigation:** `b`/`PageUp` pops the previous `page_start_byte` from the ring buffer. If the buffer is empty (e.g. after jumping mid-file via an anchor or synced `.pos` offset), `reader.rom` seeks backward 4 KB to the nearest paragraph break (`\n\n`) and lays out forward to align cleanly with the target offset.
+* **Progress persistence** (`app.md` §7.4): on page turn (debounced by 2 s) or exit, `reader.rom` writes `<byte_offset>⇥<total_bytes>⇥<mtime>` to `var/cache/pos/<doc_hash>.pos` — persist-on-mutation, so suspend/terminate at any point resumes at the same page.
+
+### 5.4 Hardware & input mapping
+
+Canonical keys per `app.md` §4.4 and HIG §5.1/§5.3; the volume rocker is synthesized by hosts as `Controller/key` `#0e`/`#0f` (PageUp/PageDown):
+
+| Action | T-Deck Max | Android | Desktop / PWA |
+|---|---|---|---|
+| Next page | `Space`, `PageDown`, rocker/side buttons (`#0f`) | Rocker (`#0f`, host intercept), tap right 65% of screen | `Space`, `PageDown`, trackpad scroll (accumulates into page turns) |
+| Previous page | `b`, `PageUp`, rocker/side buttons (`#0e`) | Rocker (`#0e`), tap left 35% of screen | `b`, `PageUp` |
+| Focus next/prev link | `Tab` / `Shift+Tab`, `Down` / `Up` | Tap link directly, or `Tab` | `Tab` / `Shift+Tab`, `Down` / `Up` |
+| Activate link / image | `Enter` | Tap link / placeholder | `Enter` or click |
+| Link & action drawer | `l` (numbered 1–9 quick-select overlay) | `l` or softkey | `l` |
+| Provenance & feed info | `i` (shows Canonical/Fetched URLs + [Subscribe]) | `i` | `i` |
+| Highlight mode | `h` or Softkey 2 (`#f2`) | Long-press word, or Softkey 2 | `h` or `#f2` |
+| Document back / quit | `Backspace` (pop doc history), `q` (return to index) | `q` / back gesture | `Backspace`, `q` |
+| Toggle status strip | `Alt+Space` (HIG §5.2 — never `Esc`) | `Alt+Space` | `Alt+Space` |
+| Back / dismiss (HIG §5.2) | `Esc` — closes overlay, image, drawer, highlight mode | `Esc` | `Esc` |
+
+Printable keys not listed type nothing in the reader (it is a read-only paginated view — there is no filter to feed, `app.md` §4.4).
+
+### 5.5 Contextual 3-softkey bar (`#f1` / `#f2` / `#f3`)
+
+`reader.rom` infers its context mode from the opened path prefix (overridable via the `mode:` key of an open request, `app.md` §7.6). Softkeys 1–3 arrive as `Controller/key` `#f1`–`#f3` (HIG §5.2) and dispatch positionally through `lib/menubar.tal`:
+
+| Context (path prefix) | Softkey 1 | Softkey 2 | Softkey 3 |
+|---|---|---|---|
+| Obsidian (`notes/`) | Edit → plumbs `to: edit` with `path:` + `line:` + `return: reader` | Highlight → enters selection mode | Links → opens numbered link & info drawer |
+| Read-later (`read-later/`) | Mark Read → renames `new/` → `cur/…:2,S` & returns to `read-later` | Highlight → saves quote to `notes/highlights.md` | Star → toggles `:2,FS` GC exemption |
+| RSS (`feed/`) | Mark Read → renames `new/` → `cur/…:2,S` & advances/returns | Save → copies to `read-later/new/` | Links → opens numbered link & info drawer |
+| Books & ZIM (`sys/book/`, `sys/zim/`) | TOC → opens book/archive index | Highlight → saves quote + `#page-N` citation | Clip → saves current chapter/article to `notes/clippings/` |
+| OPDS catalog (`sys/opds/`) | Search → prompts query & opens `sys/opds/<slug>/search?q=…` | Shelves → jumps to catalog root `index.md` | Links → opens numbered link drawer |
+| NomadNet (`sys/nomad/`) | Refresh → bypasses cache, re-fetches over RNS | Highlight → saves quote to `notes/` | Clip → saves Micron page to `notes/clippings/` |
+| Highlight mode (modal) | Save Quote → writes quote & returns to reading | + Add Note → saves quote & plumbs `to: edit` for `notes/highlights.md` (`cursor: end`) | Cancel → exits highlight mode |
+
+### 5.6 Provenance info & feed/catalog discovery (`i` key)
+
+Pressing `i` (or selecting Info from the Links drawer) opens a modal provenance overlay displaying all header fields (Source-URL, Canonical-URL, Fetched-URL, Archive-Date, Fetched-By, Fetched-At, Content-SHA256) alongside context-sensitive actions:
+
+* If `Feed-URL:` is present and not in `var/cache/feeds.tsv`: **[Subscribe RSS]** appends `<outline type="rss" .../>` to `notes/feeds.opml` and updates `var/cache/feeds.tsv`.
+* If `OPDS-URL:` is present and not in `var/cache/catalogs.tsv`: **[Add Book Catalog]** appends `<outline type="opds" .../>` to `notes/catalogs.opml` and updates `var/cache/catalogs.tsv`.
+* **[Re-fetch Live]:** enqueues a fresh fetch job overriding the cached or Wayback snapshot.
+
+### 5.7 Global highlighting workflow
+
+* Entering highlight mode (`h` or Softkey 2) highlights the first word on the current page in inverted video ([start_byte, end_byte]).
+* `Left`/`Right` adjusts end_byte by word; `Shift+Left`/`Shift+Right` adjusts start_byte; `Up`/`Down` expands by line.
+* Activating **Save Quote** (Softkey 1 or `Enter`):
+  * Reads the raw UTF-8 slice [start_byte, end_byte] from the source file, normalizes internal newlines, and appends to `notes/highlights.md`:
+    ```text
+    > "Selected passage text..."
+    > — [Document Title](notes/clippings/yanmar-cooling.md#cooling-loop) · 2026-11-30
+    ```
+  * Appends `<start_byte>⇥<end_byte>⏎` to `var/cache/hl/<doc_hash>.tsv` so the span renders underlined whenever the document is reopened.
+* Activating **+ Add Note** (Softkey 2) performs the same save, then plumbs `to: edit` with `path: notes/highlights.md`, `cursor: end`, `return: reader` — the editor's exit plumb (`to: reader`) brings the reader back at its persisted position (`app.md` §7.4), no explicit offset needed.
+
+### 5.8 Link & image resolution state machine
+
+When the user activates `[label](target)` or `![alt](target)`:
+
+* **Fragment-only (`#section`):** push current byte_offset onto the page history ring; scan forward in the current file for the matching heading slug; jump to the offset.
+* **Relative path (`folder/note.md` or `../other.md#sec`):**
+  * Decode `%XX` hex escapes; resolve relative to `dirname(current_path)`.
+  * Check `File/stat`:
+    * Exists (size > 0): push (current_path, byte_offset) onto the document stack, open the resolved path, jump to `#sec` if present.
+    * Missing (size = 0) and under `notes/`: plumb `to: edit` with `path: <resolved>` to create the note.
+* **NomadNet URL (`nomad://<dest>/page/...` or `<32-hex>:/page/...`):** map directly to `sys/nomad/<dest>/page/<path>.md` (stripping `.mu` or appending `.md`) and open via the streaming adapter.
+* **OPDS acquisition link (`opds-acq://<url>`):** normalize and compute `<url_hash>`. If already in `url.tsv` (prio 4), open `sys/book/<slug>/index.md`. Otherwise prompt `Download EPUB to books/? [Enter] Queue Book [Esc] Cancel` → write a fetch job (§9.1) with `kind: book`.
+* **External URL (`https://`, `http://`, `gemini://`):**
+  * Normalize the URL and compute `<url_hash>`.
+  * Binary-search `var/cache/url.tsv`:
+    * prio 1–4: open `<target_path>` directly (seek `#fragment`).
+    * prio 8 (PENDING): toast `Already queued for fetch`.
+    * prio 9 (TOMBSTONE:`<reason>`): prompt `Dead link (<reason>). [Enter] Retry anyway [Esc] Cancel`.
+  * If not in `url.tsv`, check `sys/url/prefixes.tsv` (e.g. mounted ZIM); if matched and `File/stat` succeeds, open the virtual `.md` path.
+  * Otherwise display the bottom prompt bar: `Not downloaded. [Enter] Queue Fetch [Esc] Cancel` → pressing Enter writes a fetch job (§9.1), inserts `<url_hash>⇥8⇥PENDING:<url_hash>` into `url.tsv`, and toasts `Queued via spool`. With no spooler present (`spool/ctl` absent), the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (`app.md` §7.5, `utility.md` §7.6).
+* **Image placeholder (`![alt](target)`):**
+  * Compute `<img_hash>` from the resolved local path or normalized URL.
+  * Check `var/cache/img/<img_hash>.icn` (or `sys/zim/.../I/...`, `sys/book/...`):
+    * Present locally: full-screen 1-bit image overlay (fit-to-viewport); `Esc`, `Space`, or `q` dismisses back to the exact reading page.
+    * Remote HTTP/Gemini image, uncached: `Image not downloaded. [Enter] Queue 1-bit fetch [Esc] Cancel` → fetch job with `kind: image`.
+
+## 6. Collection Index ROMs (~3–6 KB each)
+
+All four index ROMs reuse `lib/ui.tal` and open `reader.rom` via the deep-link contract (`app.md` §7.6, `launcher.md` §2.8): a plumb message `to: reader` with `path:`, `cursor:`/`anchor:`, `mode:`, and the ROM-declared `return:` key carrying the index slug (so `q` comes back).
+
+* **`notes.rom`** (`notes/`): lists recent and starred Markdown notes with instant type-to-filter path/title matching. Softkey 1 New prompts for a filename and plumbs `to: edit` with `path: notes/<name>.md`; Softkey 2 Highlights opens `notes/highlights.md` in `reader.rom`.
+* **`read-later.rom`** (`read-later/` + PENDING jobs): displays NEEDS_BROWSER / PENDING items at top with `[Browser]` / `[Queued]` badges, followed by unread `new/` items showing title, domain, and estimated reading time (size / 1200 min). Softkey 1 Read opens in `reader.rom`; Softkey 2 Archive renames `new/` → `cur/…:2,S`; Softkey 3 Tombstone cancels a pending job or archives an item.
+* **`feeds.rom`** (`feed/` + `var/cache/feeds.tsv`): two-pane or toggleable feed-list / unified unread stream (`Feed · Title`). Softkey 1 Read opens in `reader.rom`; Softkey 2 Save copies the item to `read-later/new/`; Softkey 3 Sweep marks all items in the selected feed `:2,S`; `a` appends a new `<outline type="rss">` entry to `notes/feeds.opml`.
+* **`books.rom`** (`books/`, `zim/`, `var/cache/catalogs.tsv`):
+  * Shelf view: lists local EPUB books with percentage progress from `var/cache/pos/` alongside mounted Kiwix ZIM archives.
+  * ZIM search (Softkey 2 Search): prompts for a query and plumbs `to: reader` with `path: sys/zim/<archive>/search?q=<term>`.
+  * OPDS catalogs (Softkey 3 Catalogs): lists configured catalogs from `var/cache/catalogs.tsv` (e.g. Project Gutenberg, Standard Ebooks). Selecting a catalog prompts for a search query (or opens its root shelves `index.md`) and plumbs `to: reader` with `path: sys/opds/<slug>/search?q=<term>`.
+
+## 7. Editor Link Integration (`edit.rom`)
+
+`edit.rom` remains a minimal modal text editor with zero HTML, ZIM, or network parsers, reusing the same flat index tables for fast hypertext authoring (its full editing model is specified separately):
+
+* **Link autocomplete (`Ctrl-K` or typing `[[`):** opens a 6-line prefix-filter popup reading `notes/` listings, `var/cache/url.tsv`, `sys/book/*/index.md`, and `sys/zim/*/search?q=...`:
+  * Default `/` `@`: searches `notes/` (Obsidian vault) and recent `read-later/` titles.
+  * `z:<query>`: queries ZIM title indexes and inserts the portable canonical URL (`[Diesel Engine](https://en.wikipedia.org/wiki/Diesel_engine)`) via `sys/url/prefixes.tsv` reverse lookup.
+  * `b:<query>`: searches `sys/book/*/index.md` chapter headings and inserts `[Chapter Title](sys/book/<slug>/chNN.md)`.
+* **Follow link under cursor (`Ctrl-Enter` or `gf`):** saves the active buffer. If `[label](target)` points to an uncreated note under `notes/`, opens/creates it directly in `edit.rom`; otherwise plumbs `to: reader` with `path: <target>` and `return: edit` (the reader's `q` then comes back to the editor, whose own state restores the exact cursor).
+* **Queue uncached URL (Softkey 3 Queue URL):** writes a fetch job (§9.1) directly to `spool/out/fetch/` — no plumb round-trip, no leaving the editor.
+
+## 8. Streaming Format Adapters & Index Reuse
+
+All virtual filesystems under `sys/` stream converted UTF-8 Markdown on demand using bounded buffers (≤ 128 KB PSRAM on ESP32-S3) so Uxn never holds raw containers or HTML DOMs:
+
+| Mount point | Source format | Streaming implementation |
+|---|---|---|
+| `sys/book/<slug>/...` | EPUB (`.epub`) | Seeks the ZIP central directory (EOCD), parses OPF spine order, inflates the requested `.xhtml` entry via miniz (32 KB sliding window) into a SAX HTML→Markdown emitter. Exposes `index.md` (TOC) and `chNN.md` with `[Prev]`/`[Next]` footer links. |
+| `sys/opds/<slug>/...` | OPDS 1.2 (Atom) & 2.0 (JSON) | Translates OPDS navigation feeds, OpenSearch/templated search results (`search?q=<term>`), and publication entries into paginated Markdown pages (15 entries per page with `[Next Page]` links) and `opds-acq://` links. On T-Deck Max offline, searches local GUTINDEX / ZIM fallbacks if installed, or queues a `kind: catalog-search` spool job. |
+| `sys/zim/<archive>/...` | Kiwix ZIM (`.zim`) | Reuses Kiwix's built-in ZIM indexes directly without external index duplication (§8.1). Decompresses a single Zstd/XZ cluster as a stream (libzstd), extracts the blob slice [blob_start, blob_end], and converts HTML→Markdown, rewriting internal `<a href>` links to relative `.md` paths. |
+| `sys/doc/<path>.md` | PDF & hard-wrapped text | On big hosts: runs markitdown/PyMuPDF (+ OCR if image-only) into `var/cache/doc/<hash>.md`. On T-Deck Max: streams FlateDecode text operators (Tj/TJ) into Markdown paragraphs with `--- *Page N* ---` anchors, or queues a `spool/out/doc-convert/<seq>.msg` job if page 1 contains zero text operators. |
+| `sys/nomad/<dest>/page/...` | NomadNet Micron (`.mu`) | Executed directly on-device over Reticulum: checks `var/cache/nomad/<dest>/` TTL; if stale/missing and an RNS path exists, opens an RNS Link, invokes `link.identify(factotum_id)` when permitted by Factotum's per-node policy, requests the `.mu` page, and streams Micron→Markdown (`>H1`, `!bold`!, `[label`target`). Static `[Input: field]` placeholders render for form fields. Falls back to the spool only if the destination is unreachable. |
+
+### 8.1 Dual-tier Kiwix ZIM index reuse
+
+Every `.zim` archive embeds uncompressed native indexes that `sys/zim/` queries in-place according to host capability:
+
+* **Zero-RAM binary pointer search (T-Deck Max & direct mounts):**
+  * Path resolution: uses the ZIM header's 64-bit `pathPtrPos` offset to binary-search the sorted array of 8-byte directory entry pointers via `fseek` in O(log N) reads (~20 seeks for all of Wikipedia) with zero heap index allocation, following ZIM redirect entries (mimetype `0xffff`) automatically.
+  * Title prefix search (`search?q=<prefix>`): binary-searches the sorted 4-byte entry index table at `X/listing/titleOrdered/v0` (falling back to the header `titlePtrPos` on older ZIMs) to return matching article titles and paths instantaneously.
+* **Embedded Xapian full-text upgrade (boat Linux node, macOS, Android):** when `sys/zim/` runs on a big host (or is mounted by the T-Deck Max over Reticulum from the boat node), `search?q=<terms>` opens the archive's embedded `X/fulltext/xapian` and `X/title/xapian` blobs in-place via libzim, returning ranked full-text results as standard `[Title](path.md)` links to `reader.rom`.
+
+### 8.2 HTML-to-Markdown & alt-text normalization rules
+
+* Strip `<script>`, `<style>`, `<nav>`, `<aside>`, cookie/paywall modals, and tracking pixels (width ≤ 2 or height ≤ 2).
+* Synthesize `![alt](src)` labels using fallback order: `img[alt]` → parent `<figcaption>` → `img[title]`/`aria-label` → cleaned filename stem (dropping generic `img_001` / UUID strings).
+* Render images on demand via `var/cache/img/<hash>.icn`: converts source PNG/JPEG/WebP into Atkinson-dithered 1-bit `.icn` (`320×240` max for T-Deck Max; viewport-matched for desktop/phone).
+
+## 9. RRCP Spool & Multi-Stage Fetch Pipeline
+
+### 9.1 Spool job schema (`spool/out/fetch/<seq>.msg`)
+
+Jobs follow the standard spool message format (`utility.md` §7.6, `components.md` §4): eight-digit sequence filename, `key: value` headers, blank line, flat body, final `--end--`, under 2048 bytes:
+
+```text
+schema: reader/fetch
+id: 19b4e02a77c1d804
+
+url: https://example.com/deep/article
+kind: article
+state: NEW
+created_at: 2026-11-30T09:10:00Z
+from_doc: notes/projects/volvelle.md
+from_date: 2026-11-28
+origin_node: tdeck-max
+--end--
+```
+
+Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `book` (EPUB/PDF → `books/<slug>.epub`), `image` (PNG/JPEG/WebP → `var/cache/img/<hash>.icn`), and `catalog-search` (OPDS query → `var/cache/opds/<hash>.md`). Custody, grading, and TTL are RRCP envelope concerns (`components.md` §6 `rrcp/Enqueue`) — not job-file keys. Host graphs consume and produce these jobs through `mailbox/Watch` / `mailbox/Publish`.
+
+### 9.2 RRCP custody lifecycle
+
+* **Origin enqueue (`state: NEW`):** T-Deck Max writes the fetch job and hands the bundle to the RRCP stack.
+* **Relay / boat node acceptance (`CUSTODY_ACCEPTED`):** when the boat Linux node (or relay) verifies the bundle over Reticulum, it emits RRCP CUSTODY_ACCEPTED. The T-Deck Max clears its active radio retransmission queue while keeping `PENDING:<url_hash>` in `url.tsv`.
+* **Escalation (`state: NEEDS_BROWSER`):** if the boat node's automated worker hits a bot challenge or paywall, it updates `state: NEEDS_BROWSER` and holds custody until a browser-equipped host (MacBook Air or Galaxy-class phone running the reticulum-js WebExtension) accepts custody of the NEEDS_BROWSER job.
+* **Terminal resolution (`DONE` or `TOMBSTONE`):** custody is released only when the resolved Maildir Markdown bundle, `books/` file, or signed tombstone bundle is accepted back toward `origin_node`. If TTL expires before resolution, RRCP TTL_EXPIRED transitions `PENDING:<url_hash>` to `TOMBSTONE:ttl-expired`.
+
+### 9.3 Escalating web-to-md fetch pipeline
+
+Workers draining `fetch` jobs execute four stages in order:
+
+* **Stage 1 — fast direct / fingerprint-matched fetch:**
+  * `gemini://` URLs: direct TLS request on port 1965 (`20 text/gemini` → Gemtext-to-Markdown).
+  * `https://` / `http://` URLs: curl_cffi / curl-impersonate (matching current browser TLS JA4 + HTTP/2 settings). Dispatches by `kind` and Content-Type (`application/epub+zip` → `books/`, `application/pdf` → PDF-to-Markdown, `image/*` → `.icn` ditherer).
+  * Challenge heuristic check: reject HTML responses matching "Just a moment...", Anubis proof-of-work shells, HTTP 401/403/429, or prose under 250 chars when `<script>` dominates.
+* **Stage 2 — browser WebExtension (reticulum-js):**
+  * Runs in Firefox/Chrome on macOS and Firefox on Android, connected via WebSocket to the local Reticulum/RRCP node.
+  * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links, and runs Readability + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
+  * Manual toolbar capture: clicking the extension icon on any open tab captures the live DOM immediately and injects it into `spool/in/fetch/`.
+* **Stage 3 — Wayback CDX API fallback:** triggered automatically on 404, 410, DNS/connection failure, or soft-404 redirect: `GET https://web.archive.org/cdx/search/cdx?url=<encoded_url>&output=json&filter=statuscode:200&fl=timestamp,original&limit=1&closest=<from_date>&sort=closest` — fetches raw unrewritten HTML via `https://web.archive.org/web/{timestamp}id_/{original}` (60 s timeout), extracts via Readability/HTML-flatten, and records `Fetched-URL:` and `Archive-Date:` in the provenance header while indexing `<url_hash>` under the Canonical-URL.
+* **Stage 4 — tombstone generation:** if all stages fail (or the user clicks tombstone in the WebExtension / `read-later.rom`), the worker emits a signed tombstone record updating `var/cache/url.tsv` to `<url_hash>⇥9⇥TOMBSTONE:<reason>` and deletes the job file, closing RRCP custody cleanly.
+
+## 10. Deep-Link Contract (`sys/plumb`, `open`, argv)
+
+All inter-ROM transitions use the platform deep-link contract (`app.md` §7.6, `launcher.md` §2.8) — one open request, four transports (`sys/plumb`, host-written `open` file, stock-emulator argv, `volvelle://` URIs). The reader-specific keys:
+
+| Key | Meaning | Example |
+|---|---|---|
+| `to:` | Destination slug (`reader`, `edit`, `notes`, `read-later`, `feeds`, `books`) | `to: reader` |
+| `path` | Document path, relative to the target ROM's working root | `notes/clippings/yanmar-cooling.md` |
+| `cursor` | Byte offset into the document; `end` = append position | `cursor: 1037` |
+| `anchor` | Heading slug to jump to after open (overrides `cursor` when both present) | `anchor: cooling-loop` |
+| `mode` | Context override for the softkey bar (§5.5); defaults to path-prefix inference | `mode: rss` |
+| `return` | Slug to plumb back to on `q`/exit (ROM-declared key) | `return: read-later` |
+
+Equivalently on the command line (bare Varvara, no host needed): `uxnemu reader.rom notes/clippings/yanmar-cooling.md +1037`, `uxnemu reader.rom books/odyssey.txt p3`, `uxnemu edit.rom notes/highlights.md cursor=end`.
+
+Index ROMs launch the reader as `to: reader` + `path:` + `return: <index-slug>`; the reader's `q` plumbs `to: <return>` (defaulting to `launcher` when opened without a `return` key). `edit.rom`'s exit plumb follows the same rule, so cross-ROM round trips restore position through each ROM's own persisted state (§5.3) rather than explicit offset ping-pong.
