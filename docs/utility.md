@@ -328,6 +328,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 ## 10 Identity, access, and Reticulum
 
 - **Identity:** X25519 + Ed25519 keypair (16-byte hash), one identity per app install by default; deliberate announces only. Host keystore is the single root of identity backing both `factotum/` and `reticulum`/`lxmf` adapters.
+- **No sideloading concept:** bundles are pure data (§4) and run from wherever the user puts them, however they arrived; any app-browsing/installing interface is a convenience, never a gate. Policy and provenance protect the user from third-party software and external parties — never the owner from their own machine (`factotum-like.md` §1).
 - **Browser identity:** IndexedDB with `navigator.storage.persist()` and mandatory PBKDF2 + AES-GCM / 64-byte raw backup.
 - **Dacar access control:** Host identity is root trust anchor (`admin` on `<utility-id>:*`); 32-byte random privacy salt; persisted hybrid logical clock; provenance record gates directory mounts, `spool/ctl` routes, and Factotum sessions.
 - **Pairing (`v1`):** Companion CLI prints `claim=<code> host=<destination-hash>` (80+ bits entropy, Crockford base32, 10m TTL); entered on ROM pairing screen into a single `spool/out/` `pair` message deleted immediately on read.
@@ -353,6 +354,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D23 | Varvara (`80K`), the Volvelle specifications and platform (one `100K` layer, cooling together), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
 | D24 | Suspend-anywhere persistence: ROMs persist UI state on every mutation and restore it on launch; state validation never wedges the boot path; an unconfirmed escape hatch resets UI state, never data; hosts restore window geometry where they own windows (`app.md` §7.4). |
 | D25 | Graceful degradation ladder: every feature declares the host capability it needs (bare files, spool, factotum, sys tree, console transport); absent capabilities remove or visibly disable features — never break, hang, or fake success — and standalone remains the product (`app.md` §7.5). |
+| D26 | User sovereignty: no sideloading concept and no store monopoly — ROMs are ordinary files runnable however they arrived; any app-installer ROM is convenience, never a gate; security policy protects the user from third parties, not the owner from their own machine (`factotum-like.md` §1). |
 
 ## 13 Assumptions (A1–A42)
 

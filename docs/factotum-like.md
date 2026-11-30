@@ -10,6 +10,7 @@ Core Principles
  * Three-Party Provenance: Every cryptographic operation is evaluated at the intersection of three distinct principals: the User (resource owner), the Device (hardware host), and the Software (identified by ROM bytecode hash and optional cryptographic Author signature).
  * Author-Declared Least Privilege: Signed ROM releases declare the maximum capability envelope required by their design. Effective runtime authority is strictly the intersection of User Policy, Author Manifest, and Device Context.
  * Idiomatic Plan 9 & Varvara I/O: Sessions are allocated via a clone file into per-session ctl (ASCII line-oriented control/status) and data (raw binary payload) pairs, eliminating hex/Base64 parsing and file-descriptor tracking in 16-bit Uxntal.
+ * User Sovereignty: The security system protects the user — from potentially malicious third-party software and from external parties — never the computer from its owner. There is no concept of sideloading: any ROM the user has, however it arrived, can be run. Confirmation flows and policy defaults gate *untrusted provenance*, informing rather than restricting, and the user can always grant or relax policy for their own software (§5.1).
 ## 2. Multi-Principal Provenance & Trust Model
 When a host launcher loads a .rom binary, it establishes a Provenance Record before mounting the synthetic factotum/ directory into the ROM's sandboxed working directory.
 ### 2.1 Principals
@@ -148,7 +149,7 @@ Role: auth
  * ctl status after read: ok user=<kosync_username> key=<32-hex-md5-auth-token>\n (or err cap-denied\n).
 ## 5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
 ### 5.1 Host Policy Configuration (policy.ndb)
-Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies):
+Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies). Policy gates *provenance*, not the owner: its purpose is protecting the user from third-party software and external parties (§1 User Sovereignty), and the user may always relax or extend it for their own software:
 # Self-authored signed ROMs: unattended access to declared manifest needs
 author=8f3a1c9b2e4d7011aabbccddeeff00112233445566778899aabbccddeeff0011
 	action=allow confirm=no
