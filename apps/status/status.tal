@@ -229,4 +229,4 @@ JMP2r
 	57 0064 ( Volvelle platform 100K )
 
 @mono-font
-~../../lib/atkinson-mono-8x16.tal
+~../../fonts/atkinson-mono-8x16.tal

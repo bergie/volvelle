@@ -4,7 +4,7 @@
 
 drifblim drops everything in a file after its first ~include, so the UI
 library can only carry a single include. This script concatenates the
-per-font atlases from lib/ under stable labels into lib/volvelle-fonts.tal,
+per-font atlases from fonts/ under stable labels into fonts/volvelle-fonts.tal,
 which lib/ui.tal includes once.
 
 Usage: python3 scripts/build-fonts.py
@@ -46,7 +46,7 @@ def main() -> int:
         "",
     ]
     for label, name in FONTS:
-        src = ROOT / "lib" / name
+        src = ROOT / "fonts" / name
         lines = atlas_bytes(src)
         if not lines:
             print(f"no atlas data found in {src}", file=sys.stderr)
@@ -54,7 +54,7 @@ def main() -> int:
         out.append(f"@{label}")
         out.extend(lines)
         out.append("")
-    dest = ROOT / "lib" / "volvelle-fonts.tal"
+    dest = ROOT / "fonts" / "volvelle-fonts.tal"
     dest.write_text("\n".join(out) + "\n")
     print(f"wrote {dest} ({len(out)} lines)")
     return 0

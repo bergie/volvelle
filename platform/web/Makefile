@@ -114,12 +114,12 @@ $(ROM_DIR)/launcher/launcher.rom: \
 		$(REPO_ROOT)/apps/launcher/launcher.tal \
 		$(wildcard $(REPO_ROOT)/apps/launcher/lib/*.tal) \
 		$(REPO_ROOT)/lib/ui.tal \
-		$(REPO_ROOT)/lib/volvelle-fonts.tal \
+		$(REPO_ROOT)/fonts/volvelle-fonts.tal \
 		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(REPO_ROOT)/apps/launcher && node $(CURDIR)/tools/assemble.mjs launcher.tal $(CURDIR)/$(ROM_DIR)/launcher/launcher.rom
 
 $(ROM_DIR)/status/status.rom: \
 		$(REPO_ROOT)/apps/status/status.tal \
-		$(REPO_ROOT)/lib/atkinson-mono-8x16.tal \
+		$(REPO_ROOT)/fonts/atkinson-mono-8x16.tal \
 		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(REPO_ROOT)/apps/status && node $(CURDIR)/tools/assemble.mjs status.tal $(CURDIR)/$(ROM_DIR)/status/status.rom

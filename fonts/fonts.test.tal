@@ -42,5 +42,5 @@ BRK
 @s-h8 "H 20 "8x8 20 "row 20 "2 00
 @s-h16 "H 20 "16x24 00
 
-~tap.tal
+~../lib/tap.tal
 ~volvelle-fonts.tal

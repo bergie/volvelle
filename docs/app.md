@@ -108,7 +108,7 @@ Every utility MUST support universal plain-text copy and paste through `.snarf`,
 
 ### 5.1 Typography (`Atkinson Hyperlegible` + `Ceva`)
 
-Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `lib/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus a canonical UFX companion family (`.uf1`/`.uf2`/`.uf3`, both Atkinson faces) under `vendor/volvelle-fonts/` for hosts that composite text themselves:
+Volvelle utilities share a pre-rasterized font family: Uxntal tile atlases under `lib/`, included selectively per ROM (`~include`) to stay well within Varvara's 64 KB address space, plus a canonical UFX companion family (`.uf1`/`.uf2`/`.uf3`, both Atkinson faces) under `fonts/` for hosts that composite text themselves:
 
 | Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
