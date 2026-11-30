@@ -28,6 +28,7 @@ These guidelines describe how to write Varvara ROMs that:
 - **Model and view are separate.** Application state and plain-text file storage are independent of how many panes or rows are currently visible.
 - **Suspended, not exited.** The host may suspend, terminate, or restart the ROM at any moment (§7.4): persist state on every mutation so the next launch restores the exact prior view — and give the user one obvious escape hatch back to a clean first-launch state.
 - **Paginate, don't scroll.** The primary target is e-ink: line-oriented views page instead of free-scrolling, so a flip is one bounded redraw (§4.4); editors and caret-stream surfaces are the exception.
+- **No system audio.** No beeps or boops on input — feedback is visual (HIG §2.2); alerts use the host buzzer (`notifications.md` §6); audio-producing apps drive host-side playback rather than the Varvara Audio device (§7.7).
 
 ## 3. Screen size and progressive enhancement
 
@@ -116,6 +117,13 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 - **Keys:** `PageUp` / `PageDown` always page. In paginated **read-only** views, `Space` pages down and `b` pages up (less-style). Precedence: `TEXT` fields and filterable lists keep typing and type-to-filter (HIG §5.3) — use PageUp/PageDown there. On the Max and Android the volume rocker synthesizes PageUp/PageDown (`Controller/key` `#0e`/`#0f`, Volvelle-assigned like the softkeys; HIG §5.1).
 - **Orientation:** since there is no scrollbar, show position: a `page N/M` badge in the transient header or a 1-cell right-edge page rail; jumping is available via the command bar (e.g. `Goto 12`).
 - **Helpers:** paging helpers (page computation, flip-and-redraw, `N/M` badge, key dispatch) will land in `lib/ui.tal`; until then ROMs implement the §4.4 grammar directly.
+
+### 7.7 Audio policy
+
+* **No UI sounds.** ROMs emit nothing on keypress, toast, or focus change — feedback is visual only (HIG §2.2, §7). The platform's one built-in audible output is the host-owned alert buzzer (`notifications.md` §6), deliberately hardware-level and outside the Varvara Audio device so alerts work even when no app is driving audio.
+* **Audio is an app capability, not a system service.** Only apps whose purpose is audio — a media player, voice memo, voice call — produce audible output.
+* **Playback is host-side.** Even then the ROM does not synthesize: decoding and output live in the host graph / platform player. The ROM drives playback through its working-directory contracts — a playlist/state file it writes, a host-materialized status table it reads (§7.2 single-writer rules) — like every other heavy capability. On the §7.5 ladder, standalone means browse/list/metadata; audible playback needs the host, and its absence renders as the standard unavailable states (`utility.md` §7.12).
+* **Varvara Audio device:** defined by Varvara (`80K`) but not part of the Volvelle app surface today; an app with a genuine in-ROM use must declare it as a deviation and still degrade silently when the device is absent.
 
 ## 5. Typography, themes, and visual style
 

@@ -80,6 +80,7 @@ Follow this order. Keep the person's attention on the problem.
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
 13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
 14. **No keys and no cryptography in the ROM or graphs.** Signing, verification, sealing, unsealing, and capability attenuation go through Factotum (§7.14), gated by provenance.
+15. **No system audio.** ROMs make no input/UI sounds (HIG §2.2). Alerts ride the host buzzer (`notifications.md` §6); audio playback belongs to audio-purpose apps driving host-side players through working-directory contracts (`app.md` §7.7) — the Varvara Audio device is not part of the Volvelle app surface.
 
 ## 6 Stack and repository
 

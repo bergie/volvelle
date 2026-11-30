@@ -68,7 +68,7 @@ A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, to
 
 ## 6. Buzzer Policy (`sys/buzz`)
 
-* **Execution:** the piezo runs on a non-blocking hardware timer/PWM task owned by the host (Web Audio / vibration where the platform permits, `pwa.md`); it never blocks a VM or the ingress layer.
+* **Execution:** the piezo runs on a non-blocking hardware timer/PWM task owned by the host (Web Audio / vibration where the platform permits, `pwa.md`); it never blocks a VM or the ingress layer. It is hardware-level alerting, deliberately not the Varvara Audio device (`app.md` §7.7).
 * **ROM requests:** a ROM may request an alert by writing a cadence name (`chime`, `urgent`, `alarm`) to the write-only `sys/buzz` control file; the host honors it only according to the active global mode (§5) and per-contact `alert:` settings.
 * **Cadences:**
 
