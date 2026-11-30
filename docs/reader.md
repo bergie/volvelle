@@ -372,7 +372,7 @@ Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `boo
 
 * **Origin enqueue (`state: NEW`):** T-Deck Max writes the fetch job and hands the bundle to the RRCP stack.
 * **Relay / boat node acceptance (`CUSTODY_ACCEPTED`):** when the boat Linux node (or relay) verifies the bundle over Reticulum, it emits RRCP CUSTODY_ACCEPTED. The T-Deck Max clears its active radio retransmission queue while keeping `PENDING:<url_hash>` in `url.tsv`.
-* **Escalation (`state: NEEDS_BROWSER`):** if the boat node's automated worker hits a bot challenge or paywall, it updates `state: NEEDS_BROWSER` and holds custody until a browser-equipped host (MacBook Air or Galaxy-class phone running the reticulum-js WebExtension) accepts custody of the NEEDS_BROWSER job.
+* **Escalation (`state: NEEDS_BROWSER`):** if the boat node's automated worker hits a bot challenge or paywall, it updates `state: NEEDS_BROWSER` and holds custody until a browser-equipped host (MacBook Air or Galaxy-class phone running the reticulum-js WebExtension) accepts custody of the NEEDS_BROWSER job — over any bearer, including a sneakernet stick from the T-Deck's media slot to a broadband laptop (`utility.md` §7.6).
 * **Terminal resolution (`DONE` or `TOMBSTONE`):** custody is released only when the resolved Maildir Markdown bundle, `books/` file, or signed tombstone bundle is accepted back toward `origin_node`. If TTL expires before resolution, RRCP TTL_EXPIRED transitions `PENDING:<url_hash>` to `TOMBSTONE:ttl-expired`.
 
 ### 9.3 Escalating web-to-md fetch pipeline
