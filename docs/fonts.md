@@ -1,0 +1,51 @@
+# Font Generation Pipeline
+
+How Volvelle's bitmap fonts are produced, where each artifact lives, and how to add a new face. The typographic rules (families, cell metrics, usage) are normative in `hig.md` §4; this document is the how-to.
+
+## Layout
+
+- `fonts/` — every first-party font artifact: the HIG-cell atlases (`atkinson-8x8.tal`, `atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companion binaries (`atkinson.uf1/uf2/uf3`, `atkinson-mono.*`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
+- `vendor/fonts/` — third-party source TTFs plus their license files. Every atlas must be reproducible from these.
+- `vendor/volvelle-fonts/` — third-party binary fonts only (currently `left-8.uf1` from Left).
+
+## Canonical cuts
+
+ROM-side cells (HIG §4.2, normative): `8×8` at em 6 (Compact), `8×16` at em 12 (Standard), `16×24` at em 18 (Large), plus the fixed `16×16` Display cell. The constraint is `ascent + descent ≤ cell height` — check with `PIL.ImageFont.getmetrics()` and pick the largest em that fits.
+
+UFX companions (for hosts that composite text themselves) exist only in the canonical UFX geometries, which differ from the HIG cells: `uf1` = `8×8`, `uf2` = `16×16`, `uf3` = `24×24`. The extension fully implies the geometry — never write a `.ufX` file whose size does not match this table (Turye and every ecosystem tool reject it). The em ladder stays `6 → 12 → 18`, so companion cuts reuse the same metrics as the atlas cuts but never clip wide glyphs. The `8×16` and `16×24` HIG cells have no UFX shape and ship as atlases only.
+
+## Generating
+
+`scripts/ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em]` writes the half-major atlas and, when the cell has a canonical UFX shape, a sibling `.ufN` (size stripped from the stem; `--ufx-dir` to redirect it):
+
+```
+python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-8x16.tal 8x16 12
+python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-16x16.tal 16x16 12 --pen-origin --ufx-dir fonts
+```
+
+Rasterizer modes (`--mode`):
+
+- `mono` (default) — FreeType hinted 1bpp rendering: deterministic, crisp grid-fitted stems, no threshold tuning. Breaks on fonts with broken hinting bytecode (c-base Ceva renders garbage through it) — verify a few glyphs before trusting it.
+- `aa` — grayscale render at the target em, binarized at `--threshold`. Kept for byte-exact regeneration of legacy atlases.
+- `ss` — supersample (`--ss`, default ×8), box-filter down, binarize at `--threshold`.
+
+`--pen-origin` draws glyphs at their natural bearing instead of centering them in the cell; use it for proportional UFX companions so the width byte equals the advance. Centered (default) is correct for fixed-pitch ROM atlases.
+
+## Bundle and tests
+
+`python3 scripts/build-fonts.py` concatenates the per-font atlases listed in its `FONTS` table under stable labels (`font-atlas`, `font-atlas-mono-8`, …) into `fonts/volvelle-fonts.tal`, which `lib/ui.tal` includes once. New fonts must be added to that table.
+
+`fonts/fonts.test.tal` pins the bundle: solid-cell tile offsets and glyph spot checks. Regenerating an atlas can change pinned bytes — recompute the expectations and run the suite via the pi-uxn harness (`uxn_test fonts/fonts.test.tal`).
+
+## Adding a new face
+
+1. Vendor the TTF into `vendor/fonts/` with a license file (EUPL-compatible).
+2. Cut the HIG-cell atlases: choose the largest em with `ascent + descent ≤ cell height`; regenerate any pinned test bytes.
+3. Add the atlases to `scripts/build-fonts.py` and rebuild the bundle.
+4. If a canonical UFX geometry applies, cut the companion with `--pen-origin` and `--ufx-dir fonts`.
+5. Verify companions load in Turye (canonical sizes only; check a few glyphs against the atlas).
+6. Add the face to `hig.md` §4.1/§4.2 and `app.md` §5.1.
+
+## Ingesting a UFX-only font
+
+For a font that exists only as a `.uf1/.uf2/.uf3` (ecosystem fonts, Turye edits) with no available TTF, `scripts/ufx-to-atlas.py <font.ufN> <out.tal> <W>x<H>` converts it into the half-major atlas layout; `--order horizontal` handles legacy row-major files (the retired `ttf-to-uf2-16x16.py` convention), and `--rewrite-ufx` normalizes the file to the spec's column-major order in place.
