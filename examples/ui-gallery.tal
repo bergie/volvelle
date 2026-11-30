@@ -53,6 +53,21 @@
 BRK
 
 @on-frame ( -> )
+	( Large-grid re-layout: swap forms when the zoom step changes —
+	  the 20x10 Large grid drops the buttons row (the menu bar carries
+	  the same verbs) and compresses the rows )
+	.ui-zp/font-scale LDZ DUP ;last-scale LDA EQU ?&scale-ok
+	DUP ;last-scale STA
+	#02 EQU ?&to-large
+		;gallery-form .ui-zp/form* STZ2
+		;w-text ui/focus
+		!&form-swapped
+	&to-large
+		;gallery-form-l .ui-zp/form* STZ2
+		;w-text-l ui/focus
+	&form-swapped
+	#03 ui/mark-dirty
+	&scale-ok
 	( skip the frame entirely when nothing is dirty: the menubar redraw
 	  below is gated on the same flag to stay idle-clean )
 	.ui-zp/dirty LDZ #00 EQU ?&frame-done
@@ -149,11 +164,25 @@ BRK
 
 	00
 
+( --- Large-Grid Form: hig.md §4.3, 20x10 cells --- )
+( Swapped in when the zoom step reaches Large: the buttons move to
+  the menu bar's verbs and the list becomes the last widget so its
+  viewport-fit row cap keeps every item above the bottom bar )
+
+@gallery-form-l
+	@w-text-l 02 01 01 12 =buf-text 0000 =k-text 0000
+	03 02 01 12 =val-toggle =lbl-toggle =k-toggle 0000
+	04 03 01 12 =val-select =opt-theme =k-theme 0000
+	05 04 01 12 =val-number =lim-number =k-num 0000
+	@w-list-l 07 05 01 12 =val-list 0000 0000 0000
+	00
+
 ( --- Widget Backing Data --- )
 
 ( cap 0x18: header 3B + 24 chars + NUL = 28B reserved )
 @buf-text 18 0a 0a "Hello 20 "Uxn! 00 $0e
 @last-theme 00
+@last-scale 01
 @val-toggle 01
 @val-select 00
 @val-number 002a ( 42 )
@@ -211,8 +240,8 @@ BRK
 @cat-main _{ =dict/main
 	02 "d =on-save =dict/dump
 	02 "r =on-reset =dict/reset
-	02 "t =on-zoom =dict/zoom
 	02 "q =on-quit =dict/quit
+	02 "t =on-zoom =dict/zoom
 	}
 ( ) 00
 
