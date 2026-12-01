@@ -399,14 +399,13 @@ JMP2r
 		( plain row: ink text on paper )
 		( clear the row band first: widget-only redraws don't repaint
 		  the paper, so a moved selection would leave its pill behind )
-		;&tl-wcol LDA ;&tl-yr LDA #00 ;&w-fit LDA #00 draw/fill-cell
+		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #00 draw/fill-cell
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #01 draw/text-clip
 		!&tl-next
 		&tl-selrow
 		( selected row: inverted pill with 2px rounded corners —
 		  hig §2.5 soft geometry; paper text )
-		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
 		( selected row: rounded ink pill, paper text: hig 2.5 )
 		;&tl-wcol LDA #00 SWP ui/col-px ;&tl-yr LDA #00 SWP ui/row-px
 		;&tl-tw LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
@@ -1029,6 +1028,7 @@ JMP2r
 
 	;font-atlas #05f0 ADD2 .Screen/addr DEO2 ( solid tile )
 	;&rows-fill-cell LDA .ui-zp/cell-h LDZ #03 SFT MUL ;&strips-fill-cell STA
+	;&strips-fill-cell LDA #00 EQU ?&fc-skip
 	&strip-loop
 		;&x-fill-cell LDA2 ;&cur-x-fill-cell STA2
 		&chunk-loop
@@ -1051,6 +1051,7 @@ JMP2r
 			;&y-fill-cell LDA2 #0008 ADD2 ;&y-fill-cell STA2
 			;&strips-fill-cell LDA #01 SUB DUP ;&strips-fill-cell STA
 			#00 NEQ ?&strip-loop
+	&fc-skip
 JMP2r
 &x-fill-cell $2 &y-fill-cell $2 &w-fill-cell $2 &rows-fill-cell $1 &strips-fill-cell $1 &cur-x-fill-cell $2 &color-fill-cell $1
 
@@ -1162,20 +1163,21 @@ JMP2r
 	;&x-draw STA2
 	( top row: inset 2 )
 	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
-	( second row: inset 1 )
+	( second row: inset 1, one pixel down )
 	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 #0001 ADD2 ;&w-draw LDA2 #0002 SUB2 ;&color-draw LDA draw/hline
-	( middle rows: full width )
+	( middle rows: full width, one pixel apart )
+	;&y-draw LDA2 #0002 ADD2 ;&y-draw STA2
 	;&h-draw LDA2 #0004 SUB2 ;&mid-n STA2
 	&mid-loop
 		;&mid-n LDA2 #0000 EQU2 ?&mid-done
-		;&x-draw LDA2 ;&y-draw LDA2 #0002 ADD2 ;&w-draw LDA2 ;&color-draw LDA draw/hline
-		;&y-draw LDA2 #0002 ADD2 ;&y-draw STA2
+		;&x-draw LDA2 ;&y-draw LDA2 ;&w-draw LDA2 ;&color-draw LDA draw/hline
+		;&y-draw LDA2 #0001 ADD2 ;&y-draw STA2
 		;&mid-n LDA2 #0001 SUB2 ;&mid-n STA2
 		!&mid-loop
 	&mid-done
-	( bottom rows: inset 1, then inset 2 )
+	( bottom rows: the loop left y one past the last middle row )
 	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0002 SUB2 ;&color-draw LDA draw/hline
-	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 #0001 ADD2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
 JMP2r
 &mid-n $2
 
