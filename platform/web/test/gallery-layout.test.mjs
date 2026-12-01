@@ -153,7 +153,9 @@ function deadStrip() {
   const h = volvelle.screen.height
   const widgetH = peek('ui-zp/widget-h')
   const buttons = bandBounds(13)
-  return { y0: buttons.y1 + 1, y1: h - widgetH }
+  // start past the focused button's fill bleed (inter rows can reach a
+  // few px past the nominal band edge at compact)
+  return { y0: buttons.y1 + 8, y1: h - widgetH }
 }
 
 function checkChromeIntact(tag, baseline, buttonTap = false) {

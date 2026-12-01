@@ -113,7 +113,7 @@ JMP2r
 	#c0 .Screen/pixel DEO
 	( paper: the whole canvas, grid derived from the read-back viewport )
 	( so the ROM lays out in whatever pane the host exposes )
-	#00 #00 .Screen/height DEI2 ui/rows-of NIP .Screen/width DEI2 ui/cols-of NIP #00 draw/fill-cell
+	#00 #00 .Screen/height DEI2 ui/rows-of NIP #01 ADD .Screen/width DEI2 ui/cols-of NIP #01 ADD #00 draw/fill-cell
 
 	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
 	( owns its own full canvas renders a title bar only when a title is set )
@@ -232,7 +232,7 @@ JMP2r
 &t-text
 	POP
 	( editable text: PalmOS dotted underline, mono content, caret on the line )
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px .ui-zp/widget-h LDZ #00 SWP #0001 SUB2 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	#02
@@ -242,7 +242,6 @@ JMP2r
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-text
 	STH2kr #0002 ADD2 LDA INC #00 SWP ui/col-px
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2 str/len ui/col-px ADD2
-	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
 	.ui-zp/widget-h LDZ #06 SUB #00 SWP #01 draw/vline
 	&done-t-text
@@ -259,14 +258,14 @@ JMP2r
 	&box-min POP #08
 	&box-go ;&box-side STA
 	.ui-zp/cell-h LDZ ;&box-side LDA SUB #01 SFT ;&box-off STA
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px ;&box-off LDA #00 SWP ADD2 .ui-zp/off-y LDZ2 ADD2
 	STH2kr #0004 ADD2 LDA2 LDA
 	STH
 	( frame wants w and h as shorts: widen the side byte twice )
 	;&box-side LDA #00 SWP DUP2 ;&fg LDA draw/frame
 	STHr #00 EQU ?&t-no-check
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px ;&box-off LDA #00 SWP ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&fg LDA draw/check
 	&t-no-check
@@ -278,7 +277,7 @@ JMP2r
 &t-select
 	POP
 	( selector field: dotted border, value padded one cell )
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
@@ -294,7 +293,7 @@ JMP2r
 &t-number
 	POP
 	( field: dotted border, mono value, caret when focused )
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
@@ -315,7 +314,6 @@ JMP2r
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
 	STH2kr #0002 ADD2 LDA INC #00 SWP ui/col-px
 	;&str-num LDA2 str/len ui/col-px ADD2
-	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
 	.ui-zp/widget-h LDZ #06 SUB #00 SWP #01 draw/vline
 	&done-t-number
@@ -326,7 +324,7 @@ JMP2r
 	POP
 	;&fg LDA #00 EQU ?&btn-focus
 	( unfocused: rounded outline + ink label )
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
@@ -338,7 +336,7 @@ JMP2r
 JMP2r
 	&btn-focus
 	( focused: solid rounded ink, light label: hig 2.5 )
-	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
@@ -1479,11 +1477,11 @@ JMP2r
 JMP2r
 
 @ui/col-px ( col* -- x* )
-	.ui-zp/cell-w LDZ #00 SWP MUL2
+	.ui-zp/cell-w LDZ #00 SWP MUL2 .ui-zp/off-x LDZ2 ADD2
 JMP2r
 
 @ui/row-px ( row* -- y* )
-	.ui-zp/cell-h LDZ #00 SWP MUL2
+	.ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/off-y LDZ2 ADD2
 JMP2r
 
 @ui/cols-of ( px* -- n* )
