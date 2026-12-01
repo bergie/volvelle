@@ -81,9 +81,11 @@ JMP2r
 	&no-hold
 
 	.ui-zp/dirty LDZ #00 EQU ?&done-tick
-	( rows-only: bit 2 without bit 1 — a list cursor move repaints just
-	  the list widget, never the screen: app.md §6 dirty-row discipline )
-	.ui-zp/dirty LDZ #06 AND #06 NEQ ?&full-draw
+	( rows-only: bit 4 alone — a list cursor move repaints just the
+	  list widget, never the screen: app.md §6 dirty-row discipline.
+	  bit 2 set alongside (a focus move) must take the full path so the
+	  previously focused widget repaints unfocused )
+	.ui-zp/dirty LDZ #06 AND #04 NEQ ?&full-draw
 		ui/list-rows-redraw
 		!&clear-dirty
 	&full-draw
@@ -357,11 +359,21 @@ JMP2r
 	.Screen/height DEI2 ui/rows-of NIP #01 SUB ;&vrow LDA SUB #01 SUB
 	;&tl-cap STA
 	STH2kr #000c ADD2 LDAk #00 EQU ?&tl-cap-noext
-	#000c ADD2 INC LDA ;&tl-nxt STA
-	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB
-	DUP #80 AND ?&tl-cap-done
-	;&tl-cap LDA GTH ?&tl-cap-done
-	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB ;&tl-cap STA
+	STH2kr #000c ADD2 INC LDA ;&tl-nxt STA
+	( drop the LDAk-kept next-descriptor pointer: every path through
+	  this block must leave the stack exactly as it found it, or the
+	  widget walk derails — this leak once skipped the next header )
+	POP2
+	( clamp: cap := min( band cap, nxt row - this row - 1 ); a wrapped
+	  negative diff is huge unsigned, so GTH picks the band cap. both
+	  paths must leave the stack exactly as they found it: this block
+	  once leaked a byte per draw and derailed the widget walk )
+	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB DUP
+	;&tl-cap LDA GTH ?&tl-cap-take
+	;&tl-cap STA
+	!&tl-cap-done
+	&tl-cap-take
+	POP ;&tl-cap LDA ;&tl-cap STA
 	!&tl-cap-done
 	&tl-cap-noext
 	POP2
