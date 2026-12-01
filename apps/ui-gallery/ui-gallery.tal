@@ -43,10 +43,9 @@
 	;on-ptr .Mouse/vector DEO2
 
 	;gallery-form ;title-str #0000 ui/init
-	( the menu bar owns the bottom row: light words on the dark fill )
 	.Screen/width DEI2 .Screen/height DEI2 menubar/resize
 	menubar/init
-	#00 ;menubar/blend STA
+	( bar renders ink-on-paper per hig §2.5; menubar/init sets blend 1 )
 	;cat-main menubar/set-cat
 	;w-text ui/focus
 	#03 ui/mark-dirty
@@ -79,11 +78,12 @@ BRK
 	&form-swapped
 	#03 ui/mark-dirty
 	&scale-ok
-	( skip the frame entirely when nothing is dirty: the menubar redraw
-	  below is gated on the same flag to stay idle-clean )
+	( skip the frame entirely when nothing is dirty: the theme and the
+	  menubar redraw below are gated on the same flag to stay idle-clean )
 	.ui-zp/dirty LDZ #00 EQU ?&frame-done
 	ui/tick
-	( apply the selected theme when it changes )
+	( apply the selected theme when it changes; re-dirtying after the
+	  tick's clear costs one extra frame only on the change frame itself )
 	;val-select LDA DUP ;last-theme LDA EQU ?&theme-eq
 	DUP ;last-theme STA
 	#00 SWP #0006 MUL2 ;palettes ADD2

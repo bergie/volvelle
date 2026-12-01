@@ -90,6 +90,14 @@ JMP2r
 	ui/draw-bg
 	.ui-zp/dirty LDZ #02 AND #00 EQU ?&clear-dirty
 		ui/draw-widgets
+	( fixed hairline separating content from the bottom bar/hint row —
+	  drawn after the widget pass so content tiles cannot erase it;
+	  separators are fixed lines, dotted lines are only for inputs )
+	#0000
+	#00 .Screen/height DEI2 ui/rows-of NIP #01 SUB #00 SWP ui/row-px
+	#0001 SUB2
+	.Screen/width DEI2
+	#02 draw/hline
 	&clear-dirty
 	#00 .ui-zp/dirty STZ
 	&done-tick
@@ -104,13 +112,6 @@ JMP2r
 	( paper: the whole canvas, grid derived from the read-back viewport )
 	( so the ROM lays out in whatever pane the host exposes )
 	#00 #00 .Screen/height DEI2 ui/rows-of NIP .Screen/width DEI2 ui/cols-of NIP #00 draw/fill-cell
-
-	( hint bar: ink text on paper, hairline rule above the row —
-	  hig §2.5: no inverted bars, fills are for selection/focus )
-	#00 .Screen/height DEI2 ui/rows-of NIP #01 SUB #00 SWP ui/row-px
-	#00 .Screen/width DEI2 ui/cols-of NIP #00 SWP ui/col-px ADD2
-	.Screen/width DEI2 ui/cols-of NIP #00 SWP ui/col-px SUB2
-	#02 draw/dotline
 
 	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
 	( owns its own full canvas renders a title bar only when a title is set )
@@ -130,10 +131,10 @@ JMP2r
 		.Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
 		JMP2r
 	&draw-toast
-		.ui-zp/toast* LDZ2 #01 .Screen/height DEI2 ui/rows-of NIP #01 SUB .Screen/width DEI2 ui/cols-of NIP #02 SUB #00 draw/text-clip
+		.ui-zp/toast* LDZ2 #01 .Screen/height DEI2 ui/rows-of NIP #01 SUB .Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
 		JMP2r
 	&draw-ctx
-		;ui-ctx-str #01 .Screen/height DEI2 ui/rows-of NIP #01 SUB .Screen/width DEI2 ui/cols-of NIP #02 SUB #00 draw/text-clip
+		;ui-ctx-str #01 .Screen/height DEI2 ui/rows-of NIP #01 SUB .Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
 JMP2r
 
 @ui/draw-widgets ( -> )
@@ -207,11 +208,12 @@ JMP2r
 	  solid fills are reserved for selection and focus, never decoration )
 	STH2kr #0004 ADD2 LDA2
 	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #01 draw/text-clip
-	( dotted rule across the row bottom, color 2 hairline )
+	( fixed rule across the row bottom, color 2 hairline: element
+	  separators are solid; dotted underlines are only for inputs )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	;&vrow LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SUB #00 SWP ADD2
 	;&w-fit LDA #00 SWP ui/col-px
-	#02 draw/dotline
+	#02 draw/hline
 	POP2r
 JMP2r
 
