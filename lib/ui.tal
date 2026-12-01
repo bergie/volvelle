@@ -105,14 +105,18 @@ JMP2r
 	( so the ROM lays out in whatever pane the host exposes )
 	#00 #00 .Screen/height DEI2 ui/rows-of NIP .Screen/width DEI2 ui/cols-of NIP #00 draw/fill-cell
 
-	( hint bar: dark fill with light text, on the last grid row )
-	#00 .Screen/height DEI2 ui/rows-of NIP #01 SUB #01 .Screen/width DEI2 ui/cols-of NIP #01 draw/fill-cell
+	( hint bar: ink text on paper, hairline rule above the row —
+	  hig §2.5: no inverted bars, fills are for selection/focus )
+	#00 .Screen/height DEI2 ui/rows-of NIP #01 SUB #00 SWP ui/row-px
+	#00 .Screen/width DEI2 ui/cols-of NIP #00 SWP ui/col-px ADD2
+	.Screen/width DEI2 ui/cols-of NIP #00 SWP ui/col-px SUB2
+	#02 draw/dotline
 
 	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
 	( owns its own full canvas renders a title bar only when a title is set )
 	.ui-zp/title* LDZ2 #0000 EQU2 ?&no-top
-	#00 #00 #01 .Screen/width DEI2 ui/cols-of NIP #01 draw/fill-cell
-	.ui-zp/title* LDZ2 #01 #00 .Screen/width DEI2 ui/cols-of NIP #02 SUB #00 draw/text-clip
+	( title: ink text on paper — hig §2.5 forbids inverted title bars )
+	.ui-zp/title* LDZ2 #01 #00 .Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
 	&no-top
 	.ui-zp/ctx-open LDZ #00 NEQ ?&draw-ctx
 	.ui-zp/toast-ttl LDZ #00 NEQ ?&draw-toast
@@ -123,7 +127,7 @@ JMP2r
 		.Screen/height DEI2 ui/rows-of NIP #01 SUB
 		STH
 		#01 STHr
-		.Screen/width DEI2 ui/cols-of NIP #02 SUB #00 draw/text-clip
+		.Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
 		JMP2r
 	&draw-toast
 		.ui-zp/toast* LDZ2 #01 .Screen/height DEI2 ui/rows-of NIP #01 SUB .Screen/width DEI2 ui/cols-of NIP #02 SUB #00 draw/text-clip
@@ -199,9 +203,15 @@ JMP2r
 
 &t-header
 	POP
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 ;&w-fit LDA #01 draw/fill-cell
+	( section header: ink text on paper, hairline rule below — hig §2.5:
+	  solid fills are reserved for selection and focus, never decoration )
 	STH2kr #0004 ADD2 LDA2
-	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #00 draw/text-clip
+	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #01 draw/text-clip
+	( dotted rule across the row bottom, color 2 hairline )
+	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
+	;&vrow LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SUB #00 SWP ADD2
+	;&w-fit LDA #00 SWP ui/col-px
+	#02 draw/dotline
 	POP2r
 JMP2r
 
@@ -313,13 +323,13 @@ JMP2r
 	POP2r
 JMP2r
 	&btn-focus
-	( focused: solid ink, light label )
+	( focused: solid rounded ink, light label: hig 2.5 )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
 	#01
-	draw/fill-px
+	draw/round-px
 	STH2kr #0004 ADD2 LDA2
 	STH2kr #0002 ADD2 LDA INC ;&vrow LDA ;&w-fit LDA #02 SUB #00 draw/text-clip
 	POP2r
@@ -354,11 +364,8 @@ JMP2r
 	&tl-cap-noext
 	POP2
 	&tl-cap-done
-	( the text column shrinks by the scrollbar gutter when the bar shows )
-	;&tl-count LDA ;&tl-cap LDA GTH ?&tw-bar
-	;&w-fit LDA !&tw-go
-	&tw-bar ;&w-fit LDA #02 SUB
-	&tw-go ;&tl-tw STA
+	( text width: the full fitted width — lists paginate, no gutter )
+	;&w-fit LDA ;&tl-tw STA
 	( window top: keep the selected row inside the visible viewport )
 	#00 ;&tl-top STA
 	;&tl-sel LDA #00 SWP ;&tl-cap LDA #00 SWP LTH2 ?&tl-win
@@ -383,8 +390,14 @@ JMP2r
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #01 draw/text-clip
 		!&tl-next
 		&tl-selrow
-		( selected row: inverted pill, paper text )
+		( selected row: inverted pill with 2px rounded corners —
+		  hig §2.5 soft geometry; paper text )
 		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
+		( selected row: rounded ink pill, paper text: hig 2.5 )
+		;&tl-wcol LDA #00 SWP ui/col-px ;&tl-yr LDA #00 SWP ui/row-px
+		;&tl-tw LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
+		.ui-zp/cell-h LDZ #00 SWP
+		#01 draw/round-px
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #00 draw/text-clip
 		&tl-next
@@ -1135,6 +1148,33 @@ JMP2r
 		!&loop-fill-px
 	&done-fill-px
 JMP2r
+
+@draw/round-px ( x* y* w* h* color -- )
+	( filled rectangle with 2px-radius rounded corners: hig 2.5
+	  soft geometry; skipped corner pixels show the paper through )
+	;&color-draw STA
+	;&h-draw STA2
+	;&w-draw STA2
+	;&y-draw STA2
+	;&x-draw STA2
+	( top row: inset 2 )
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
+	( second row: inset 1 )
+	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 #0001 ADD2 ;&w-draw LDA2 #0002 SUB2 ;&color-draw LDA draw/hline
+	( middle rows: full width )
+	;&h-draw LDA2 #0004 SUB2 ;&mid-n STA2
+	&mid-loop
+		;&mid-n LDA2 #0000 EQU2 ?&mid-done
+		;&x-draw LDA2 ;&y-draw LDA2 #0002 ADD2 ;&w-draw LDA2 ;&color-draw LDA draw/hline
+		;&y-draw LDA2 #0002 ADD2 ;&y-draw STA2
+		;&mid-n LDA2 #0001 SUB2 ;&mid-n STA2
+		!&mid-loop
+	&mid-done
+	( bottom rows: inset 1, then inset 2 )
+	;&x-draw LDA2 #0001 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0002 SUB2 ;&color-draw LDA draw/hline
+	;&x-draw LDA2 #0002 ADD2 ;&y-draw LDA2 ;&w-draw LDA2 #0004 SUB2 ;&color-draw LDA draw/hline
+JMP2r
+&mid-n $2
 
 @draw/frame ( x* y* w* h* color -- )
 	( rounded rectangle outline, radius 2: edges inset 2, one arc pixel per corner )
