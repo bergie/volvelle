@@ -140,20 +140,28 @@ JMP2r
 JMP2r
 
 @ui/draw-widgets ( -> )
-
-	.ui-zp/form* LDZ2
+	( the cursor lives in scratch: widget draws must never be able to
+	  eat the walk pointer, however badly their stack math goes )
+	#0000 ;&wi STA2
 	&loop-draw-widgets
-		LDAk #00 EQU ,&end JCN
-		DUP2 ui/draw-one
-		#000c ADD2
-		,&loop-draw-widgets JMP
-	&end
+		.ui-zp/form* LDZ2 ;&wi LDA2 ADD2 DUP2 LDA #00 EQU ?&dw-end
+		ui/draw-one
+		;&wi LDA2 #000c ADD2 ;&wi STA2
+		!&loop-draw-widgets
+	&dw-end
 	POP2
 JMP2r
+&wi $2
+
 
 @ui/draw-one ( widget* -> )
 	STH2
-	STH2kr #0001 ADD2 LDA DUP ;&vrow STA
+	( widget origin: the descriptor row times the band factor, so
+	  compact interactive rows land on every second grid row )
+	( widget origin: the descriptor row times the band factor; the
+	  scaled row stays on the stack for the skip check below, which
+	  widens it to pixels — exactly the contract the old DUP kept )
+	STH2kr #0001 ADD2 LDA .ui-zp/inter LDZ MUL DUP ;&vrow STA
 	#00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/scroll-y LDZ2 SUB2
 	( widgets may start at row 0 when the ROM leaves the top strip to )
 	( status.rom; skip anything below the last content row: the y short
@@ -183,7 +191,7 @@ JMP2r
 	POP
 	;&fg LDA #00 NEQ ?&dispatch
 	STH2kr LDA #06 EQU ?&dispatch      ( button draws its own inset fill )
-	STH2kr #0002 ADD2 LDA ;&vrow LDA #01 ;&w-fit LDA #01 draw/fill-cell
+	STH2kr #0002 ADD2 LDA ;&vrow LDA .ui-zp/inter LDZ ;&w-fit LDA #01 draw/fill-cell
 	!&dispatch
 	&field-ink
 	POP
@@ -215,7 +223,7 @@ JMP2r
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
 	( the rule sits on the row's last pixel: at compact the glyphs fill
 	  the whole cell and a higher line would strike through the text )
-	;&vrow LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #01 SUB #00 SWP ADD2
+	;&vrow LDA #00 SWP ui/row-px .ui-zp/widget-h LDZ #01 SUB #00 SWP ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	#02 draw/hline
 	POP2r
@@ -225,7 +233,7 @@ JMP2r
 	POP
 	( editable text: PalmOS dotted underline, mono content, caret on the line )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
-	;&vrow LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #00 SWP #0001 SUB2 ADD2 .ui-zp/off-y LDZ2 ADD2
+	;&vrow LDA #00 SWP ui/row-px .ui-zp/widget-h LDZ #00 SWP #0001 SUB2 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
 	#02
 	draw/dotline
@@ -236,7 +244,7 @@ JMP2r
 	STH2kr #0004 ADD2 LDA2 #0003 ADD2 str/len ui/col-px ADD2
 	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
-	.ui-zp/cell-h LDZ #06 SUB #00 SWP #01 draw/vline
+	.ui-zp/widget-h LDZ #06 SUB #00 SWP #01 draw/vline
 	&done-t-text
 	POP2r
 JMP2r
@@ -273,7 +281,7 @@ JMP2r
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
-	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
+	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe
 	STH2kr #0006 ADD2 LDA2 #0001 ADD2
@@ -289,7 +297,7 @@ JMP2r
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
-	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
+	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe
 	( value, or the in-progress scratch entry while this field is active )
@@ -309,7 +317,7 @@ JMP2r
 	;&str-num LDA2 str/len ui/col-px ADD2
 	.ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
-	.ui-zp/cell-h LDZ #06 SUB #00 SWP #01 draw/vline
+	.ui-zp/widget-h LDZ #06 SUB #00 SWP #01 draw/vline
 	&done-t-number
 	POP2r
 JMP2r
@@ -321,7 +329,7 @@ JMP2r
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
-	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
+	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/frame
 	STH2kr #0004 ADD2 LDA2
@@ -333,7 +341,7 @@ JMP2r
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px .ui-zp/off-x LDZ2 ADD2
 	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
 	;&w-fit LDA #00 SWP ui/col-px
-	.ui-zp/cell-h LDZ #00 SWP #0002 SUB2
+	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/round-px
 	STH2kr #0004 ADD2 LDA2
@@ -358,24 +366,29 @@ JMP2r
 	( the visible cap: the last relative row the list may paint â
 	  the viewport band minus the bar, clamped to the next widget's
 	  row so the list never paints into a sibling )
-	.Screen/height DEI2 ui/rows-of NIP #01 SUB ;&vrow LDA SUB #01 SUB
-	;&tl-cap STA
+	( visible items: the pixel band below the list origin in item rows
+	  — item pitch is one grid row, but compact interactive widgets sit
+	  two grid rows apart, so the band divider converts )
+	.Screen/height DEI2 ui/rows-of .ui-zp/cell-h LDZ #00 SWP MUL2
+	.ui-zp/widget-h LDZ #00 SWP SUB2
+	;&vrow LDA #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 SUB2
+	.ui-zp/cell-h LDZ #00 SWP ui/div16
+	NIP ;&tl-cap STA
 	STH2kr #000c ADD2 LDAk #00 EQU ?&tl-cap-noext
 	STH2kr #000c ADD2 INC LDA ;&tl-nxt STA
 	( drop the LDAk-kept next-descriptor pointer: every path through
 	  this block must leave the stack exactly as it found it, or the
 	  widget walk derails — this leak once skipped the next header )
 	POP2
-	( clamp: cap := min( band cap, nxt row - this row - 1 ); a wrapped
-	  negative diff is huge unsigned, so GTH picks the band cap. both
-	  paths must leave the stack exactly as they found it: this block
-	  once leaked a byte per draw and derailed the widget walk )
-	;&tl-nxt LDA ;&vrow LDA SUB #01 SUB DUP
+	( clamp: items — the lesser of the band items and the item capacity
+	  of the grid rows up to the next widget; both paths leave the
+	  stack exactly as they found it )
+	;&tl-nxt LDA ;&tl-wrow LDA SUB #00 SWP .ui-zp/inter LDZ #00 SWP MUL2 NIP DUP
 	;&tl-cap LDA GTH ?&tl-cap-take
 	;&tl-cap STA
 	!&tl-cap-done
 	&tl-cap-take
-	POP ;&tl-cap LDA ;&tl-cap STA
+	POP ;&tl-cap LDA
 	!&tl-cap-done
 	&tl-cap-noext
 	POP2
@@ -409,10 +422,17 @@ JMP2r
 		( selected row: inverted pill with 2px rounded corners —
 		  hig §2.5 soft geometry; paper text )
 		( selected row: rounded ink pill, paper text: hig 2.5 )
+		( the pill: square at compact pitch — a 2px radius on an 8px row
+		  reads as dithering — rounded from standard up )
+		.ui-zp/cell-h LDZ #10 LTH ?&tl-sel-square
 		;&tl-wcol LDA #00 SWP ui/col-px ;&tl-yr LDA #00 SWP ui/row-px
 		;&tl-tw LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 		.ui-zp/cell-h LDZ #00 SWP
 		#01 draw/round-px
+		!&tl-sel-drawn
+		&tl-sel-square
+		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
+		&tl-sel-drawn
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #00 draw/text-clip
 		&tl-next
@@ -500,7 +520,10 @@ JMP2r
 @ui/hit-test ( -> )
 	ui/num-commit
 	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 .ui-zp/cell-w LDZ #00 SWP ui/div16 NIP ;&col STA
-	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2 .ui-zp/cell-h LDZ #00 SWP ui/div16 NIP ;&row STA
+	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2
+	( form widgets count band rows; the list counts grid rows )
+	DUP2 .ui-zp/widget-h LDZ #00 SWP ui/div16 NIP ;&row STA
+	.ui-zp/cell-h LDZ #00 SWP ui/div16 NIP ;&grow STA
 
 	.ui-zp/form* LDZ2
 	&loop-hit-test
@@ -537,7 +560,7 @@ JMP2r
 JMP2r
 &miss-bare
 JMP2r
-&col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1 &ht-cd $1 &ht-rel $1
+&col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1 &ht-cd $1 &ht-rel $1 &grow $1
 
 	( list widgets span several rows: map the tap to an item index,
 	  select it, and activate when the already-selected row is tapped )
@@ -546,7 +569,10 @@ JMP2r
 		  survive every miss path, or later descriptors are never tested )
 		DUP2 ;&ht-w STA2
 		;&col LDA ;&ht-w LDA2 #0002 ADD2 LDA SUB ;&ht-cd STA
-		;&row LDA ;&ht-w LDA2 #0001 ADD2 LDA SUB ;&ht-rel STA
+		( item row: grid rows under the tap minus the list's band origin )
+		;&grow LDA #00 SWP
+		;&ht-w LDA2 #0001 ADD2 LDA #00 SWP .ui-zp/inter LDZ MUL
+		SUB2 NIP ;&ht-rel STA
 		( inside the widget's fitted columns )
 		;&ht-cd LDA #80 AND ?&next-hit-test
 		;&ht-cd LDA ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&next-hit-test
@@ -1391,13 +1417,20 @@ JMP2r
 		#0030 ;ui/stride STA2
 		#10 .ui-zp/cell-w STZ
 		#18 .ui-zp/cell-h STZ
+		#18 .ui-zp/widget-h STZ
+		#01 .ui-zp/inter STZ
 	!&ss-done
 	&ss-0 POP
 		;font-atlas-8 ;ui/prop-font STA2
 		;font-atlas-mono-8 ;ui/mono-font STA2
 		#0008 ;ui/stride STA2
 		#08 .ui-zp/cell-w STZ
-		#08 .ui-zp/cell-h STZ
+		( the compact step keeps the standard 16px grid — spacing and
+		  hit geometry identical to standard — and swaps in the
+		  hand-tuned 8x8 glyph cut: hig 4.2 )
+		#10 .ui-zp/cell-h STZ
+		#10 .ui-zp/widget-h STZ
+		#01 .ui-zp/inter STZ
 	!&ss-done
 	&ss-1 POP
 		;font-atlas ;ui/prop-font STA2
@@ -1405,6 +1438,8 @@ JMP2r
 		#0010 ;ui/stride STA2
 		#08 .ui-zp/cell-w STZ
 		#10 .ui-zp/cell-h STZ
+		#10 .ui-zp/widget-h STZ
+		#01 .ui-zp/inter STZ
 	&ss-done
 	ui/calc-viewport
 	#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ

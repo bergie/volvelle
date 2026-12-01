@@ -45,6 +45,8 @@
 	&font-scale $1 ( Active font zoom step: 0 compact 8x8, 1 standard 8x16, 2 large 16x24 )
 	&cell-w $1 ( Active cell width in px: 8 / 8 / 16 )
 	&cell-h $1 ( Active cell height in px: 8 / 16 / 24 )
+	&widget-h $1 ( Interactive band height: cell-h, doubled at compact )
+	&inter $1 ( Grid rows per interactive band: 2 at compact, else 1 )
 
 |0100 ( -> )
 	;meta #06 DEO2
