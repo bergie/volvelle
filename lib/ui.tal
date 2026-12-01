@@ -536,50 +536,39 @@ JMP2r
 JMP2r
 &miss-bare
 JMP2r
-&col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1
+&col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1 &ht-cd $1 &ht-rel $1
 
 	( list widgets span several rows: map the tap to an item index,
 	  select it, and activate when the already-selected row is tapped )
 	&list-hit
-		( keep the loop's widget pointer: the STA2 below must not eat it,
-		  or a list miss leaves the hit-test loop with nothing to advance )
+		( the tap coordinates go to scratch: the walk's stack pointer must
+		  survive every miss path, or later descriptors are never tested )
 		DUP2 ;&ht-w STA2
-		( taps must land inside the widget's fitted columns )
-		;&col LDA ;&ht-w LDA2 #0002 ADD2 LDA SUB
-		DUP #80 AND ?&ht-skip
-		DUP ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&ht-skip
-		( the tap row must be inside the list's visible band )
-		;&row LDA ;&ht-w LDA2 #0001 ADD2 LDA SUB
-		DUP #80 AND ?&list-band-miss
-		;&tl-cap LDA GTH ?&list-band-miss
-		( scrollbar gutter taps are ignored for now: the wheel and the
-		  arrows scroll the list; thumb dragging is future work )
-		DUP ;&ht-w LDA2 #0003 ADD2 LDA #02 SUB LTH ?&ht-item
-		POP2 !&next-hit-test
-		&ht-item
-		( the item path: the rel-row bounds + focus + idx )
-		;&row LDA #00 SWP ;&ht-w LDA2 #0001 ADD2 LDA #00 SWP SUB2
-		DUP2 #8000 GTH2 ?&ht-skip
-		DUP2 #000a LTH2 ?&ht-range
-		&ht-skip POP2 !&next-hit-test
-		&list-band-miss
-		POP2 POP2 !&next-hit-test
-		&ht-range
-		( the tap is on a list row: move keyboard focus here, so
-		  arrows step the selection right after a click )
+		;&col LDA ;&ht-w LDA2 #0002 ADD2 LDA SUB ;&ht-cd STA
+		;&row LDA ;&ht-w LDA2 #0001 ADD2 LDA SUB ;&ht-rel STA
+		( inside the widget's fitted columns )
+		;&ht-cd LDA #80 AND ?&next-hit-test
+		;&ht-cd LDA ;&ht-w LDA2 #0003 ADD2 LDA GTH ?&next-hit-test
+		( inside the list's visible band )
+		;&ht-rel LDA #80 AND ?&next-hit-test
+		;&ht-rel LDA ;&tl-cap LDA GTH ?&next-hit-test
+		( the last two columns are the paging gutter: ignored )
+		;&ht-cd LDA ;&ht-w LDA2 #0003 ADD2 LDA #02 SUB GTH ?&next-hit-test
+		( the item path: focus the list so arrows step the selection )
 		;&ht-w LDA2 ui/focus
-		;&tl-top LDA #00 SWP ADD2 ( idx = rel + window top )
+		( idx = rel + window top )
+		;&ht-rel LDA #00 SWP ;&tl-top LDA #00 SWP ADD2
 		DUP2 ;&tl-count LDA #00 SWP LTH2 ?&ht-live
 		POP2 !&next-hit-test
 		&ht-live
 		( remember whether the tapped row was already selected )
 		;&tl-rec LDA2 INC2 LDA #00 SWP OVR2 EQU2 STH
-		( sel' = idx: byte store — STA pops the rec+1 address short and
-		  the byte below it, which is the index's low byte )
-		;&tl-rec LDA2 INC2 STA
+		( sel' = idx: NIP drops the index's zero high byte, leaving the
+		  low byte for the byte store through the val* pointer )
+		NIP ;&tl-rec LDA2 INC2 STA
 		STHr ?&ht-act
 		#04 ui/mark-dirty
-		!&ht-done
+		JMP2r
 		&ht-act
 		;&ht-w LDA2 ui/focus
 		ui/activate-focused
