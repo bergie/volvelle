@@ -48,6 +48,16 @@ export class Volvelle {
     this.controller.init()
   }
 
+  // Run a vector and reset the stack pointers. Uxn vectors must end with
+  // empty stacks (they interrupt arbitrarily, so no ROM can pass state
+  // through them); enforcing the convention here keeps a leaky draw or
+  // handler from eventually wrapping the stacks over live ROM state.
+  runVector(addr) {
+    this.uxn.eval(addr)
+    this.uxn.wst.ptr = 0
+    this.uxn.rst.ptr = 0
+  }
+
   start(rom) {
     this.romActive = true
     // ROMs written against uxnemu expect a default window (512x320) when they
@@ -79,7 +89,7 @@ export class Volvelle {
   // One 60 Hz frame: run the screen vector, then blit if dirty.
   tick() {
     const screen = this.screen
-    if (screen.vector) this.uxn.eval(screen.vector)
+    if (screen.vector) this.runVector(screen.vector)
     if (screen.repaint || screen.changed()) {
       screen.x1 = 0
       screen.y1 = 0

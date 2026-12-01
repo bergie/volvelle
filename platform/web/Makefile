@@ -41,6 +41,7 @@ all: $(UXNASM_JS) $(ROMS) $(CHROME_ROMS) $(ROM_BIN_FILES) $(ROM_INDEX) $(APP_STA
 
 check: all
 	node test/smoke.test.mjs
+	node test/gallery-layout.test.mjs
 	node test/browser.test.mjs
 
 # refresh the vendored app ROMs from their source repositories and rebuild

@@ -381,10 +381,14 @@ JMP2r
 	  widget walk derails — this leak once skipped the next header )
 	POP2
 	( clamp: items — the lesser of the band items and the item capacity
-	  of the grid rows up to the next widget; both paths leave the
-	  stack exactly as they found it )
-	;&tl-nxt LDA ;&tl-wrow LDA SUB #00 SWP .ui-zp/inter LDZ #00 SWP MUL2 NIP DUP
-	;&tl-cap LDA GTH ?&tl-cap-take
+	  of the grid rows up to the next widget. byte math only, the row
+	  read straight from the descriptor: neither path pops anything it
+	  did not push, so the walk pointer below can never be eaten )
+	;&tl-nxt LDA
+	STH2kr #0001 ADD2 LDA
+	SUB #01 SUB
+	.ui-zp/inter LDZ MUL
+	DUP ;&tl-cap LDA GTH ?&tl-cap-take
 	;&tl-cap STA
 	!&tl-cap-done
 	&tl-cap-take
@@ -551,6 +555,7 @@ JMP2r
 		&hit-hit
 		DUP2 ui/focus
 		ui/activate-focused
+		POP2
 		JMP2r
 		&next-hit-test
 		#000c ADD2
@@ -600,6 +605,7 @@ JMP2r
 		;&ht-w LDA2 ui/focus
 		ui/activate-focused
 		&ht-done
+	POP2
 	JMP2r
 
 @ui/num-commit ( -> )
@@ -919,7 +925,7 @@ JMP2r
 		,&loop-kv-save JMP
 
 	&flush
-	POP2r
+	POP2 POP2r
 	,&ptr LDR2 ;kv-buf SUB2 .File/length DEO2
 	;kv-buf .File/write DEO2
 JMP2r
@@ -933,7 +939,7 @@ JMP2r
 		,&ptr LDR2 INC2 ,&ptr STR2
 		INC2 ,&sloop JMP
 	&send
-	POP2
+	POP2 POP
 JMP2r
 
 &emit-val ( widget* -> )

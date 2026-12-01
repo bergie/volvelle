@@ -36,7 +36,7 @@ export class VolvelleController {
     this.state = mask
     this.emu.uxn.dev[0x82] = this.state
     this.emu.uxn.dev[0x83] = charCode
-    this.emu.uxn.eval(globalThis.peek16(this.emu.uxn.dev, 0x80))
+    this.emu.runVector(globalThis.peek16(this.emu.uxn.dev, 0x80))
     this.emu.uxn.dev[0x83] = 0
   }
 
@@ -68,7 +68,7 @@ export class VolvelleController {
     }
     this.emu.uxn.dev[0x82] = this.state
     if (mask || event.type === 'keydown') {
-      this.emu.uxn.eval(globalThis.peek16(this.emu.uxn.dev, 0x80))
+      this.emu.runVector(globalThis.peek16(this.emu.uxn.dev, 0x80))
     }
     if (event.type === 'keydown') this.emu.uxn.dev[0x83] = 0
     if (document.activeElement?.tagName === 'CANVAS' || document.activeElement === document.body) {
