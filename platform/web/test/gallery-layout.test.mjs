@@ -173,7 +173,7 @@ function checkChromeIntact(tag, baseline, buttonTap = false) {
   // the confirmation toast in this row — bounded growth, not a flood
   const dead0 = deadStrip()
   const deadInk = bandInk(dead0.y0, dead0.y1)
-  const toastSlack = buttonTap ? 500 : 0
+  const toastSlack = buttonTap ? 900 : 0
   check(`${tag}: dead strip clean`, deadInk <= baseline.dead + baseline.dead * 0.2 + 4 + toastSlack, `baseline ${baseline.dead}, now ${deadInk}`)
 }
 

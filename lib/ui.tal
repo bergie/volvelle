@@ -1268,7 +1268,10 @@ JMP2r
 	( tile counts: halves = cell-w >> 3 right, strips = cell-h >> 3 down;
 	  drawn explicitly per tile so the glyph base stays exact at every scale )
 	.ui-zp/cell-w LDZ #03 SFT ;&halves STA
-	.ui-zp/cell-h LDZ #03 SFT ;&strips STA
+	( strips = the atlas glyph height in 8px units: stride / 8 / halves —
+	  the compact atlas glyphs are 8px tall in a 16px cell; deriving the
+	  strips from cell-h would read the next glyph as a second strip )
+	;ui/stride LDA2 #03 SFT2 NIP ;&halves LDA DIV ;&strips STA
 	#00 .Screen/auto DEO
 
 	&loop
