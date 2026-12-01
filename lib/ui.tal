@@ -81,6 +81,12 @@ JMP2r
 	&no-hold
 
 	.ui-zp/dirty LDZ #00 EQU ?&done-tick
+	( rows-only: bit 2 without bit 1 — a list cursor move repaints just
+	  the list widget, never the screen: app.md §6 dirty-row discipline )
+	.ui-zp/dirty LDZ #06 AND #06 NEQ ?&full-draw
+		ui/list-rows-redraw
+		!&clear-dirty
+	&full-draw
 	ui/draw-bg
 	.ui-zp/dirty LDZ #02 AND #00 EQU ?&clear-dirty
 		ui/draw-widgets
@@ -545,7 +551,7 @@ JMP2r
 		  the byte below it, which is the index's low byte )
 		;&tl-rec LDA2 INC2 STA
 		STHr ?&ht-act
-		#02 ui/mark-dirty
+		#04 ui/mark-dirty
 		!&ht-done
 		&ht-act
 		;&ht-w LDA2 ui/focus
