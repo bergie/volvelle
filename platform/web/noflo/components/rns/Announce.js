@@ -4,13 +4,11 @@
 // (docs/components.md section 5).
 
 // @ts-check
-import { Destination } from '../../../vendor/rns/vendor/core/src/core/destination.js'
-import { DestType } from '../../../vendor/rns/vendor/core/src/core/packet.js'
 import { errorFromException } from '../../lib/err.js'
-import { resolveRns } from '../../lib/rns-env.js'
+import { resolveRns, hostDestination, DEFAULT_ASPECT } from '../../lib/rns-env.js'
 import { Component } from '../../lib/noflo.js'
 
-export const DEFAULT_ASPECT = 'fbp.runtime'
+export { DEFAULT_ASPECT } from '../../lib/rns-env.js'
 
 /**
  * @param {{ rns?: Promise<{ rns: any, identity: any }> }} env
@@ -32,8 +30,6 @@ export function getComponent(env) {
 		},
 	})
 
-	/** @type {any} */
-	let destination = null
 	/** @type {string} */
 	let destinationAspect = ''
 	/** @type {number} */
@@ -41,15 +37,12 @@ export function getComponent(env) {
 
 	c.process((input, output) => {
 		const announce = async () => {
-			const { rns, identity } = await resolveRns(env)
+			await resolveRns(env)
 			const aspect = input.hasData('aspect') ? input.getData('aspect') : DEFAULT_ASPECT
 			const nodeName = input.hasData('nodeName') ? input.getData('nodeName') : ''
-			if (!destination || destinationAspect !== aspect) {
-				destination = await Destination.IN(`volvelle.${aspect}`, DestType.SINGLE, identity, rns)
-				destinationAspect = aspect
-				if (nodeName) destination.appData = new TextEncoder().encode(nodeName)
-				rns.registerDestination(destination)
-			}
+			if (destinationAspect !== aspect) destinationAspect = aspect
+			const destination = await hostDestination(env, aspect)
+			if (nodeName) destination.appData = new TextEncoder().encode(nodeName)
 			await destination.announce()
 			lastAnnounced = Math.trunc(Date.now() / 1000)
 			return { announced: lastAnnounced }

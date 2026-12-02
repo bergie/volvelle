@@ -28,25 +28,41 @@ export function getComponent(env) {
 			poll: { datatype: 'bang', description: 'Check resolution state' },
 		},
 		outPorts: {
-			hops: { datatype: 'byte', description: 'Hops of the known path' },
+			hops: { datatype: 'int', description: 'Hops of the known path' },
 			resolved: { datatype: 'string', description: 'The resolved destination hash' },
-			layer: { datatype: 'byte', description: '2 = identity heard, 3 = path known' },
+			layer: { datatype: 'int', description: '2 = identity heard, 3 = path known' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
 
 	/** @type {number} */
 	let lastRequest = 0
+	/** @type {string} */
+	let destinationInput = ''
 
 	c.process((input, output) => {
-		if (!input.hasData('destination')) return
-		const destination = input.getData('destination')
+		let polled = false
+		if (input.hasData('destination')) {
+			destinationInput = input.getData('destination')
+		}
+		if (input.hasData('poll')) {
+			polled = true
+			input.getData('poll')
+		}
+		if (!destinationInput) return output.done()
+		const destination = destinationInput
 		const hash = parseHex(destination)
 		if (!hash || hash.length !== 16) {
-			return output.sendDone({ error: errorFromException(new Error('destination must be a 32-hex identity hash'), 'rns/RequestPath') })
+			return output.sendDone({ error: errorFromException(new Error('destination must be a 32-hex destination hash'), 'rns/RequestPath') })
 		}
+		let probed = false
+		if (input.hasData('probe')) {
+			probed = true
+			input.getData('probe')
+		}
+		if (!polled && !probed) return output.done()
 		const cooldownSec = input.hasData('cooldownSec') ? input.getData('cooldownSec') : 30
-		const probe = input.hasData('probe')
+		const probe = probed
 
 		const run = async () => {
 			const { rns } = await resolveRns(env)

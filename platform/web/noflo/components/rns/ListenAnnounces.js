@@ -6,7 +6,7 @@
 
 // @ts-check
 import { errorFromException } from '../../lib/err.js'
-import { hexFrom, resolveRns } from '../../lib/rns-env.js'
+import { hexFrom, resolveRns, DEFAULT_ASPECT } from '../../lib/rns-env.js'
 import { coerceMap } from '../../lib/bytes.js'
 import { Component } from '../../lib/noflo.js'
 
@@ -25,7 +25,7 @@ export function getComponent(env) {
 		description: 'Drains inbound RNS announces (side effects: network listener)',
 		forwardBrackets: { poll: [] },
 		inPorts: {
-			pinned: { datatype: 'bytes', control: true, description: 'MsgPack array of [hash, alias] pinned peers (latched)' },
+			pinned: { datatype: 'buffer', control: true, description: 'MsgPack array of [hash, alias] pinned peers (latched)' },
 			poll: { datatype: 'bang', description: 'Emit announces heard since the last poll' },
 		},
 		outPorts: {
@@ -37,21 +37,41 @@ export function getComponent(env) {
 
 	/** @type {AnnounceRecord[]} */
 	const buffer = []
+	/** @type {Uint8Array | null} */
+	let aspectNameHash = null
 	/** @type {boolean} */
 	let listening = false
 
 	/**
-	 * @param {any} rns
-	 * @returns {void}
+	 * nameHash = SHA-256("volvelle." + aspect)[:10] — the filter that keeps
+	 * interface-discovery and foreign-aspect announces out of the peer table.
+	 *
+	 * @returns {Promise<Uint8Array>}
 	 */
-	function ensureListener(rns) {
+	async function aspectHash() {
+		if (aspectNameHash) return aspectNameHash
+		const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`volvelle.${DEFAULT_ASPECT}`))
+		aspectNameHash = new Uint8Array(digest).subarray(0, 10)
+		return aspectNameHash
+	}
+
+	/**
+	 * @param {any} rns
+	 * @returns {Promise<void>}
+	 */
+	async function ensureListener(rns) {
 		if (listening) return
 		listening = true
+		const expected = await aspectHash()
 		rns.transport.addEventListener('announce', (/** @type {any} */ event) => {
 			const detail = event.detail ?? {}
 			if (!detail.destinationHash) return
+			const hash = hexFrom(detail.destinationHash)
+			if (rns.localDestinations?.has?.(hash)) return
+			if (!detail.nameHash || detail.nameHash.length !== expected.length) return
+			if (!expected.every((byte, i) => byte === detail.nameHash[i])) return
 			buffer.push({
-				hash: hexFrom(detail.destinationHash),
+				hash: hash,
 				appData: detail.appData ? new TextDecoder().decode(detail.appData) : '',
 				heard: Math.trunc(Date.now() / 1000),
 			})
