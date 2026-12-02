@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Layer:** Ships and cools **with the Volvelle platform** (`100K`) — not utility bundles (`128K`), `utility.md`
-* **Targets:** All Volvelle hosts with a system tree (`sys/`): T-Deck Max firmware, `volvelle-host` (`platform_flatpack.md`), Android shell (`platform_android.md`), web full shell (`platform_web.md`)
+* **Targets:** All Volvelle hosts with a system tree (`sys/`): T-Deck Max firmware, `volvelle-host` (`platform_flatpack.md`), Android shell (`platform_android.md`), macOS `Volvelle.app` (`platform_macos.md`), web full shell (`platform_web.md`)
 
 ## 1. The three ROM tiers
 

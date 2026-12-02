@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), NoFlo/MicroFlo host graphs (ingest + adapters), RRCP spool jobs (deferred fetch), JSON Schemas (`schemas/`)
-* **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5)
+* **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5)
 
 ## 1. Architectural Overview
 

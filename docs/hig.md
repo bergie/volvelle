@@ -85,7 +85,7 @@ Every ROM's `24×24` launcher icon (metadata tag `0x83`, §8.1 — nine `8×8` `
 
 * **Theme agility, not fixed color.** Icons render through the live 4-color palette (§3), which users change via `.theme` and the `Alt+I` polarity flip. Index `0` is the transparent canvas, `1` the structural ink, `2` a sparing accent fill, `3` minimal secondary detail or dither.
 * **Two-tone first.** The icon must read cleanly using indexes `0` and `1` alone (§3 1-bit contrast guarantee): strip the accent fill and the `1 px` contour silhouette still communicates the object. Never let colors `2`/`3` carry the shape.
-* **Safe zone.** Leave a `2–4 px` breathing margin on all sides so the glyph floats cleanly in its container — launcher rows, PWA maskable safe zone (`platform_web.md`), Android adaptive icon (`platform_android.md`).
+* **Safe zone.** Leave a `2–4 px` breathing margin on all sides so the glyph floats cleanly in its container — launcher rows, PWA maskable safe zone (`platform_web.md`), Android adaptive icon (`platform_android.md`), macOS trampoline `.icns` (`platform_macos.md`).
 * **Flat 1 px linework.** Outlines at 1-pixel weight (solid-block silhouettes are the block archetype's exception); no drop shadows, bevels, gradients, or faux-3D — depth comes only from overlapping contours or one accent fill. Curves are deliberate step-wise pixel symmetry, never anti-aliased; charm comes from single-pixel eyes and `2–3 px` mouths. Zero text labels — a typographic element may appear only as an iconic specimen, never as a label.
 * **Archetypes.** Pick one of the four established corpus archetypes:
 
