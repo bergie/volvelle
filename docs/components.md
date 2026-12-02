@@ -140,7 +140,7 @@ Folder-sync conventions for rrcp/ScanTree and rrcp/ApplyDelta, normative for bot
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
 | fbp/BridgeHost | sigHash (Str), link (Int) | packetIn (Bytes), resourceIn (Str), command (Bytes) | packetOut (Bytes), resourceOut (Str), event (Bytes), layer (Int), error (Bytes) | Bridges companion graph exported ports over rns/* (utility.md §7.13) with sig_hash check and retained state replay. |
-| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer [Dacar](https://github.com/bergie/dacar) grant + monotonic HLC clock (utility.md §10, Dacar access control). |
+| dacar/Authorize | utilityId (Str), storePath (Str) | request (Bytes), grant (Bytes) | allowed (Bytes), denied (Bytes error) | Evaluates ROM provenance intersection or peer [Dacar](https://github.com/bergie/dacar) grant + monotonic HLC clock (utility.md §10, Dacar access control). |
 | factotum/Sign | user (Str), scope (Str) | digest (Bytes, 32 B SHA-256) | sig (Bytes, 64 B), error (Bytes) | Signs a SHA-256 digest with the user's Ed25519 key via the host Factotum engine in memory (D20, A41); private keys never leave the keystore. |
 | factotum/Verify | pub (Str, 64-hex) | signed (Bytes — 64 B signature + 32 B digest) | valid (Bool), error (Bytes) | Verifies an Ed25519 signature against a public key. |
 | factotum/Seal | dest (Str, 32-hex), user (Str) | payload (Bytes) | sealed (Bytes), error (Bytes) | Seals a canonical LXMF payload into a single-use paper message (ephemeral X25519 + HKDF, Ed25519-signed) addressed to dest. |
@@ -148,6 +148,14 @@ Folder-sync conventions for rrcp/ScanTree and rrcp/ApplyDelta, normative for bot
 | factotum/Attenuate | cap (Bytes), scope (Str), expires (Int), audience (Str) | attenuate (Bang) | token (Bytes), error (Bytes) | Derives a narrower Dacar capability token from the launcher-bound capability (proto=dacar role=attenuate). |
 
 factotum/* components call the host Factotum engine in memory over typed ports (D20, A41); Dacar chain verification stays with dacar/Authorize. kosync is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3). The byte lengths in these signatures (32 B digest, 64 B signature, 64-hex public keys) are pinned by the proto registry (`factotum-like.md` §4): post-quantum or hybrid suites arrive as new registered protos with their own components — these audited contracts never silently change meaning.
+
+dacar/Authorize conventions, normative for both variants:
+
+- **Store artifact:** one Dacar node per `storePath` under the working root — a host-versioned JSON artifact (privacy salt, root trust anchors, the CRDT state snapshot, the persisted HLC clock). Never a ROM-visible format (utility.md §10: the backup/keystore blob is a host concern).
+- **Root Trust Anchor:** a fresh store anchors on the host RNS identity (utility.md §10: the host identity is `admin` on `<utility-id>:*`). The store keeps its anchors across boots; the HLC clock persists so grants never move backwards.
+- **Namespace:** requests and grants are evaluated in the `<utilityId>:<object>` namespace, so grants minted for one utility never authorize another.
+- **Grants:** `grant` carries a Dacar §5.3 signed operation payload; it is verified against the issuer's public key (the host identity itself, or an RNS-learned identity) before ingest, and the store persists after every accepted grant. Verification failures are `denied` envelopes, never silent drops.
+- **Grantee:** `request.grantee` is a 32-hex identity hash or the string `user` (the host identity); anything else is an error with code 2.
 7. Persistence & Clock (storage/*, clock/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|

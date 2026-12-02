@@ -1,0 +1,15 @@
+{
+  "spdx-license-identifier": "EUPL-1.2",
+  "$comment": "Vendored Dacar for the web host: the transport-agnostic core only (HLCs, namespace hashing, tuples, operations, verification, CRDT state, evaluation engine, challenge protocol). The transport adapters (src/transport/, src/cli/) are deliberately not vendored: they depend on @reticulum/lxmf and @reticulum/rfed, which the web host does not ship yet. Sources unpacked from the pinned npm tarball; the only mutation is rewriting '@reticulum/core' imports to the vendored core path (vendor/rns/vendor/core/src/index.js). Dacar is undergoing its own post-quantum work round; this pins the current release until a PQ-ready version lands.",
+  "packages": [
+    {
+      "name": "@reticulum/dacar",
+      "version": "1.7.0",
+      "path": "vendor",
+      "license": "EUPL-1.2",
+      "source": "https://registry.npmjs.org/@reticulum/dacar/-/dacar-1.7.0.tgz",
+      "sha256": "2fbfa81c792fe02bf3e794ce70fc0ce0b4a0fbbc5a2283744ba146a1d356c74e",
+      "justification": "Dacar capability tokens and authorization engine for the dacar/Authorize platform component and the Factotum keystore (utility.md §10, components.md §6.1)"
+    }
+  ]
+}

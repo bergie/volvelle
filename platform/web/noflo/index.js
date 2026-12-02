@@ -71,6 +71,7 @@ import { getComponent as rnsSendResource } from './components/rns/SendResource.j
 import { getComponent as rnsReceiveResource } from './components/rns/ReceiveResource.js'
 import { getComponent as rnsLoadIdentity } from './components/rns/LoadIdentity.js'
 import { getComponent as rnsBackupIdentity } from './components/rns/BackupIdentity.js'
+import { getComponent as dacarAuthorize } from './components/dacar/Authorize.js'
 
 import { getComponent as storageReadKv } from './components/storage/ReadKV.js'
 import { getComponent as storageWriteKv } from './components/storage/WriteKV.js'
@@ -162,6 +163,7 @@ export function componentsWithEnv(env) {
 		'rns/ReceiveResource': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsReceiveResource(env)),
 		'rns/LoadIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsLoadIdentity(env)),
 		'rns/BackupIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsBackupIdentity(env)),
+		'dacar/Authorize': /** @type {() => import('./lib/noflo.js').Component} */ (() => dacarAuthorize(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
 		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
