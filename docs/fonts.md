@@ -26,9 +26,12 @@ The `uf2` and `uf3` pairs are hand-tuned from the same design: `scripts/atkinson
 
 ```
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-8x16.tal 8x16 12
+python3 scripts/atkinson-8x16-overrides.py fonts/atkinson-8x16.tal
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-16x16.tal 16x16 15 --pen-origin --baseline 13 --slim-stems 1 --ufx-dir /tmp
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-24x24.tal 24x24 24 --pen-origin --baseline 20 --slim-stems 2 --ufx-dir /tmp
 ```
+
+The `8×16` Standard cut always needs the second step: at em 12 the wide Next glyphs (`m`, `w`, `M`, `W`, `%` and friends) exceed the 8px cell and the TTF cut clips them — `scripts/atkinson-8x16-overrides.py` patches those glyphs with complete letterforms derived from the Atkinson Hyperlegible Mono em-12 cut (whose advances all fit), keeping the Next letterforms everywhere else.
 
 Rasterizer modes (`--mode`):
 
