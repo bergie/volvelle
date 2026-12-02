@@ -109,8 +109,10 @@ BRK
 @on-key ( -> )
 	( the menu bar gets first claim: Alt+<letter> and softkeys )
 	menubar/on-key ?&key-done
-	( Alt+I: theme polarity flip, before printable-key handling )
-	.Controller/key DEI #69 EQU ?&theme-flip
+	( Alt+I: theme polarity flip, before printable-key handling; gated
+  on the Alt button bit like menubar/on-key, so a plain i meant for
+  the text widget reaches ui/on-key untouched )
+	.Controller/button DEI #02 AND .Controller/key DEI #69 EQU AND ?&theme-flip
 	ui/on-key
 	&key-done
 BRK
