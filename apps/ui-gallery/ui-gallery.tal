@@ -66,7 +66,9 @@ BRK
 	( Large-grid re-layout: swap forms when the zoom step changes —
 	  the 20x10 Large grid drops the buttons row (the menu bar carries
 	  the same verbs) and compresses the rows )
-	.ui-zp/font-scale LDZ DUP ;last-scale LDA EQU ?&scale-ok
+	( the scale byte is POPped on every path so ui/tick is never
+  entered with a stray operand )
+	.ui-zp/font-scale LDZ DUP ;last-scale LDA EQU ?&scale-eq
 	DUP ;last-scale STA
 	#02 EQU ?&to-large
 		;gallery-form .ui-zp/form* STZ2
@@ -76,11 +78,18 @@ BRK
 		;gallery-form-l .ui-zp/form* STZ2
 		;w-text-l ui/focus
 	&form-swapped
+	POP
 	#03 ui/mark-dirty
-	&scale-ok
-	( skip the frame entirely when nothing is dirty: the theme and the
-	  menubar redraw below are gated on the same flag to stay idle-clean )
+	!&scale-done
+	&scale-eq
+	POP
+	&scale-done
+	( skip the frame entirely when nothing is dirty — except while a
+	  toast is up, whose countdown must advance even on idle frames; the
+	  expiry marks a full dirty and the next frame restores the bar )
+	.ui-zp/toast-ttl LDZ #00 NEQ ?&tick-go
 	.ui-zp/dirty LDZ #00 EQU ?&frame-done
+	&tick-go
 	ui/tick
 	( apply the selected theme when it changes; re-dirtying after the
 	  tick's clear costs one extra frame only on the change frame itself )
@@ -111,8 +120,9 @@ BRK
 	menubar/on-key ?&key-done
 	( Alt+I: theme polarity flip, before printable-key handling; gated
   on the Alt button bit like menubar/on-key, so a plain i meant for
-  the text widget reaches ui/on-key untouched )
-	.Controller/button DEI #02 AND .Controller/key DEI #69 EQU AND ?&theme-flip
+  the text widget reaches ui/on-key untouched. EQU on both sides:
+  AND must combine flags, not a raw bit with a flag. )
+	.Controller/button DEI #02 EQU .Controller/key DEI #69 EQU AND ?&theme-flip
 	ui/on-key
 	&key-done
 BRK
@@ -135,8 +145,9 @@ BRK
 	#00 ;val-select STA
 	#002a ;val-number STA2
 	#00 ;val-list #0001 ADD2 STA
+	( toast marks a full dirty: the tick's full draw now repaints the
+  widgets too, so the reset values land on screen with no extra mark )
 	;msg-reset ui/toast
-	#02 ui/mark-dirty
 BRK
 
 @on-quit ( -> )
