@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#002e ;tap-plan JSR2
+	#0035 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -61,6 +61,18 @@
 	;font-atlas-8 #03ca ADD2 LDA #00 SWP #0038 ;s-oe ;tap-is JSR2
 	;font-atlas #0658 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
 	;font-atlas #0736 ADD2 LDA #00 SWP #003a ;s-oe ;tap-is JSR2
+	( e/d/bdpq/bracket repairs: std e 0x45a row 10 = 0x22 (1px terminal),
+  mono d 0x444 row 4 = 0x04 (1px ascender), mono b 0x426 row 6 = 0x7c
+  (connected bowl), mono q 0x51d row 13 = 0x06 (tail in cell), mono [
+  0x3b4 row 4 = 0x18 + mono ( 0x84 row 4 = 0x10 (std geometry), std )
+  0x94 row 4 = 0x10 (mirrors '(') )
+	;font-atlas #045a ADD2 LDA #00 SWP #0022 ;s-bowl ;tap-is JSR2
+	;font-atlas-mono #0444 ADD2 LDA #00 SWP #0004 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #0426 ADD2 LDA #00 SWP #007c ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #051d ADD2 LDA #00 SWP #0006 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #03b4 ADD2 LDA #00 SWP #0018 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #0084 ADD2 LDA #00 SWP #0008 ;s-capstem ;tap-is JSR2
+	;font-atlas #0094 ADD2 LDA #00 SWP #0010 ;s-capstem ;tap-is JSR2
 	;font-atlas-16 #1258 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
 	;font-atlas-16 #14d8 ADD2 LDA #00 SWP #0003 ;s-oe ;tap-is JSR2
 	( 8x8 E/F stem orientation: normal-facing stems in the centered
