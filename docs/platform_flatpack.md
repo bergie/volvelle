@@ -76,6 +76,7 @@ Exec=/usr/bin/flatpak run --command=volvelle-host org.volvelle.Shell --app sys/a
 
 `xdg-desktop-portal` validates and writes the `.desktop` file and icon on the host, making the ROM searchable in GNOME Shell, KDE Plasma, and XDG application menus, and automatically removes all dynamic launchers if `org.volvelle.Shell` is uninstalled.
 4. **Minimal WM fallback** — If `org.freedesktop.portal.DynamicLauncher` is absent on the session bus, `volvelle-host` writes the `.desktop` file and PNG icon directly to `$XDG_DATA_HOME/applications/` and `$XDG_DATA_HOME/icons/hicolor/128x128/apps/` using the granted `xdg-data` permissions.
+5. **Idempotent reconciliation from `sys/app/`** — The launcher set is reconciled against the system tree on host start and on every `sys/` change (inotify): missing `.desktop` entries are created, stale ones (ROM bytes or `|0100` metadata changed) are regenerated in place, and orphans whose `sys/app/<id>/` directory disappeared are removed (portal `Delete`/re-`Install` where available, direct file replacement in the fallback path; the host tracks the launcher IDs it created in its data root). Because `sys/` is the synced artifact (Syncthing folders, RRCP spools), a tree that arrives from another machine self-heals its desktop integration on first launch.
 
 ## Repository Layout & Build Workflow
 
@@ -98,10 +99,13 @@ Building and installing locally:
 
 ```sh
 cd platform/linux
+make host       # builds volvelle-host alone with plain cc against system SDL2 — no Flatpak, no D-Bus
 make all        # assembles bundled ROMs and builds Flatpak repo
 make install    # flatpak-builder --user --install --force-clean build org.volvelle.Shell.yml
 
 ```
+
+The host runtime itself never depends on the Flatpak toolchain: `make host` compiles `volvelle-host` and the shared core with a plain POSIX Makefile against system SDL2, MicroFlo, and MicroReticulum — no `flatpak-builder`, no D-Bus session, no portals. The Flatpak manifest consumes the same sources, and the `.desktop` reconciliation above works identically for a non-Flatpak `make host` build (writing directly to `$XDG_DATA_HOME`), so the runtime cannot rot with build-system churn.
 
 ## Testing
 

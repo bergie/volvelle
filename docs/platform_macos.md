@@ -62,13 +62,15 @@ To support terminal-native variants specified by the Volvelle app guidelines (`a
   * **Homebrew Cask** links `Volvelle.app/Contents/MacOS/volvelle-cli` to `$(brew --prefix)/bin/volvelle` (and `volvelle-cli`) via `binary` stanzas.
   * **`.dmg` installs** expose an "Install Command Line Tools…" item in the `Volvelle` application menu that creates a symlink at `/usr/local/bin/volvelle` (or `~/.local/bin/volvelle` if `/usr/local/bin` is not writable) pointing to `Volvelle.app/Contents/MacOS/volvelle-cli`.
 
-* **Per-app CLI shims (`~/.local/bin/<id>`):** When installing a ROM that bundles `<id>-cli.rom` or declares CLI/TUI capability in its `|0100` metadata (or when invoked via `volvelle install --cli <rom>`), `volvelle-host` / `volvelle-cli` writes an executable shim to `~/.local/bin/<id>`:
+* **Per-app CLI shims (`~/.local/bin/<id>`):** When installing a ROM that bundles `<id>-cli.rom` or declares CLI/TUI capability in its `|0100` metadata (or when invoked via `volvelle install --cli <rom>`), `volvelle-host` / `volvelle-cli` writes an executable shim to `~/.local/bin/<id>`. The shim resolves the bundle deterministically — `/Applications/Volvelle.app` first, then `~/Applications/Volvelle.app` — with a plain dotfile override (`~/.volvelle/host`, one path per line) for non-standard installs; no Spotlight queries, no `mdfind`:
 ```sh
 #!/bin/sh
 APP_BIN="/Applications/Volvelle.app/Contents/MacOS/volvelle-cli"
-if [ ! -x "$APP_BIN" ]; then
-  APP_PATH="$(mdfind "kMDItemCFBundleIdentifier == 'org.volvelle.Shell'" | head -n 1)"
-  APP_BIN="$APP_PATH/Contents/MacOS/volvelle-cli"
+if [ ! -x "$APP_BIN" ] && [ -x "$HOME/Applications/Volvelle.app/Contents/MacOS/volvelle-cli" ]; then
+  APP_BIN="$HOME/Applications/Volvelle.app/Contents/MacOS/volvelle-cli"
+fi
+if [ -f "$HOME/.volvelle/host" ]; then
+  APP_BIN="$(head -n 1 "$HOME/.volvelle/host")"
 fi
 exec "$APP_BIN" --app edit "$@"
 
@@ -83,7 +85,7 @@ In v1, `MicroReticulum` and the Varvara Console transport contract (`app.md` §7
 
 * **Reticulum interfaces (`MicroReticulum`)** — Supports `TCPClientInterface`, `TCPServerInterface`, and `UDPInterface` (including local multicast/broadcast peer discovery on `en0`/`utun*` interfaces) coordinated through the `flock()`-elected transport owner via `rns.sock`.
 * **Console transport requests (`nc <host> <port>`)** — Fulfilled natively inside the host runtime using non-blocking BSD sockets (`getaddrinfo` + `connect` / `SOCK_DGRAM`), never spawning `/bin/sh` or `/usr/bin/nc`. Socket connect, close, and error states map directly onto the `0x15` and `0x16` Console status bytes.
-* **Deferred hardware transports** — USB-Serial LoRa TNCs (`IOKit` / `/dev/cu.usbmodem*`) and BLE Reticulum (`CoreBluetooth` Nordic UART Service) are out of scope for v1; any serial or BLE device-attachment verb in the Console transport grammar immediately reports the standard unavailable/error status byte (`0x16`) until those backends are added.
+* **Deferred hardware transports (serial first)** — When hardware backends are added, USB-Serial LoRa TNCs come first and stay dependency-free: `/dev/cu.*` devices (`/dev/cu.usbmodem*`, `/dev/cu.usbserial*`, `/dev/cu.wchusbserial*`) are plain POSIX BSD device files driven with `termios` on file descriptors — the same code path as Linux and Android, with no `IOKit` or `CoreBluetooth` linkage in `volvelle-host` or `volvelle-cli`. BLE Reticulum (`CoreBluetooth` Nordic UART Service) is layered behind serial under the same transport contract. Until then, any serial or BLE device-attachment verb in the Console transport grammar immediately reports the standard unavailable/error status byte (`0x16`).
 
 ## Creating Spotlight & Dock Launchers (`~/Applications/Volvelle/`)
 
@@ -102,7 +104,8 @@ When a user pins or installs a ROM inside Volvelle (from `launcher.rom`, an RRCP
 
 
 The executable stub invokes `open -b org.volvelle.Shell --args --app sys/app/<id>/<id>.rom` (or executes `Volvelle.app/Contents/MacOS/volvelle-host` directly with `ARGV0` set so macOS displays `<Name>` in the menu bar and Dock).
-3. **Register with Launch Services** — Calls `LSRegisterURL()` on the newly created bundle so Spotlight, Finder, and Launchpad index the ROM immediately without requiring a logout, and removes the trampoline (and any `~/.local/bin/<id>` shim) cleanly if the ROM is uninstalled from Volvelle.
+3. **Register with Launch Services** — Calls `LSRegisterURL()` on the newly created bundle so Spotlight, Finder, and Launchpad index the ROM immediately without requiring a logout.
+4. **Reconcile idempotently from `sys/app/`** — On every host launch and `sys/` change notification (kqueue / FSEvents), `volvelle-host` reconciles `~/Applications/Volvelle/` and `~/.local/bin/` against the system tree: missing trampolines and shims are created, stale ones (ROM bytes or `|0100` metadata changed) are regenerated in place, and orphans whose `sys/app/<id>/` directory disappeared are removed — `LSRegisterURL()` runs only for created or changed bundles. Because `sys/` is the synced artifact (Syncthing folders, RRCP spools), a tree that arrives from another Mac self-heals its Spotlight/Dock/Terminal integration on first launch; no machine-specific state is involved.
 
 ## Renderer Abstraction (SDL2 Now, Native Cocoa/Metal Later)
 
@@ -153,5 +156,5 @@ make dmg        # creates compressed Volvelle.dmg (and signs/notarizes when SIGN
 ## Testing
 
 * `platform/macos/test/bundle.test.mjs` — Validates `Volvelle.app/Contents/Info.plist` (`plutil -lint`), UTI and `volvelle://` URL scheme declarations, universal Mach-O slice architectures (`lipo -info` on both `volvelle-host` and `volvelle-cli`), `otool -L` verification that `volvelle-cli` links no AppKit/SDL2 frameworks, and `rom_meta.c` tag `83` `.icns` pixel parity against known ROM metadata blocks.
-* `platform/macos/test/host.test.mjs` — Runs `volvelle-host` headlessly (`SDL_VIDEODRIVER=dummy`) to verify `.rom` argument launch, `volvelle://` deep-link `open` file generation, `--app` single-ROM mode (`Option+Esc` restart-on-halt), `flock()` transport election across two instances, TCP/UDP Console transport sockets, and `~/Applications/Volvelle/<Name>.app` trampoline creation.
-* `platform/macos/test/cli.test.mjs` — Spawns `volvelle-cli` attached to a pseudo-terminal (`pty`) to verify `Screen/width == 0` headless detection, `SIGWINCH` resize delivery, dual-artifact (`<id>-cli.rom` vs `<id>.rom`) resolution, CWD file argument mounting, `~/.local/bin/<id>` shim generation, and `flock()` socket sharing with `volvelle-host`.
+* `platform/macos/test/host.test.mjs` — Runs `volvelle-host` headlessly (`SDL_VIDEODRIVER=dummy`) to verify `.rom` argument launch, `volvelle://` deep-link `open` file generation, `--app` single-ROM mode (`Option+Esc` restart-on-halt), `flock()` transport election across two instances, TCP/UDP Console transport sockets, and idempotent `~/Applications/Volvelle/<Name>.app` trampoline reconciliation.
+* `platform/macos/test/cli.test.mjs` — Spawns `volvelle-cli` attached to a pseudo-terminal (`pty`) to verify `Screen/width == 0` headless detection, `SIGWINCH` resize delivery, dual-artifact (`<id>-cli.rom` vs `<id>.rom`) resolution, CWD file argument mounting, `~/.local/bin/<id>` shim generation (deterministic bundle paths + `~/.volvelle/host` override), and `flock()` socket sharing with `volvelle-host`.
