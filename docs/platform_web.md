@@ -1,8 +1,8 @@
-# Single-ROM PWAs
+# Volvelle & Single-ROM Apps on the Web
 
-*How to turn one Varvara ROM into an installable, self-contained [progressive web app](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps).*
+*How to run the Volvelle shell or a single Varvara ROM as an installable [progressive web app](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps) in any modern browser.*
 
-The Volvelle web platform ships two PWA setups:
+Browsers have no cross-app shared filesystem, so — like Android — the web supports two packaging modes:
 
 | Setup | What it is | Where |
 | --- | --- | --- |

@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Layer:** Ships and cools **with the Volvelle platform** (`100K`) — not utility bundles (`128K`), `utility.md`
-* **Targets:** All Volvelle hosts with a system tree (`sys/`): T-Deck Max firmware, `volvelle-host` (`platform_flatpack.md`), Android shell (`platform_android.md`), web full shell (`pwa.md`)
+* **Targets:** All Volvelle hosts with a system tree (`sys/`): T-Deck Max firmware, `volvelle-host` (`platform_flatpack.md`), Android shell (`platform_android.md`), web full shell (`platform_web.md`)
 
 ## 1. The three ROM tiers
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | **System chrome** | `status`, `launcher`, `lock` | Resident/host-managed VM slots; system tree | Specified in `launcher.md`; never exec'd as foreground apps |
 | **System apps** (this doc) | `net`, `power`, `spool`, `settings` | Platform-shipped under `sys/app/<slug>/`; exec'd into VM #2 via `sys/ctl` | Working root is the system tree itself; persistent settings live in `sys/config/` |
-| **Utilities** | Any bundle per `utility.md` | Own working root `apps/<id>/` (pwa.md OPFS layout); policy-gated `sys/` services | Installed as data, start at `128K`, cool independently |
+| **Utilities** | Any bundle per `utility.md` | Own working root `apps/<id>/` (platform_web.md OPFS layout); policy-gated `sys/` services | Installed as data, start at `128K`, cool independently |
 
 System apps administer the **platform itself** — connectivity, energy, the spool, and the preference remainder. The set is **closed and small**: apps for user workflows are utilities, never system apps, and the four concerns are four ROMs — never a Settings monolith (HIG §1.2). A host may omit a system app whose hardware or service is absent (e.g. no cellular modem); the launcher renders only what is present and `status.rom` hides zone taps to absent apps.
 

@@ -72,7 +72,7 @@ A host-maintained `sys/alert` file (read-only to ROMs) holds the global mode, to
 ## 6. Attention Actuator (`sys/buzz`)
 
 * **Platform-defined actuator.** The physical "something important arrived" mechanism is up to the platform: piezo pulses on the T-Deck, speaker tones on desktop/PWA, LED blink, screen flash, or vibration. What is normative is the contract — cadence requests gated by the global mode (§5) — not the hardware. Platforms with no non-visual actuator fulfill requests with a brief visual attention pulse (e.g. an inverted status-strip flash) or no-op; the visual surfaces (§3) always carry the information regardless.
-* **Execution:** the actuator runs on a non-blocking task owned by the host (hardware PWM, Web Audio, vibration API, compositor flash — `pwa.md`); it never blocks a VM or the ingress layer. It is deliberately not the Varvara Audio device (`app.md` §7.7).
+* **Execution:** the actuator runs on a non-blocking task owned by the host (hardware PWM, Web Audio, vibration API, compositor flash — `platform_web.md`); it never blocks a VM or the ingress layer. It is deliberately not the Varvara Audio device (`app.md` §7.7).
 * **ROM requests:** a ROM may request an alert by writing a cadence name (`chime`, `urgent`, `alarm`) to the write-only `sys/buzz` control file; the host honors it only according to the active global mode (§5) and per-contact `alert:` settings.
 * **Cadences** — pulse patterns a platform maps onto its actuator (piezo pulses directly; a speaker tone, LED blink count, or screen-flash repeats of the same count/duration elsewhere):
 
