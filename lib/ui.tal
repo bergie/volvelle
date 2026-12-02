@@ -66,7 +66,10 @@ JMP2r
 		ui/calc-viewport
 		#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&vp-ok
-	.ui-zp/toast-ttl LDZ #00 EQU ?&no-toast
+	( keep the ttl under the zero test: EQU consumes its operands, and
+  the decrement below needs the surviving copy — ui/toast's ttl is
+  frame-counted per tick, HIG §2.5 toast persistence )
+	.ui-zp/toast-ttl LDZ DUP #00 EQU ?&no-toast
 		#01 SUB DUP .ui-zp/toast-ttl STZ
 		#00 NEQ ?&no-toast
 		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
@@ -89,9 +92,11 @@ JMP2r
 		ui/list-rows-redraw
 		!&clear-dirty
 	&full-draw
+	( a full draw repaints the paper over everything, so the widget pass
+  must always follow it — a chrome-only dirty (toast set or expired)
+  otherwise wipes the canvas and leaves it blank: app.md §6 discipline )
 	ui/draw-bg
-	.ui-zp/dirty LDZ #02 AND #00 EQU ?&clear-dirty
-		ui/draw-widgets
+	ui/draw-widgets
 	( fixed hairline separating content from the bottom bar/hint row —
 	  drawn after the widget pass so content tiles cannot erase it;
 	  separators are fixed lines, dotted lines are only for inputs )
@@ -923,7 +928,9 @@ JMP2r
 		,&loop-kv-save JMP
 
 	&flush
-	POP2 POP2r
+	( reached with an empty wst: the loop-head JCN popped its own flag,
+  and form* waits on the return stack — so only the RST pop here )
+	POP2r
 	,&ptr LDR2 ;kv-buf SUB2 .File/length DEO2
 	;kv-buf .File/write DEO2
 JMP2r
