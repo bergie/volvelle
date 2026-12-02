@@ -21,7 +21,7 @@ These traditions serve a **personal system**, and the platform stance follows fr
 
 Volvelle is a **personal computing system**: one user with a small, hand-curated installed set — not an app store of competing products. Names therefore describe the **function**, plainly and generically: `calculator`, `edit`, `reader`, `phone`, `mail`, `logbook`, `weather`, plus the system ROMs `launcher`, `status`, `lock`. Branding, invented product names, metaphor stacks, and cutesy in-jokes are rejected (a cellular client is `phone`, not `dial`; the lock screen is `lock`, not `rest`; a text editor is `edit`, not a brand). Uniqueness across an ecosystem is explicitly not a goal — if two installed tools ever do the same job, the user removes one; the set stays small enough that names never need to discriminate.
 
-* Slugs match `^[a-z0-9-]{1,10}$`; human-facing titles come from the ROM's metadata block (§8) and may use proper casing and spaces (`Calculator`, `LXMF Mail`).
+* Slugs match `^[a-z0-9-]{1,10}$`; human-facing titles come from the ROM's metadata block (§8) and may use proper casing and spaces (`Calculator`, `Mail`).
 * Distinct first letters are a nice-to-have for type-to-filter speed, never a goal — with a dozen installed apps the first keystroke rarely needs to discriminate.
 * Third-party ROMs may name themselves however they like; `launcher.rom` renders their metadata titles verbatim and flags ROMs lacking the Volvelle platform degree.
 
