@@ -5,7 +5,8 @@
 // SendPacket / ReceivePacket / AcceptLink see the same links.
 
 // @ts-check
-import { Destination, DestType } from '../../../vendor/rns/vendor/core/src/core/destination.js'
+import { Destination } from '../../../vendor/rns/vendor/core/src/core/destination.js'
+import { DestType } from '../../../vendor/rns/vendor/core/src/core/packet.js'
 import { Link } from '../../../vendor/rns/vendor/core/src/transport/link.js'
 import { errorFromException } from '../../lib/err.js'
 import { parseHex, hexFrom, resolveRns, takeSlot, freeSlot } from '../../lib/rns-env.js'

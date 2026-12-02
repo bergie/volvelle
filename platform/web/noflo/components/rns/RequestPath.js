@@ -68,8 +68,8 @@ export function getComponent(env) {
 				}
 				return {}
 			}
-			const hops = typeof transport.recallPathHops === 'function'
-				? /** @type {number} */ (transport.recallPathHops(hash) ?? 0)
+			const hops = typeof transport.hopsTo === 'function'
+				? /** @type {number} */ (transport.hopsTo(hash) ?? 0)
 				: 0
 			return { hops, resolved: hexFrom(hash), layer: LAYER_PATH }
 		}

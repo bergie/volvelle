@@ -4,7 +4,8 @@
 // (docs/components.md section 5).
 
 // @ts-check
-import { Destination, DestType } from '../../../vendor/rns/vendor/core/src/core/destination.js'
+import { Destination } from '../../../vendor/rns/vendor/core/src/core/destination.js'
+import { DestType } from '../../../vendor/rns/vendor/core/src/core/packet.js'
 import { errorFromException } from '../../lib/err.js'
 import { resolveRns } from '../../lib/rns-env.js'
 import { Component } from '../../lib/noflo.js'
@@ -46,8 +47,7 @@ export function getComponent(env) {
 			if (!destination || destinationAspect !== aspect) {
 				destination = await Destination.IN(`volvelle.${aspect}`, DestType.SINGLE, identity, rns)
 				destinationAspect = aspect
-				if (nodeName) destination.setAppData(nodeName)
-				rns.transport.bindLocalDestination(destination)
+				if (nodeName) destination.appData = new TextEncoder().encode(nodeName)
 				rns.registerDestination(destination)
 			}
 			await destination.announce()

@@ -2,6 +2,11 @@
 // Node tests for the RNS transport adapter (js/rns.js): offline engine boot,
 // durable identity across boots, KV storage adapter round trips. The live
 // gateway (wss://cloud.lille-oe.de) is exercised manually, not in the suite.
+//
+// Tests disable RNS 1.6.0 announce stamping (TransportCore.STAMP_DESTINATIONS)
+// process-wide: the default WebCrypto stamp miner takes minutes per announce
+// at the production cost, which no component test should pay. The web shell
+// keeps the engine default (stamping on).
 
 // @ts-check
 import test from 'node:test'
@@ -15,6 +20,10 @@ import {
 	rnsStorageFromFs,
 	identityKeyAdapter,
 } from '../js/rns.js'
+import { startHostGraph, stopHostGraph } from '../noflo/lib/runtime.js'
+import { TransportCore } from '../vendor/rns/vendor/core/src/transport/transport.js'
+
+TransportCore.STAMP_DESTINATIONS = false
 
 test('gatewayUrl prefers overrides, then localStorage, then the default', () => {
 	assert.equal(gatewayUrl('wss://example.org'), 'wss://example.org')
@@ -57,4 +66,25 @@ test('identityKeyAdapter refuses to lose an existing key silently', async () => 
 	await adapter.saveKey(new Uint8Array(64).fill(7))
 	const loaded = await adapter.loadKey()
 	assert.equal(loaded?.length, 64)
+})
+
+test('rns/* verb components register and announce over the offline engine', async () => {
+	const fs = new MemoryFs()
+	const rns = bootRns({ fs, gatewayUrl: null })
+	const graph = {
+		properties: { name: 'announce-smoke' },
+		nodes: [{ id: 'ann', component: 'rns/Announce' }],
+		inits: [{ data: null, target: { id: 'ann', port: 'trigger' } }],
+	}
+	const network = await startHostGraph(graph, { fs, rns })
+	// the announced destination lands in the engine's local destination table
+	const { rns: engine } = await rns
+	const hasLocalDest = async () => {
+		const local = [.../** @type {any} */ (engine.transport).localDestinations.keys()]
+		return local.some((hash) => typeof hash === 'string' && hash.length === 32)
+	}
+	for (let i = 0; i < 50 && !(await hasLocalDest()); i++) await new Promise((r) => setImmediate(r))
+	assert.ok(await hasLocalDest(), 'a destination registered')
+	await stopHostGraph(network)
+	await (await rns).rns.stop()
 })

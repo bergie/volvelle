@@ -60,6 +60,11 @@ import { getComponent as formatRecord } from './components/format/Record.js'
 import { getComponent as formatTable } from './components/format/Table.js'
 
 // Host-environment components: factories take the env object (fs port).
+import { getComponent as rnsAnnounce } from './components/rns/Announce.js'
+import { getComponent as rnsListenAnnounces } from './components/rns/ListenAnnounces.js'
+import { getComponent as rnsRequestPath } from './components/rns/RequestPath.js'
+import { getComponent as rnsDialLink } from './components/rns/DialLink.js'
+
 import { getComponent as storageReadKv } from './components/storage/ReadKV.js'
 import { getComponent as storageWriteKv } from './components/storage/WriteKV.js'
 import { getComponent as storageDeleteKv } from './components/storage/DeleteKV.js'
@@ -139,6 +144,10 @@ export function componentsWithEnv(env) {
 		'mailbox/Publish': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxPublish(env)),
 		'mailbox/ReadBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxReadBlob(env)),
 		'mailbox/WriteBlob': /** @type {() => import('./lib/noflo.js').Component} */ (() => mailboxWriteBlob(env)),
+		'rns/Announce': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsAnnounce(env)),
+		'rns/ListenAnnounces': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsListenAnnounces(env)),
+		'rns/RequestPath': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsRequestPath(env)),
+		'rns/DialLink': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsDialLink(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
 		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),

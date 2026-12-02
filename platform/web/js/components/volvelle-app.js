@@ -32,20 +32,23 @@ export class VolvelleApp extends HTMLElement {
     if (this.persistable) await this.opfs.load(this.fs)
     // host-level RNS: identity + engine + gateway WebSocket. Boots in the
     // background — an unreachable gateway leaves the shell fully usable.
-    bootRns({ fs: asFsPort(this.fs) })
+    // The promise stays on the element: host graphs (rns/* components) share
+    // the same engine via the runner env.
+    this.rnsReady = bootRns({ fs: asFsPort(this.fs) })
       .then(({ identity, gateway }) => {
         this.rnsIdentity = identity
         console.log(`volvelle: rns identity ${identityHash(identity)}${gateway ? ` via ${gateway}` : ' (offline)'}`)
       })
       .catch((error) => console.warn('volvelle: rns boot failed', error))
+    const rnsEnv = { rns: this.rnsReady }
     if (this.romId) {
       await this.installSingle()
-      this.launchRom(this.romId)
+      this.launchRom(this.romId, rnsEnv)
       return
     }
     await this.installBundled()
     this.statusRom = await this.loadStatusRom()
-    this.launchRom('launcher')
+    this.launchRom('launcher', rnsEnv)
   }
 
   // The dual-VM host's status strip ROM (VM #1): full-shell only — per-app
@@ -148,7 +151,7 @@ export class VolvelleApp extends HTMLElement {
     if (this.persistable) await this.opfs.persist(this.fs)
   }
 
-  async launchRom(id) {
+  async launchRom(id, rnsEnv = {}) {
     const bytes = this.fs.read(`apps/${id}/${id}.rom`)
     if (!bytes) {
       if (this.romId) {
@@ -167,17 +170,18 @@ export class VolvelleApp extends HTMLElement {
       this.fs.write('apps/status/status.txt', new TextEncoder().encode(`ctx:${id}\n`))
     }
     this.runner = document.createElement('volvelle-runner')
-    this.runner.addEventListener('exit', () => this.launchRom(this.romId ?? 'launcher'))
+    this.runner.addEventListener('exit', () => this.launchRom(this.romId ?? 'launcher', rnsEnv))
     // app switching only exists in the full shell; a single-ROM app ignores
     // the `launch` contract (the runner still consumes the file)
     if (!this.romId) {
-      this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id))
+      this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id, rnsEnv))
     }
     this.main.replaceChildren(this.runner)
     await this.runner.run(bytes, `apps/${id}`, {
       fs: this.fs,
       opfs: this.opfs,
       persistable: this.persistable,
+      rns: rnsEnv.rns,
       chrome: this.statusRom && !this.romId ? { rom: this.statusRom, workdir: 'apps/status' } : null
     })
     if (this.statusRom && !this.romId) this.runner.wakeChrome()
@@ -206,7 +210,7 @@ export class VolvelleApp extends HTMLElement {
         this.runner = null
         const node = document.createElement('volvelle-runner')
         this.main.replaceChildren(node)
-        node.run(event.detail.bytes, '', { fs: this.fs, opfs: this.opfs, persistable: this.persistable })
+        node.run(event.detail.bytes, '', { fs: this.fs, opfs: this.opfs, persistable: this.persistable, rns: this.rnsReady })
       })
     }
     this.main.replaceChildren(this.launcher)
