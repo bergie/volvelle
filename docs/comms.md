@@ -11,7 +11,7 @@
 
 1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
 2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
-3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody.
+3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody. The cryptographic suite is a host/Factotum concern (`factotum-like.md` §4): post-quantum or hybrid variants, when adopted, change hosts and bridge nodes — never ROM binaries, the VM, or the plain-text storage formats.
 4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `W` (bulk) grade queues and wait in shore/boat custody until an unmetered window is active — broadband, or a sneakernet courier (a USB stick riding a mail run or marina visit; the ultimate bulk bearer, `utility.md` §7.6), while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
 
 The comms stack follows the [Zen of Reticulum](https://reticulum.network/manual/zen.html): no center, cryptographic proof over institutional trust, and store-and-forward as the primary mode of existence rather than a fallback.
@@ -42,7 +42,7 @@ END:VCARD
 ```
 
 * **Routes:** `IMPP;TYPE=<proto>` lines — `lxmf:<hash>`, `sms:`, `ap:`, `xmpp:`, `matrix:`, `meshtastic:!id`, `irc:nick@server` — plus `TEL`, `EMAIL`, and `X-WINLINK:<callsign>` for telephony, mail, and Winlink radio. Route order is the vCard `PREF` parameter (1 = first choice); the optional `X-LABEL` parameter names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling (§4.3).
-* **Identity:** `X-RNS-IDENTITY:<32-hex>` — Reticulum identity hash for Factotum/Dacar resolution and RRCP peer lookup.
+* **Identity:** `X-RNS-IDENTITY:<32-hex>` — Reticulum identity hash for Factotum/Dacar resolution and RRCP peer lookup. An opaque name carrying no algorithm: future post-quantum Reticulum identities change host resolution, never this vCard property.
 * **Alert policy:** `X-VOLVELLE-ALERT:vip | trigger | mute` (default `trigger`) — per-contact attention policy, consumed by the notifications urgency normalization and global alert modes (`notifications.md` §4–§5).
 
 ### 2.2 Compiled Uxn Lookup Table (`contacts/index.tsv`)
@@ -256,7 +256,7 @@ System alerts, async shore job completions, and vessel telemetry warnings use **
 
 * **Reticulum aspect:** `volvelle.notify`, registered on the user's Factotum identity, protected by a strict allowlist of the user's own nodes, boat Pi, and shore server.
 * **Transport:** carried as a `0` (flash) or `A` (priority) RRCP bundle (`schema: notify/volvelle`) rather than via external LXMF Propagation Nodes.
-* **Local unpacking:** upon receiving a valid `volvelle.notify` bundle (or emitting a local plumber delegation event, §6.3), the host ingress layer verifies the Ed25519 signature, decrypts with Factotum, and writes a platform notification file — `level`, `source`, `title`, `action` keys — into `notify/new/<seq>.msg` (`notifications.md` §2):
+* **Local unpacking:** upon receiving a valid `volvelle.notify` bundle (or emitting a local plumber delegation event, §6.3), the host ingress layer verifies the sender signature (the algorithm follows the envelope's self-declared format and is resolved host-side by Factotum, `factotum-like.md` §4), decrypts with Factotum, and writes a platform notification file — `level`, `source`, `title`, `action` keys — into `notify/new/<seq>.msg` (`notifications.md` §2):
 
 ```text
 schema: platform/notify

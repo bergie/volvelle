@@ -34,7 +34,7 @@ No RMS gateway response on 7102.5 kHz USB after 3 retries.
 * **`source`** (required): originating node slug or ROM id.
 * **`title`** (required): one-line subject, ASCII-sanitized for strip rendering.
 * **`action`** (optional): open-request parameters for deep linking (`app.md` §7.6, `launcher.md` §2.8) — `key=value` pairs such as `to=mail path=mail/winlink/new/...`; `level: error` vessel alerts commonly carry `to=buzz` style cues instead (producer's choice; unknown keys ignored).
-* Remote-origin notifications must be **signature-verified by the host** (Factotum, `factotum-like.md`) before they are written; local producers (plumber delegation failures, custody events) are inherently trusted.
+* Remote-origin notifications must be **signature-verified by the host** (Factotum, `factotum-like.md`) before they are written; local producers (plumber delegation failures, custody events) are inherently trusted. Verification algorithms follow the envelope's declared format and are resolved host-side by Factotum (`factotum-like.md` §4) — never by ROM code.
 
 ## 3. Surfaces
 

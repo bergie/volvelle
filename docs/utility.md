@@ -79,7 +79,7 @@ Follow this order. Keep the person's attention on the problem.
 11. **Small screen first:** `320x240` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`app.md` §3.4).
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
 13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
-14. **No keys and no cryptography in the ROM or graphs.** Signing, verification, sealing, unsealing, and capability attenuation go through Factotum (§7.14), gated by provenance.
+14. **No keys and no cryptography in the ROM or graphs.** Signing, verification, sealing, unsealing, and capability attenuation go through Factotum (§7.14), gated by provenance. This boundary is also the platform's crypto-agility story: the suite lives in the host Factotum and can change — post-quantum or hybrid variants arrive as new registry protos (`factotum-like.md` §4) — while ROMs, graphs, and the VM stay frozen.
 15. **No system audio.** ROMs make no input/UI sounds (HIG §2.2). Alerts ride the host attention actuator (`notifications.md` §6 — piezo, speaker, LED, screen flash per platform); deliberate audio (players, voice apps, games) drives host-side playback through working-directory contracts, ships a sound on/off option, and goes quiet in the global `silent` mode (`app.md` §7.7) — the Varvara Audio device is not part of the Volvelle app surface.
 
 ## 6 Stack and repository
@@ -316,8 +316,8 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - One host Factotum keystore and policy engine with **two native frontends**:
   1. **ROM frontend (`factotum/` VFS):** Synthetic directory (`ctl`, `clone`, `<sid>/ctl`, `<sid>/data`) over Varvara's File device.
   2. **Host graph frontend (`factotum/*` platform components):** Audited components (`factotum/Sign`, `factotum/Verify`, `factotum/Seal`, `factotum/Unseal`, `factotum/Attenuate`) calling the Factotum engine in memory over typed ports.
-- Supports `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads). `kosync` is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3).
-- Signed bundle manifests declare `rom_sha256`, `graphs_sha256`, `schemas_sha256`, `version=<degree>K`, and `needs=`.
+- Implements the Factotum proto registry (`factotum-like.md` §4): the required trio — `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), and `lxmf-paper` (`seal`/`unseal` — including self-sealed `index.lxm` and sent copies for encrypted-at-rest LXMF threads) — plus any registered post-quantum or hybrid protos the host adopts. The suite evolves host-side only; ROMs keep requesting protos by name and never see key material or algorithm details. `kosync` is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3).
+- Signed bundle manifests declare `rom_sha256`, `graphs_sha256`, `schemas_sha256`, `version=<degree>K`, `sig-algo=` (the manifest signature's algorithm ID, required from day one), and `needs=` (registry proto names).
 
 ### 7.15 File formats
 
@@ -344,9 +344,9 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 10 Identity, access, and Reticulum
 
-- **Identity:** X25519 + Ed25519 keypair (16-byte hash), one identity per app install by default; deliberate announces only — presence is a deliberate act, and the user chooses when, how often, and to whom to announce ([Zen of Reticulum](https://reticulum.network/manual/zen.html), Announcing Presence). Host keystore is the single root of identity backing both `factotum/` and `reticulum`/`lxmf` adapters.
+- **Identity:** X25519 + Ed25519 keypair (16-byte hash), one identity per app install by default; deliberate announces only — presence is a deliberate act, and the user chooses when, how often, and to whom to announce ([Zen of Reticulum](https://reticulum.network/manual/zen.html), Announcing Presence). Host keystore is the single root of identity backing both `factotum/` and `reticulum`/`lxmf` adapters. The identity suite is a host concern: future post-quantum or hybrid Reticulum identities land as new Factotum protos and host keystore versions, and the 16-byte identity hash stays an opaque name for ROMs and stored formats — no ROM or file format change is needed.
 - **No sideloading concept:** bundles are pure data (§4) and run from wherever the user puts them, however they arrived; any app-browsing/installing interface is a convenience, never a gate. Policy and provenance protect the user from third-party software and external parties — never the owner from their own machine (`factotum-like.md` §1).
-- **Browser identity:** IndexedDB with `navigator.storage.persist()` and mandatory PBKDF2 + AES-GCM / 64-byte raw backup.
+- **Browser identity:** IndexedDB with `navigator.storage.persist()` and mandatory PBKDF2 + AES-GCM / 64-byte raw backup. The backup blob is a host-versioned keystore artifact, never a ROM-visible format: a future post-quantum or hybrid identity suite changes the host backup handler, never ROM code or interchange formats.
 - **Dacar access control:** Host identity is root trust anchor (`admin` on `<utility-id>:*`); 32-byte random privacy salt; persisted hybrid logical clock; provenance record gates directory mounts, `spool/ctl` routes, and Factotum sessions.
 - **Pairing (`v1`):** Companion CLI prints `claim=<code> host=<destination-hash>` (80+ bits entropy, Crockford base32, 10m TTL); entered on ROM pairing screen into a single `spool/out/` `pair` message deleted immediately on read.
 - **Connectivity labels (toast / status strip):** `[ STANDALONE ]`, `[ OFFLINE ]`, `[ GATEWAY ]`, `[ HEARD ]`, `[ PATH ]`, `[ LINK ]`, `[ DENIED ]`.
@@ -376,7 +376,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 13 Assumptions (A1–A42)
 
-- `A1`–`A38`: Carried forward as refined for `100K` (`A16` `SPEC_VERSION` = `100K`, `A22` working root + `spool/`, `A26` durable `spool/out/` + RAM write-back overlay on T-Deck, `A30` `app.md` at `100K`, `A33` signed bundle manifest covering ROM + graphs + `needs=`).
+- `A1`–`A38`: Carried forward as refined for `100K` (`A16` `SPEC_VERSION` = `100K`, `A22` working root + `spool/`, `A26` durable `spool/out/` + RAM write-back overlay on T-Deck, `A30` `app.md` at `100K`, `A33` signed bundle manifest covering ROM + graphs + `needs=` + `sig-algo=`).
 - `A39`: Multi-account isolation under `<working-root>/<account-id>/` + `accounts.tsv`.
 - `A40`: Read-only `spool/ctl` advertises routes and link status; absence indicates `[ STANDALONE ]`.
 - `A41`: Host graphs access Factotum via in-memory `factotum/*` platform components, never OS FUSE/VFS mounts.

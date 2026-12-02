@@ -222,7 +222,7 @@ Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usa
 |---|---|
 | Working-directory files only (bare Varvara) | The core loop — read, browse, draft, compose, edit — plus locally queued jobs |
 | `spool/ctl` | Async host adapters and mesh delivery, routes and link status (`utility.md` §7.6) |
-| `factotum/` | Signatures, seals, capability attenuation (`factotum-like.md`) |
+| `factotum/` | Signatures, seals, capability attenuation (`factotum-like.md`) — protos requested by registry name, crypto bytes opaque to the ROM |
 | `sys/` tree | Plumb dispatch, font-scale signal, system telemetry (`launcher.md` §2) |
 | Console exec extension | Direct byte-stream transports (§7.3) |
 

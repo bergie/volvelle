@@ -60,7 +60,7 @@ tasks/
 
 ### Multi-user Dacar access model
 
-Each directory corresponds to an independent RRCP folder manifest signed by its contributing Factotum principals and authorized via Dacar capability tokens:
+Each directory corresponds to an independent RRCP folder manifest signed by its contributing Factotum principals and authorized via Dacar capability tokens (signatures and tokens carry explicit algorithm IDs per the Factotum registry, `factotum-like.md` §4):
 
 | Scope pattern | Sync targets | Dacar capability | Conflict policy |
 |---|---|---|---|

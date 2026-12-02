@@ -61,7 +61,7 @@ Optional `Key: Value` metadata lines a ROM may embed in its metadata block:
 
 ## P3 — `proto=kosync` (KOReader Sync authentication)
 
-*Owning specification: `factotum-like.md` §4 (protocol modules). Status: draft, unimplemented — **DO NOT BUILD AGAINST IT.***
+*Owning specification: `factotum-like.md` §4 (protocol modules & algorithm registry). Status: draft, unimplemented — **DO NOT BUILD AGAINST IT.***
 
 **THIS PROPOSAL IS AN UNIMPLEMENTED DRAFT.** As specified below, the auth token is returned to the ROM via ctl status, which contradicts the Zero Secret Exposure principle (`factotum-like.md` §1). The intended direction is a native kosync-over-Reticulum design — reading progress synchronized between the user's own devices over LXMF/RRCP, with all credentials staying in the host keystore — but until that design lands, proto=kosync is not part of the required protocol set (`factotum-like.md` §4).
 
@@ -72,3 +72,18 @@ Role: auth
  * data input: 0 bytes.
  * data output: 0 bytes.
  * ctl status after read: ok user=<kosync_username> key=<32-hex-md5-auth-token>\n (or err cap-denied\n).
+
+## P4 — Post-quantum & hybrid Factotum protos
+
+*Owning specification: `factotum-like.md` §4 (protocol modules & algorithm registry). Status: proposed, unimplemented — the registry, the manifest `sig-algo=` field, and the algorithm-ID rules are normative from `100K` (`factotum-like.md` §2.2, §7); the post-quantum and hybrid suites themselves are not.*
+
+Motivation: the [NSA advisory urging an immediate transition to post-quantum cryptography](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) (and the broader CNSA 2.0 timeline) makes harvest-now-decrypt-later a planning reality for a platform whose devices sail for years between reflash windows. Volvelle's answer is structural rather than algorithmic: ROMs and the VM are frozen, the crypto suite lives in the host Factotum (`factotum-like.md` §1 Host-Side Crypto Agility), and every Volvelle-defined format that stores key material, signatures, or ciphertexts already carries an algorithm ID (`sig-algo=` manifests, §2.2) — so adopting this proposal registers suites, it does not retrofit formats.
+
+Scope, when adopted:
+
+* **Signing:** an `ml-dsa` proto ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), e.g. ML-DSA-65) for ROM release manifests and Dacar chains, landing first as a hybrid `ed25519+ml-dsa` composite — hybrid manifests carry parallel signatures and hosts verify both; classic-only manifests remain acceptable during a transition window each host policy defines, then hybrid-only.
+* **Sealing:** an ML-KEM ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) based paper-message proto once LXMF/Reticulum define a post-quantum paper format; until then sealing stays `lxmf-paper`, whose packets are self-describing.
+* **Migration rules:** a frozen ROM keeps requesting `ed25519` forever — the classic trio remains Required for the life of the platform; Dacar tokens gain hybrid key-algorithm IDs in-token (no format fork); hosts upgrade Factotum, never ROMs.
+* **Reticulum dependency:** RNS link cryptography is upstream's to evolve; Volvelle binds to whatever suites Reticulum ships via new registry protos, never by redefining `lxmf-paper` or `dacar`.
+
+Nothing here is buildable yet: concrete parameter sets, proto names, and hybrid verification ordering land when Reticulum's post-quantum direction and the CNSA 2.0 selections stabilize. The day-one guarantee — algorithm IDs in every crypto-bearing format, agility host-side — is already in the specifications.

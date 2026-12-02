@@ -147,7 +147,7 @@ Folder-sync conventions for rrcp/ScanTree and rrcp/ApplyDelta, normative for bot
 | factotum/Unseal | user (Str) | packet (Bytes) | payload (Bytes), src (Str, 32-hex), error (Bytes) | Unseals an lxm:// URI or raw paper packet, emitting the decrypted payload and verified source hash. |
 | factotum/Attenuate | cap (Bytes), scope (Str), expires (Int), audience (Str) | attenuate (Bang) | token (Bytes), error (Bytes) | Derives a narrower Dacar capability token from the launcher-bound capability (proto=dacar role=attenuate). |
 
-factotum/* components call the host Factotum engine in memory over typed ports (D20, A41); Dacar chain verification stays with dacar/Authorize. kosync is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3).
+factotum/* components call the host Factotum engine in memory over typed ports (D20, A41); Dacar chain verification stays with dacar/Authorize. kosync is deferred pending a native kosync-over-Reticulum design ([proposals.md](proposals.md) P3). The byte lengths in these signatures (32 B digest, 64 B signature, 64-hex public keys) are pinned by the proto registry (`factotum-like.md` §4): post-quantum or hybrid suites arrive as new registered protos with their own components — these audited contracts never silently change meaning.
 7. Persistence & Clock (storage/*, clock/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
