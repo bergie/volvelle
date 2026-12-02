@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0035 ;tap-plan JSR2
+	#0036 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -67,7 +67,8 @@
   0x3b4 row 4 = 0x18 + mono ( 0x84 row 4 = 0x10 (std geometry), std )
   0x94 row 4 = 0x10 (mirrors '(') )
 	;font-atlas #045a ADD2 LDA #00 SWP #0022 ;s-bowl ;tap-is JSR2
-	;font-atlas-mono #0444 ADD2 LDA #00 SWP #0004 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #0444 ADD2 LDA #00 SWP #0002 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #051c ADD2 LDA #00 SWP #0002 ;s-capstem ;tap-is JSR2
 	;font-atlas-mono #0426 ADD2 LDA #00 SWP #007c ;s-capstem ;tap-is JSR2
 	;font-atlas-mono #051d ADD2 LDA #00 SWP #0006 ;s-capstem ;tap-is JSR2
 	;font-atlas-mono #03b4 ADD2 LDA #00 SWP #0018 ;s-capstem ;tap-is JSR2
