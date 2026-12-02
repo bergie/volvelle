@@ -4,7 +4,7 @@ How Volvelle's bitmap fonts are produced, where each artifact lives, and how to 
 
 ## Layout
 
-- `fonts/` — every first-party font artifact: the hand-tuned `8×8` Compact cut (`scripts/atkinson-8x8.py`, emitting `atkinson-8x8.tal`, `atkinson-mono-8x8.tal`, `atkinson.uf1`, `atkinson-mono.uf1` — the uf1 companions and the 8×8 atlases share one design) and the hand-tuned `16×16` cut (`scripts/atkinson-16x16.py`, emitting `atkinson.uf2`, `atkinson-mono.uf2` — the uf2 pair resolves the same Compact letterforms onto the doubled grid), the TTF-cut HIG-cell atlases (`atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companions cut from TTFs (`atkinson.uf3`, `atkinson-mono.uf3`, `ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
+- `fonts/` — every first-party font artifact: the hand-tuned `8×8` Compact cut (`scripts/atkinson-8x8.py`, emitting `atkinson-8x8.tal`, `atkinson-mono-8x8.tal`, `atkinson.uf1`, `atkinson-mono.uf1` — the uf1 companions and the 8×8 atlases share one design) and its scaled companions (`scripts/atkinson-16x16.py` emitting `atkinson.uf2`, `atkinson-mono.uf2` onto the doubled grid; `scripts/atkinson-24x24.py` emitting `atkinson.uf3`, `atkinson-mono.uf3` onto the tripled grid), the TTF-cut HIG-cell atlases (`atkinson-8x16.tal`, `atkinson-16x24.tal` and `-mono` variants, `ceva-16x16.tal`), the UFX companions cut from TTFs (`ceva.uf2/uf3`), the companion raster sources for non-HIG geometries (`atkinson-16x16.tal`, `atkinson-24x24.tal`, `ceva-24x24.tal`), and the bundle `fonts/volvelle-fonts.tal`.
 - `vendor/fonts/` — third-party source TTFs ([Atkinson Hyperlegible](https://en.wikipedia.org/wiki/Atkinson_Hyperlegible) and c-base Ceva) plus their license files (SIL OFL 1.1). Every atlas except the hand-tuned `8×8` cut must be reproducible from these.
 - The **Volvelle Nordic set** (`Ä Å Æ É Ö Ø Ü ß ä å æ é ö ø ü`, docs/hig.md 4.1) rides along every artifact: UFX companions carry the letters at their raw Latin-1 codes; ROM atlases append a 96-byte slot table for codes `0xa0-0xff` plus the glyph block after the solid tile, and `lib/ui.tal` draws through it (slot `0` renders `?`). Unsupported Latin-1 codes add nothing.
 
@@ -20,14 +20,14 @@ UFX companions (for hosts that composite text themselves) exist only in the cano
 
 The `8×8` Compact step is the one hand-tuned cut: `scripts/atkinson-8x8.py` holds the glyph art as reviewable ASCII (cap height 7 in rows 0-6, x-height 5 in rows 2-6, baseline row 6, descenders row 7 — the cell economy every working ecosystem uf1 uses, and the large x-height Atkinson Hyperlegible itself is drawn with) and emits both uf1 companions plus the two `8×8` ROM atlases in one run. `--preview` renders sample composites without writing.
 
-The `uf2` pair is hand-tuned from the same design: `scripts/atkinson-16x16.py` imports the Compact glyph art and resolves it onto the doubled `16×16` grid (cap 14 in rows 0-13, x-height 10 in rows 4-13, baseline row 13, descenders rows 14-15), slimming the doubled 2px stems back to the corpus-standard single pixel while preserving crossbars, serifs and rounded corners; per-glyph hand corrections land in its `OVERRIDES` table. It emits both uf2 companions in one run; `--preview` renders sample composites without writing.
+The `uf2` and `uf3` pairs are hand-tuned from the same design: `scripts/atkinson-16x16.py` resolves the Compact glyph art onto the doubled `16×16` grid (cap 14 in rows 0-13, x-height 10 in rows 4-13, baseline row 13, descenders rows 14-15), slimming the doubled 2px stems back to the corpus-standard single pixel; `scripts/atkinson-24x24.py` resolves it onto the tripled `24×24` grid (cap 21 in rows 0-20, x-height 15 in rows 6-20, baseline row 20, descenders rows 21-23), slimming tripled stems to the corpus-standard 2 px. Both preserve crossbars, serifs and rounded corners while slimming, and carry the Volvelle accented capitals fully inside the cell (compressed dots over an x-height-sized cap — the em-24 TTF cut clipped them); per-glyph hand corrections land in each script's `OVERRIDES` table. Each emits both companions in one run; `--preview` renders sample composites without writing.
 
 `scripts/ttf-to-atlas.py <font.ttf> <out.tal> <W>x<H> [em]` writes the half-major atlas and, when the cell has a canonical UFX shape, a sibling `.ufN` (size stripped from the stem; `--ufx-dir` to redirect it):
 
 ```
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-8x16.tal 8x16 12
 python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-16x16.tal 16x16 15 --pen-origin --baseline 13 --slim-stems 1 --ufx-dir /tmp
-python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-24x24.tal 24x24 24 --pen-origin --baseline 19 --slim-stems 2 --ufx-dir fonts
+python3 scripts/ttf-to-atlas.py vendor/fonts/AtkinsonHyperlegibleNext-Regular.ttf fonts/atkinson-24x24.tal 24x24 24 --pen-origin --baseline 20 --slim-stems 2 --ufx-dir /tmp
 ```
 
 Rasterizer modes (`--mode`):
@@ -46,9 +46,9 @@ python3 scripts/ttf-to-atlas.py vendor/fonts/ceva-c2.ttf fonts/ceva-24x24.tal 24
 
 `--pen-origin` draws glyphs at their natural bearing instead of centering them in the cell; use it for proportional UFX companions so the width byte equals the advance. Centered (default) is correct for fixed-pitch ROM atlases.
 
-`--baseline N` pins the baseline to cell row N instead of drawing from the cell top, letting an em whose `ascent + descent` exceeds the cell use it fully (ink outside the cell clips, Kare-corpus style). The shipped companion cut uses it: `uf3` at em 24 with baseline 19 (cap 17, x-height 12). Without the flag the script keeps enforcing `ascent + descent ≤ cell height`.
+`--baseline N` pins the baseline to cell row N instead of drawing from the cell top, letting an em whose `ascent + descent` exceeds the cell use it fully (ink outside the cell clips, Kare-corpus style). The shipped `16×16`/`24×24` ROM-atlas cuts use it (em 15 with baseline 13, em 24 with baseline 20); the UFX companions are hand-tuned (see above) and fit the whole set — accents included — inside the cell. Without the flag the script keeps enforcing `ascent + descent ≤ cell height`.
 
-`--slim-stems N` (mono/ss modes) normalizes vertical stems wider than N px down to N px, keeping the highest-ink column and preserving crossbars, serifs and curves. Atkinson Hyperlegible's stems are ~8.5% of em, which sits on the 1px/2px binarization boundary at small sizes — hinted and supersampled renders both phase-split into mixed weights (thick `i`/`j` next to thin `l`). The shipped `uf3` cut slims to 2 px; the `16×16` ROM atlas slims to 1 px. The uf2 companions are hand-tuned (see above), not TTF cuts.
+`--slim-stems N` (mono/ss modes) normalizes vertical stems wider than N px down to N px, keeping the highest-ink column and preserving crossbars, serifs and curves. Atkinson Hyperlegible's stems are ~8.5% of em, which sits on the 1px/2px binarization boundary at small sizes — hinted and supersampled renders both phase-split into mixed weights (thick `i`/`j` next to thin `l`). The shipped `16×16` ROM atlas slims to 1 px, the `24×24` atlas to 2 px. The uf1/uf2/uf3 companions are hand-tuned (see above), not TTF cuts.
 
 ## Bundle and tests
 
