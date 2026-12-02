@@ -21,7 +21,8 @@ and symmetric.
 The art below is the reviewable source (docs/fonts.md: per-glyph hand
 corrections land in an OVERRIDES table). OVERRIDES patches
 fonts/atkinson-8x16.tal; MONO_OVERRIDES (the bowl subset shared by both
-cuts) patches fonts/atkinson-mono-8x16.tal.
+cuts) patches fonts/atkinson-mono-8x16.tal. Keys may be ASCII codes or
+Nordic letters (addressed through the atlas slot table).
 
 Usage: python3 scripts/atkinson-8x16-overrides.py
        [fonts/atkinson-8x16.tal] [fonts/atkinson-mono-8x16.tal]
@@ -29,6 +30,25 @@ Run after scripts/ttf-to-atlas.py regenerates the atlases. Idempotent.
 """
 import sys
 from pathlib import Path
+
+# Volvelle Nordic set (docs/hig.md 4.1), canonical slot order — keep in
+# sync with the generators (ttf-to-atlas.py / atkinson-8x8.py).
+NORDIC_CODES = {"Ä": 0xC4, "Å": 0xC5, "Æ": 0xC6, "É": 0xC9, "Ö": 0xD6, "Ø": 0xD8,
+                "Ü": 0xDC, "ß": 0xDF, "ä": 0xE4, "å": 0xE5, "æ": 0xE6, "é": 0xE9,
+                "ö": 0xF6, "ø": 0xF8, "ü": 0xFC}
+NORDIC_ORDER = "ÄÅÆÉÖØÜßäåæéöøü"
+
+
+def record_index(ch: str) -> int:
+    """Glyph record index (16-byte hex lines from the top) for an override
+    key: ASCII codes map straight onto the glyph block; Nordic letters sit
+    after the solid tile and the 96-byte slot table (6 records at this
+    stride), in NORDIC_ORDER."""
+    code = ord(ch)
+    if 0x20 <= code <= 0x7E:
+        return code - 0x20
+    slot = NORDIC_ORDER.index(ch) + 1
+    return 95 + 1 + 96 // 16 + (slot - 1)
 
 OVERRIDES: dict[str, list[str]] = {
     "%": [
@@ -362,9 +382,50 @@ OVERRIDES: dict[str, list[str]] = {
 }
 
 # The Mono cut shares the bowl-bump artifact (its hinted O/G render with
-# the same c0/c2 rows) but not the wide-glyph clipping, so only the two
-# capitals are patched there — its own clean lowercase stays untouched.
-MONO_OVERRIDES = {ch: OVERRIDES[ch] for ch in "OG"}
+# the same c0/c2 rows) but not the wide-glyph clipping, so only the bowl
+# glyphs are patched there — its own clean lowercase stays untouched.
+# Ö's bowl rows are O's hinted rows plus a diaeresis, so it carries the
+# identical c2 bump; Ø is O plus the slash stroke, whose col-3 pixel at
+# the bump row must survive the repair (c2 -> 42 keeps slash: d2 -> 52).
+MONO_OVERRIDES = {
+    **{ch: OVERRIDES[ch] for ch in "OG"},
+    "Ö": [
+        "........",
+        "........",
+        "..#.#...",
+        "........",
+        "..####..",
+        ".#...##.",
+        ".#....#.",
+        ".#....#.",
+        ".#....#.",
+        ".#....#.",
+        ".#...##.",
+        "..####..",
+        "........",
+        "........",
+        "........",
+        "........",
+    ],
+    "Ø": [
+        "........",
+        "........",
+        "........",
+        "........",
+        "..#####.",
+        ".#...#..",
+        ".#...##.",
+        ".#..#.#.",
+        ".#.#..#.",
+        ".##...#.",
+        ".#...##.",
+        ".#####..",
+        "........",
+        "........",
+        "........",
+        "........",
+    ],
+}
 
 
 def patch(path: Path, overrides: dict[str, list[str]]) -> int:
@@ -394,8 +455,7 @@ def patch(path: Path, overrides: dict[str, list[str]]) -> int:
         return out
     changed = 0
     for ch, rows in overrides.items():
-        code = ord(ch)
-        idx = records[code - 0x20]
+        idx = records[record_index(ch)]
         nb = " ".join(f"{b:02x}" for b in to_bytes(rows))
         old = lines[idx]
         lines[idx] = " " + nb

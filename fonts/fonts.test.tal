@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0020 ;tap-plan JSR2
+	#0022 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -44,6 +44,10 @@
 	;font-atlas #02f8 ADD2 LDA #00 SWP #0042 ;s-bowl ;tap-is JSR2
 	;font-atlas-mono #02f8 ADD2 LDA #00 SWP #0042 ;s-bowl ;tap-is JSR2
 	;font-atlas #04f8 ADD2 LDA #00 SWP #0044 ;s-bowl ;tap-is JSR2
+	( Nordic bowls in the mono cut carry the same hinted bump: Ö row 8
+  at 0x6a8 = 0x42, Ø row 8 at 0x6b8 = 0x52 (slash pixel kept) )
+	;font-atlas-mono #06a8 ADD2 LDA #00 SWP #0042 ;s-bowl ;tap-is JSR2
+	;font-atlas-mono #06b8 ADD2 LDA #00 SWP #0052 ;s-bowl ;tap-is JSR2
 	( 16x24 half-major: row 6 left byte = stem 0x18 )
 	;font-atlas-16 #0786 ADD2 LDA #00 SWP #0018 ;s-h16 ;tap-is JSR2
 	( 16x24 crossbar row 11: left 0x1f, right 0xf8 )
