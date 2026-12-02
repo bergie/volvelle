@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0026 ;tap-plan JSR2
+	#002e ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -60,7 +60,7 @@
 	;font-atlas-8 #0358 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
 	;font-atlas-8 #03ca ADD2 LDA #00 SWP #0038 ;s-oe ;tap-is JSR2
 	;font-atlas #0658 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
-	;font-atlas #0735 ADD2 LDA #00 SWP #003c ;s-oe ;tap-is JSR2
+	;font-atlas #0736 ADD2 LDA #00 SWP #003a ;s-oe ;tap-is JSR2
 	;font-atlas-16 #1258 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
 	;font-atlas-16 #14d8 ADD2 LDA #00 SWP #0003 ;s-oe ;tap-is JSR2
 	( 8x8 E/F stem orientation: normal-facing stems in the centered
@@ -73,6 +73,18 @@
 	;font-atlas #0438 ADD2 LDA #00 SWP #0040 ;s-bowl ;tap-is JSR2
 	;font-atlas #0439 ADD2 LDA #00 SWP #0040 ;s-bowl ;tap-is JSR2
 	;font-atlas #033a ADD2 LDA #00 SWP #0044 ;s-bowl ;tap-is JSR2
+	( mono stem/serif repairs: 'E' 0x45 row 5 at 0x255 = 0x40 (1px stem),
+  'I' 0x49 row 4 at 0x294 = 0x38 (centered serif), 'i' 0x69 row 11 at
+  0x49b = 0x10 (crossbar gone), '1' 0x31 row 11 at 0x11b = 0x08 (no
+  base bar), 'o' 0x6f row 7 at 0x4f7 = 0x42 (straight walls) )
+	;font-atlas-mono #0255 ADD2 LDA #00 SWP #0040 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #0294 ADD2 LDA #00 SWP #0038 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #049b ADD2 LDA #00 SWP #0010 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #011b ADD2 LDA #00 SWP #0008 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono #04f7 ADD2 LDA #00 SWP #0042 ;s-bowl ;tap-is JSR2
+	( nordic wall repairs: std ø realigned to the x-height band with
+  clean 1px walls, std Ø 0x6b0 row 5 = 0x42 (straight shoulders) )
+	;font-atlas #06b5 ADD2 LDA #00 SWP #0042 ;s-bowl ;tap-is JSR2
 
 	;tap-done JSR2
 BRK
