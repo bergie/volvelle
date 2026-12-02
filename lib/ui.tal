@@ -1432,11 +1432,10 @@ JMP2r
 		;font-atlas-mono-8 ;ui/mono-font STA2
 		#0008 ;ui/stride STA2
 		#08 .ui-zp/cell-w STZ
-		( the compact step keeps the standard 16px grid — spacing and
-		  hit geometry identical to standard — and swaps in the
-		  hand-tuned 8x8 glyph cut: hig 4.2 )
-		#10 .ui-zp/cell-h STZ
-		#10 .ui-zp/widget-h STZ
+		( the compact step is the hig 40x30 dense grid: 8px rows for
+		  everything — the keyboard-first tier, no touch minimum )
+		#08 .ui-zp/cell-h STZ
+		#08 .ui-zp/widget-h STZ
 		#01 .ui-zp/inter STZ
 	!&ss-done
 	&ss-1 POP

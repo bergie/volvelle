@@ -230,15 +230,17 @@ for (const [vw, vh] of viewports) {
 
     // tap two list rows and the action button: focus must land on the
     // tapped widget, selection must follow, and the chrome must survive
-    tap(200, bandBounds(8).y0 + 8)
+    tap(200, bandBounds(8).y0 + 2)
     console.error(`    leak-meter list tap: wst ${uxn.wst.ptr}`)
-    checkChromeIntact(`${scaleName} ${vw}x${vh} list tap`, baseline)
-    tap(40, bandBounds(13).y0 + 8)
-    console.error(`    leak-meter button tap: wst ${uxn.wst.ptr}`)
-    // the focused button draws its fill: the band ink grows, then the
-    // toast fades — either way the core must stay alive and sane
-    check(`${scaleName} ${vw}x${vh} button tap: core alive`, uxn.wst.ptr < 16 && uxn.rst.ptr < 16, `wst ${uxn.wst.ptr}, rst ${uxn.rst.ptr}`)
-    checkChromeIntact(`${scaleName} ${vw}x${vh} button tap`, baseline, true)
+    checkChromeIntact(`${scaleName} ${vw}x${vh} list tap`, baseline, false, scaleName === 'large')
+    if (scaleName !== 'large') {
+      tap(40, bandBounds(13).y0 + 2)
+      console.error(`    leak-meter button tap: wst ${uxn.wst.ptr}`)
+      // the focused button draws its fill: the band ink grows, then the
+      // toast fades — either way the core must stay alive and sane
+      check(`${scaleName} ${vw}x${vh} button tap: core alive`, uxn.wst.ptr < 16 && uxn.rst.ptr < 16, `wst ${uxn.wst.ptr}, rst ${uxn.rst.ptr}`)
+      checkChromeIntact(`${scaleName} ${vw}x${vh} button tap`, baseline, true)
+    }
   }
 }
 

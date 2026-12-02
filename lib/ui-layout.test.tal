@@ -1,0 +1,151 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Layout invariant test for lib/ui.tal: walks the form at every zoom
+  step and viewport size, asserting the list cap stays bounded by the
+  next widget's band (the sibling-overflow regression class) and the
+  tick completes cleanly.
+  Run via the pi-uxn harness: uxn_test lib/ui-layout.test.tal )
+
+|00 @System &vector $2 &wst $1 &rst $1 &pad $4 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|90 @Mouse &vector $2 &x $2 &y $2 &state $1 &pad $3 &scrollx $2 &scrolly $2
+|80 @Controller &vector $2 &button $1 &key $1
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0050 @ui-zp
+	&form* $2
+	&focus* $2
+	&title* $2
+	&hints* $2
+	&toast* $2
+	&toast-ttl $1
+	&dirty $1
+	&scroll-y $2
+	&off-x $2
+	&off-y $2
+	&ptr-down $1
+	&ptr-hold $1
+	&ptr-drag $1
+	&down-x* $2
+	&down-y* $2
+	&last-y* $2
+	&ctx-open $1
+	&font-scale $1
+	&cell-w $1
+	&cell-h $1
+	&widget-h $1
+	&inter $1
+
+|0100
+	;tap-init JSR2
+	#000c ;tap-plan JSR2
+
+	#0000 ;title ;hints ;ui/init JSR2
+
+	( scale 0 compact, 320x240 )
+	#00 ui/set-scale
+	#0140 .Screen/width DEO2
+	#00f0 .Screen/height DEO2
+	#03 ui/mark-dirty ui/tick
+	;tap-mark JSR2 ;check-cap JSR2 ;tap-check JSR2
+	;tap-mark JSR2 ;check-clean JSR2 ;tap-check JSR2
+
+	( scale 1 standard, 508x374 )
+	#01 ui/set-scale
+	#01fc .Screen/width DEO2
+	#0176 .Screen/height DEO2
+	#03 ui/mark-dirty ui/tick
+	;tap-mark JSR2 ;check-cap JSR2 ;tap-check JSR2
+	;tap-mark JSR2 ;check-clean JSR2 ;tap-check JSR2
+
+	( scale 2 large, 1016x749 )
+	#02 ui/set-scale
+	#03f8 .Screen/width DEO2
+	#02ed .Screen/height DEO2
+	#03 ui/mark-dirty ui/tick
+	;tap-mark JSR2 ;check-cap JSR2 ;tap-check JSR2
+	;tap-mark JSR2 ;check-clean JSR2 ;tap-check JSR2
+
+	( arrow-scroll the list at standard, re-check the invariants )
+	#01 ui/set-scale
+	#0140 .Screen/width DEO2
+	#00f0 .Screen/height DEO2
+	#03 ui/mark-dirty ui/tick
+	#14 .Controller/key DEO ui/on-key
+	#14 .Controller/key DEO ui/on-key
+	#14 .Controller/key DEO ui/on-key
+	;tap-mark JSR2 ;check-cap JSR2 ;tap-check JSR2
+	;tap-mark JSR2 ;check-clean JSR2 ;tap-check JSR2
+
+	( tap the list: selection must follow without derailing the walk )
+	#00 .ui-zp/scroll-y STZ2
+	#03 ui/mark-dirty ui/tick
+	;tap-mark JSR2 ;check-cap JSR2 ;tap-check JSR2
+
+	;tap-done JSR2
+BRK
+
+( check-cap: the list cap must stay within the sibling band and at
+  least 1 so the list renders. pushes the pass byte for tap-check. )
+@check-cap ( -- flag )
+	.ui/tl-cap LDZ
+	.ui/tl-nxt LDZ
+	.ui/tl-wrow LDZ
+	( nxt - wrow: the sibling band in grid rows )
+	SWP SUB #01 SUB
+	( cap <= band? )
+	GTH #01 EQU
+	( the cap must also render: >= 1 )
+	.ui/tl-cap LDZ #00 GTH
+	AND
+JMP2r
+
+( check-clean: the tick completed — the dirty flag cleared. )
+@check-clean ( -- flag )
+	.ui-zp/dirty LDZ #00 EQU
+JMP2r
+
+( --- the widget form, mirroring the gallery layout --- )
+( descriptors: 12-byte records; rows 1-5 inputs, 6+8 headers,
+  7 list, 12 hdr-actions, 13 buttons )
+@title "Volvelle 20 "Test 00
+@hints 00
+@buf-text "Hello 20 "Uxn! 00 $0e
+@lbl-toggle "Enable 20 "Sync 00
+@opt-theme "Theme: 20 "Day 00 "Night 00
+@val-toggle 01
+@val-select 00
+@val-number 002a
+@lim-number 0000 0064
+@hdr-a "Header 20 "A 00
+@hdr-b "Header 20 "B 00
+@val-list 08 00 =items =flags
+@items
+	"Item 20 "1 00 "Item 20 "2 00 "Item 20 "3 00
+	"Item 20 "4 00 "Item 20 "5 00 "Item 20 "6 00
+	"Item 20 "7 00 "Item 20 "8 00 00
+@flags 00 00 00 00 00 00 00 00 00
+@btn-a "One 00
+@btn-b "Two 00
+
+( the descriptor table: 12-byte records, 00 terminator )
+@form
+	01 01 00 28 =hdr-a 0000 0000 0000
+	@w-text 02 02 01 26 =buf-text 0000 0000 0000
+	03 03 01 26 =val-toggle =lbl-toggle 0000 0000
+	04 04 01 26 =val-select =opt-theme 0000 0000
+	05 05 01 26 =val-number =lim-number 0000 0000
+	01 06 00 28 =hdr-a 0000 0000 0000
+	07 07 00 28 =hdr-b 0000 0000 0000
+	@w-list 08 08 01 26 =val-list 0000 0000 0000
+	01 09 00 28 =hdr-b 0000 0000 0000
+	06 0a 01 09 =btn-a 0000 0000 0000
+	06 0b 01 07 =btn-b 0000 0000 0000
+	00
+
+( host callback stubs: lib/ui.tal references these )
+@on-save JMP2r
+
+( --- includes --- )
+~tap.tal
+~ui.tal

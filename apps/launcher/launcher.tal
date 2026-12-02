@@ -55,11 +55,8 @@
 	( request 320x240, then trust what we read back )
 	#0140 .Screen/width DEO2
 	#00f0 .Screen/height DEO2
-	( HIG day polarity: 0 paper, 1 primary ink, 2 hairline, 3 accent )
-	#f0a4 .System/r DEO2
-	#f0a4 .System/g DEO2
-	#f0a4 .System/b DEO2
-	load-theme
+	( theme: the user's .theme wins; HIG day/night built-ins otherwise )
+	theme/load
 	( the frame vector stays registered; ui/tick returns immediately )
 	( unless something is dirty )
 	;on-frame .Screen/vector DEO2
@@ -72,18 +69,6 @@
 	;w-list ui/focus
 BRK
 
-@load-theme ( -> )
-	;str-theme .File/name DEO2
-	#0006 .File/length DEO2
-	;theme-buf .File/read DEO2
-	.File/success DEI2 #0006 EQU2 ?&lt-apply
-	JMP2r
-	&lt-apply
-	;theme-buf LDA2 .System/r DEO2
-	;theme-buf INC2 LDA2 .System/g DEO2
-	;theme-buf #0002 ADD2 LDA2 .System/b DEO2
-JMP2r
-
 @on-frame ( -> )
 	ui/tick
 BRK
@@ -94,6 +79,8 @@ JMP2r
 
 @on-key ( -> )
 	.Controller/key DEI
+	( Alt+I: Day/Night polarity flip, hig §3 )
+	DUP #69 EQU .Controller/button DEI #02 AND AND ?&k-theme
 	DUP #00 EQU ?&k-nav
 	DUP #1b EQU ?&k-esc
 	DUP #0d EQU ?&k-enter
@@ -127,6 +114,11 @@ JMP2r
 	;buf-filter INC2 LDA INC ;buf-filter INC2 STA
 	apps-rebuild
 	#02 ui/mark-dirty
+	BRK
+
+	&k-theme
+	POP
+	theme/flip
 	BRK
 
 	&k-ignore
@@ -220,8 +212,6 @@ JMP2r
 	00
 
 @hints-str "type 20 20 "enter 20 "open 20 20 "esc 20 "exit 00
-@str-theme ".theme 00
-@theme-buf $6
 @str-plumb "plumb 00
 
 @meta
@@ -235,6 +225,7 @@ JMP2r
 	57 0064 ( Volvelle platform 100K )
 
 ~../../lib/ui.tal
+~../../lib/theme.tal
 ~lib/apps.tal
 ~lib/meta.tal
 ~lib/str.tal
