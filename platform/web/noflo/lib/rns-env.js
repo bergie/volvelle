@@ -14,6 +14,9 @@ export const LINK_SLOT_COUNT = 4
 /** The host service destination aspect (docs/components.md rns/Announce default). */
 export const DEFAULT_ASPECT = 'fbp.runtime'
 
+/** Where rns/BackupIdentity records that the key was exported. */
+export const BACKUP_MARKER = '.rns/backup'
+
 /**
  * host-link capabilities marker (utility.md §11, §7.13): the first DATA packet
  * on an established link carries context NONE and payload starting with 0x02;

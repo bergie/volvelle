@@ -91,7 +91,7 @@ export function getComponent(env) {
 		}
 		return run()
 			.then((result) => output.sendDone(result))
-			.catch((error) => output.done(errorFromException(/** @type {Error} */ (error), 'rns/RequestPath')))
+			.catch((error) => output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rns/RequestPath') }))
 	})
 
 	return c

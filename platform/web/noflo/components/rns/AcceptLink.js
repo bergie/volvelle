@@ -87,7 +87,7 @@ export function getComponent(env) {
 				}
 				return {}
 			}
-			return run().then(() => output.done()).catch((error) => output.done(errorFromException(/** @type {Error} */ (error), 'rns/AcceptLink')))
+			return run().then(() => output.done()).catch((error) => output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rns/AcceptLink') }))
 		}
 		output.done()
 	})

@@ -43,7 +43,8 @@ export function errorEnvelope(code, source, message) {
 }
 
 /**
- * Wrap an Error into a standard envelope.
+ * Wrap an Error into a standard envelope. An `error.code` number property
+ * (set via `Object.assign`) takes precedence over the generic default.
  *
  * @param {Error} error
  * @param {string} source component id
@@ -51,5 +52,6 @@ export function errorEnvelope(code, source, message) {
  * @returns {[number, string, string]}
  */
 export function errorFromException(error, source, code = ERR_GENERIC) {
-	return errorEnvelope(code, source, error.message)
+	const resolved = typeof /** @type {any} */ (error)?.code === 'number' ? /** @type {any} */ (error).code : code
+	return errorEnvelope(resolved, source, error.message)
 }

@@ -99,7 +99,7 @@ export function getComponent(env) {
 			}
 			return dial()
 				.then((result) => output.sendDone(result))
-				.catch((error) => output.done(errorFromException(/** @type {Error} */ (error), 'rns/DialLink')))
+				.catch((error) => output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rns/DialLink') }))
 		}
 		if (input.hasData('poll')) {
 			input.getData('poll')

@@ -37,7 +37,7 @@ export function getComponent(env) {
 			output.send({ link: next.slot, peerHash: next.peerHash, data: next.data })
 			output.done()
 		} catch (error) {
-			output.done(errorFromException(/** @type {Error} */ (error), 'rns/ReceivePacket'))
+			output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rns/ReceivePacket') })
 		}
 	})
 

@@ -117,7 +117,7 @@ export function getComponent(env) {
 			if (heard) result.heard = heard
 			return result
 		}
-		return run().then((result) => output.sendDone(result)).catch((error) => output.done(errorFromException(/** @type {Error} */ (error), 'rns/ListenAnnounces')))
+		return run().then((result) => output.sendDone(result)).catch((error) => output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rns/ListenAnnounces') }))
 	})
 
 	return c

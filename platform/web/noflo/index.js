@@ -67,6 +67,8 @@ import { getComponent as rnsDialLink } from './components/rns/DialLink.js'
 import { getComponent as rnsAcceptLink } from './components/rns/AcceptLink.js'
 import { getComponent as rnsSendPacket } from './components/rns/SendPacket.js'
 import { getComponent as rnsReceivePacket } from './components/rns/ReceivePacket.js'
+import { getComponent as rnsLoadIdentity } from './components/rns/LoadIdentity.js'
+import { getComponent as rnsBackupIdentity } from './components/rns/BackupIdentity.js'
 
 import { getComponent as storageReadKv } from './components/storage/ReadKV.js'
 import { getComponent as storageWriteKv } from './components/storage/WriteKV.js'
@@ -154,6 +156,8 @@ export function componentsWithEnv(env) {
 		'rns/AcceptLink': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsAcceptLink(env)),
 		'rns/SendPacket': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsSendPacket(env)),
 		'rns/ReceivePacket': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsReceivePacket(env)),
+		'rns/LoadIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsLoadIdentity(env)),
+		'rns/BackupIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsBackupIdentity(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
 		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
