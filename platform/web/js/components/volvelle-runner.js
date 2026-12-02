@@ -49,7 +49,7 @@ export class VolvelleRunner extends HTMLElement {
     // host graph: bundles ship graphs/host.json in their working directory;
     // boot it beside the ROM (fs rooted at the app prefix), standalone ROMs
     // run without one
-    startAppHostGraph(env.fs, { workdir, rns: env.rns }).then((handle) => {
+    startAppHostGraph(env.fs, { workdir, rns: env.rns, factotum: env.factotum }).then((handle) => {
       this.hostGraph = handle
     })
 

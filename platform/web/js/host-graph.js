@@ -109,10 +109,10 @@ export function removeSpoolCtl(fs) {
  * standalone, per the standalone-first rule).
  *
  * @param {import('./volvelle-fs.js').VolvelleFs} envFs shared host filesystem
- * @param {{ workdir?: string, rns?: Promise<{ rns: object, identity: object }> }} app app working directory (e.g. "apps/edit") and the host RNS engine promise for rns/* components
+ * @param {{ workdir?: string, rns?: Promise<{ rns: object, identity: object }>, factotum?: Promise<object> }} app app working directory (e.g. "apps/edit") and the host RNS/Factotum promises for the environment-bound components
  * @returns {Promise<{ network: import('../vendor/noflo/noflo/src/lib/NoFlo.js').Network, stop: () => Promise<void> } | null>}
  */
-export async function startAppHostGraph(envFs, { workdir = '', rns = null } = {}) {
+export async function startAppHostGraph(envFs, { workdir = '', rns = null, factotum = null } = {}) {
 	const appFs = workdir ? new SubFs(envFs, workdir) : envFs
 	const bytes = appFs.read('graphs/host.json')
 	if (!bytes || bytes.length === 0) return null
@@ -124,7 +124,7 @@ export async function startAppHostGraph(envFs, { workdir = '', rns = null } = {}
 		return null
 	}
 	try {
-		const network = await startHostGraph(graphJson, { fs: asFsPort(appFs), rns })
+		const network = await startHostGraph(graphJson, { fs: asFsPort(appFs), rns, factotum })
 		writeSpoolCtl(asFsPort(appFs))
 		return {
 			network,

@@ -11,6 +11,7 @@ import { OpfsRoot } from '../opfs-fs.js'
 import { parseMetadata, displayName } from '../rom-meta.js'
 import { asFsPort } from '../host-graph.js'
 import { bootRns, identityHash } from '../rns.js'
+import { bootFactotum } from '../factotum.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
@@ -35,12 +36,19 @@ export class VolvelleApp extends HTMLElement {
     // The promise stays on the element: host graphs (rns/* components) share
     // the same engine via the runner env.
     this.rnsReady = bootRns({ fs: asFsPort(this.fs) })
+    this.rnsReady
       .then(({ identity, gateway }) => {
         this.rnsIdentity = identity
         console.log(`volvelle: rns identity ${identityHash(identity)}${gateway ? ` via ${gateway}` : ' (offline)'}`)
       })
       .catch((error) => console.warn('volvelle: rns boot failed', error))
-    const rnsEnv = { rns: this.rnsReady }
+    // the Factotum engine shares the RNS keystore (D20, A41): one identity,
+    // two frontends — host graphs call it in memory via env.factotum
+    this.factotumReady = bootFactotum(this.rnsReady)
+    this.factotumReady
+      .then(() => {})
+      .catch((error) => console.warn('volvelle: factotum boot failed', error))
+    const rnsEnv = { rns: this.rnsReady, factotum: this.factotumReady }
     if (this.romId) {
       await this.installSingle()
       this.launchRom(this.romId, rnsEnv)

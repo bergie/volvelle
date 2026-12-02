@@ -1,0 +1,15 @@
+{
+  "spdx-license-identifier": "EUPL-1.2",
+  "$comment": "Vendored LXMF for the web host's Factotum lxmf-paper proto and the future chat/mail adapters. Sources unpacked from the pinned npm tarball; the only mutation is rewriting '@reticulum/core' imports to the vendored core path. The LXMRouter/propagation pieces are included so the comms ingress can reuse them later without a second vendoring pass.",
+  "packages": [
+    {
+      "name": "@reticulum/lxmf",
+      "version": "0.10.2",
+      "path": "vendor",
+      "license": "EUPL-1.2",
+      "source": "https://registry.npmjs.org/@reticulum/lxmf/-/lxmf-0.10.2.tgz",
+      "sha256": "062a5f3daba7a98fc242a891097f8c166783622bc118254410ab7b27eef586b2",
+      "justification": "LXMF message crypto for the factotum/lxmf-paper proto (seal/unseal, paper URIs) and the comms ingress adapters"
+    }
+  ]
+}

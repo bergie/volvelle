@@ -156,6 +156,14 @@ dacar/Authorize conventions, normative for both variants:
 - **Namespace:** requests and grants are evaluated in the `<utilityId>:<object>` namespace, so grants minted for one utility never authorize another.
 - **Grants:** `grant` carries a Dacar §5.3 signed operation payload; it is verified against the issuer's public key (the host identity itself, or an RNS-learned identity) before ingest, and the store persists after every accepted grant. Verification failures are `denied` envelopes, never silent drops.
 - **Grantee:** `request.grantee` is a 32-hex identity hash or the string `user` (the host identity); anything else is an error with code 2.
+
+factotum/* conventions, normative for both variants:
+
+- **One host engine, two frontends** (D20, A41): the components call the host Factotum engine in memory over `env.factotum`; the ROM's synthetic `factotum/` VFS wraps the same engine's session API. Proto names are the algorithm IDs of the registry (`factotum-like.md` §4) — components request `ed25519` / `dacar` / `lxmf-paper` by name and never see key material or parameter details.
+- **Canonical payload form:** the bytes crossing factotum/Seal and factotum/Unseal are exactly LXMF's canonical msgpack payload (the 4-element `[timestamp, title, content, fields]` array); no side metadata.
+- **Seal resolution:** `dest` is the 32-hex *destination* hash of the recipient's `lxmf.delivery` — resolved through the RNS known-destinations store, so the recipient must have announced. An unknown destination is an error, not a silent queue.
+- **Unseal verification:** the `src` outport carries the verified source hash; `sig=valid` requires the sender's key to be known to the host, `unknown` is reported honestly (the packet still decrypts — authenticity is a separate fact, `factotum-like.md` §4.3).
+- **Attenuation (v1 deviation):** the token is a signed Dacar GRANT operation for the audience over the narrowed scope, issued by the host identity; Dacar's LWW tuples carry no expiry, so `expires` is advisory until Dacar grows TTL semantics (recorded in the work doc).
 7. Persistence & Clock (storage/*, clock/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|

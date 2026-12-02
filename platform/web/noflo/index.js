@@ -72,6 +72,11 @@ import { getComponent as rnsReceiveResource } from './components/rns/ReceiveReso
 import { getComponent as rnsLoadIdentity } from './components/rns/LoadIdentity.js'
 import { getComponent as rnsBackupIdentity } from './components/rns/BackupIdentity.js'
 import { getComponent as dacarAuthorize } from './components/dacar/Authorize.js'
+import { getComponent as factotumSign } from './components/factotum/Sign.js'
+import { getComponent as factotumVerify } from './components/factotum/Verify.js'
+import { getComponent as factotumSeal } from './components/factotum/Seal.js'
+import { getComponent as factotumUnseal } from './components/factotum/Unseal.js'
+import { getComponent as factotumAttenuate } from './components/factotum/Attenuate.js'
 
 import { getComponent as storageReadKv } from './components/storage/ReadKV.js'
 import { getComponent as storageWriteKv } from './components/storage/WriteKV.js'
@@ -164,6 +169,11 @@ export function componentsWithEnv(env) {
 		'rns/LoadIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsLoadIdentity(env)),
 		'rns/BackupIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsBackupIdentity(env)),
 		'dacar/Authorize': /** @type {() => import('./lib/noflo.js').Component} */ (() => dacarAuthorize(env)),
+		'factotum/Sign': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumSign(env)),
+		'factotum/Verify': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumVerify(env)),
+		'factotum/Seal': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumSeal(env)),
+		'factotum/Unseal': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumUnseal(env)),
+		'factotum/Attenuate': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumAttenuate(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
 		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
