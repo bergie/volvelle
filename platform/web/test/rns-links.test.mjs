@@ -155,7 +155,7 @@ test('rns link lifecycle over a loopback pair', async () => {
 	await post(sendB, 'data', new TextEncoder().encode('ping'))
 	await pollUntil(() => sendOut.delivered.length > 0)
 	assert.equal(sendOut.delivered[0], 1)
-	assert.equal(sendOut.error.length, 0)
+	assert.equal(sendOut.error.length, 0, JSON.stringify(sendOut.error))
 
 	// 7. A receives the packet
 	const recvA = loaderA('rns/ReceivePacket')
@@ -205,5 +205,97 @@ test('rns/SendPacket rejects an unopened slot and oversized payloads', async () 
 		inputs: { link: 1, data: new Uint8Array(432) },
 		expect: { error: { envelope: { code: 3, source: 'rns/SendPacket' } } },
 	}, 2000)
+	await pair.stop()
+})
+
+test('rns resource transfer streams blobs over the link', async () => {
+	const pair = await bootPair()
+	const envA = { fs: pair.fsA, rns: pair.a, __envName: 'A' }
+	const envB = { fs: pair.fsB, rns: pair.b, __envName: 'B' }
+	const loaderA = envLoader(envA)
+	const loaderB = envLoader(envB)
+	const hashB = identityHash((await pair.b).identity)
+
+	// A announces, B hears
+	const listenB = loaderB('rns/ListenAnnounces')
+	await post(listenB, 'poll', null)
+	const heardB = capture(listenB, ['peers'])
+	const announceA = loaderA('rns/Announce')
+	await runCase(announceA, { inputs: { trigger: null }, expect: { error: [] } }, 5000)
+	await pollUntil(async () => {
+		await post(listenB, 'poll', null)
+		const lastPeers = /** @type {unknown[]} | undefined */ (heardB.peers.at(-1))
+		if (Array.isArray(lastPeers) && lastPeers.length > 0) return true
+		await runCase(announceA, { inputs: { trigger: null }, expect: { error: [] } }, 5000)
+		return false
+	})
+	const heardHash = /** @type {[string, string][]} */ (heardB.peers.at(-1))[0][0]
+
+	// A accepts before B dials
+	const acceptA = loaderA('rns/AcceptLink')
+	const acceptOut = capture(acceptA, ['link', 'peerHash', 'caps', 'error'])
+	await post(acceptA, 'poll', null)
+
+	// B dials
+	const dialB = loaderB('rns/DialLink')
+	const dialOut = capture(dialB, ['link', 'peerHash', 'error'])
+	await post(dialB, 'destination', heardHash)
+	await post(dialB, 'open', null)
+	await pollUntil(() => dialOut.link.length > 0)
+
+	// B sends a blob as a Resource; the ref travels as resource metadata
+	const payload = new Uint8Array(2048)
+	for (let i = 0; i < payload.length; i++) payload[i] = i % 251
+	pair.fsB.write('blobs/outgoing/report.bin', payload)
+	const sendB = loaderB('rns/SendResource')
+	const sendOut = capture(sendB, ['sentBytes', 'totalBytes', 'done', 'error'])
+	await post(sendB, 'link', 1)
+	await post(sendB, 'ref', 'outgoing/report.bin')
+	// one ref = one transfer: re-posting would stack concurrent transfers
+	await pollUntil(async () => {
+		if (sendOut.done.length > 0 || sendOut.error.length > 0) return true
+		await new Promise((r) => setTimeout(r, 50))
+		return false
+	})
+	assert.equal(sendOut.error.length, 0, JSON.stringify(sendOut.error))
+	assert.equal(sendOut.done[0], 'outgoing/report.bin')
+	assert.equal(sendOut.sentBytes[0], 2048)
+	assert.equal(sendOut.totalBytes[0], 2048)
+
+	// A receives the resource and files it into blobs/
+	const recvA = loaderA('rns/ReceiveResource')
+	const recvOut = capture(recvA, ['link', 'peerHash', 'ref', 'error'])
+	await post(recvA, 'poll', null)
+	await pollUntil(async () => {
+		if (recvOut.ref.length > 0 || recvOut.error.length > 0) return true
+		await post(recvA, 'poll', null)
+		return false
+	})
+	assert.equal(recvOut.error.length, 0)
+	assert.equal(recvOut.link[0], 1)
+	assert.equal(recvOut.peerHash[0], hashB)
+	assert.equal(recvOut.ref[0], 'outgoing/report.bin')
+	const received = pair.fsA.read('blobs/outgoing/report.bin')
+	assert.ok(received, 'blob filed')
+	assert.deepEqual([.../** @type {Uint8Array} */ (received)], [...payload])
+
+	// error paths: missing blob, unsafe ref, no slot
+	const badSend = loaderB('rns/SendResource')
+	await runCase(badSend, {
+		inputs: { link: 1, ref: 'absent.bin' },
+		expect: { error: { envelope: { code: 3, source: 'rns/SendResource' } } },
+	}, 2000)
+	await runCase(loaderB('rns/SendResource'), {
+		inputs: { link: 1, ref: '../escape.bin' },
+		expect: { error: { envelope: { code: 2, source: 'rns/SendResource' } } },
+	}, 2000)
+	await runCase(loaderB('rns/SendResource'), {
+		inputs: { ref: 'orphan.bin' },
+		expect: { error: { envelope: { code: 3, source: 'rns/SendResource' } } },
+	}, 2000)
+
+	// close the link so the establishment watchdogs release
+	await post(dialB, 'close', null)
+	await post(acceptA, 'closeSlot', 1)
 	await pair.stop()
 })

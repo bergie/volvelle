@@ -177,6 +177,69 @@ export function packetBuffer(env) {
 }
 
 const PACKET_BUFFER_CAP = 64
+const RESOURCE_BUFFER_CAP = 4
+
+/** Outgoing resource transfers in flight (the spec's 2-resource bound). */
+export const RESOURCE_SLOT_COUNT = 2
+
+/**
+ * Take one of the host's 2 outgoing resource slots, or -1 when full.
+ *
+ * @param {Record<string, any>} env
+ * @returns {number} slot index 0..1, or -1
+ */
+export function takeResourceSlot(env) {
+	if (!env.rnsResourceSlots) env.rnsResourceSlots = [false, false]
+	for (let i = 0; i < RESOURCE_SLOT_COUNT; i++) {
+		if (!env.rnsResourceSlots[i]) {
+			env.rnsResourceSlots[i] = true
+			return i
+		}
+	}
+	return -1
+}
+
+/**
+ * Free an outgoing resource slot.
+ *
+ * @param {Record<string, any>} env
+ * @param {number} slot index 0..1
+ * @returns {void}
+ */
+export function freeResourceSlot(env, slot) {
+	if (!env.rnsResourceSlots || slot < 0 || slot >= RESOURCE_SLOT_COUNT) return
+	env.rnsResourceSlots[slot] = false
+}
+
+/**
+ * The inbound completed-resource ring buffer (env-wide, capped): every
+ * observed link pushes inbound Resources here as they are advertised;
+ * rns/ReceiveResource awaits each one's completion and files it into
+ * blobs/.
+ *
+ * @param {Record<string, any>} env
+ * @returns {{ slot: number, peerHash: string, resource: any }[]}
+ */
+export function resourceBuffer(env) {
+	if (!env.rnsResourceBuffer) env.rnsResourceBuffer = []
+	return env.rnsResourceBuffer
+}
+
+/**
+ * A blob reference is a relative path segment list without `..` traversal,
+ * mirroring the mailbox blob conventions (components.md §4).
+ *
+ * @param {string} ref
+ * @returns {boolean}
+ */
+export function validateRef(ref) {
+	if (typeof ref !== 'string' || ref.length === 0 || ref.length > 255) return false
+	if (ref.startsWith('/') || ref.endsWith('/')) return false
+	for (const part of ref.split('/')) {
+		if (part === '' || part === '.' || part === '..') return false
+	}
+	return true
+}
 
 /**
  * Attach the env-wide observers to a link slot record: caps exchange on the
@@ -202,6 +265,15 @@ export function observeLink(env, slot, record) {
 		const buffer = packetBuffer(env)
 		buffer.push({ slot, peerHash: record.peerHash, data: payload, received: Date.now() })
 		if (buffer.length > PACKET_BUFFER_CAP) buffer.shift()
+	})
+	record.link.addEventListener('resource', (/** @type {any} */ event) => {
+		const resource = event.detail?.resource
+		if (!resource) return
+		// the event can fire at advertisement time (single-segment resources);
+		// the data settles when the resource completes
+		const buffer = resourceBuffer(env)
+		buffer.push({ slot, peerHash: record.peerHash, resource })
+		if (buffer.length > RESOURCE_BUFFER_CAP) buffer.shift()
 	})
 	record.link.addEventListener('identify', (/** @type {any} */ event) => {
 		const identity = event.detail?.identity

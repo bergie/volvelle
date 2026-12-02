@@ -67,6 +67,8 @@ import { getComponent as rnsDialLink } from './components/rns/DialLink.js'
 import { getComponent as rnsAcceptLink } from './components/rns/AcceptLink.js'
 import { getComponent as rnsSendPacket } from './components/rns/SendPacket.js'
 import { getComponent as rnsReceivePacket } from './components/rns/ReceivePacket.js'
+import { getComponent as rnsSendResource } from './components/rns/SendResource.js'
+import { getComponent as rnsReceiveResource } from './components/rns/ReceiveResource.js'
 import { getComponent as rnsLoadIdentity } from './components/rns/LoadIdentity.js'
 import { getComponent as rnsBackupIdentity } from './components/rns/BackupIdentity.js'
 
@@ -156,6 +158,8 @@ export function componentsWithEnv(env) {
 		'rns/AcceptLink': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsAcceptLink(env)),
 		'rns/SendPacket': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsSendPacket(env)),
 		'rns/ReceivePacket': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsReceivePacket(env)),
+		'rns/SendResource': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsSendResource(env)),
+		'rns/ReceiveResource': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsReceiveResource(env)),
 		'rns/LoadIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsLoadIdentity(env)),
 		'rns/BackupIdentity': /** @type {() => import('./lib/noflo.js').Component} */ (() => rnsBackupIdentity(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
