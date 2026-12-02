@@ -9,11 +9,23 @@ right side (m loses its middle stem, M/W lose their outer strokes).
 This step patches those 14 glyphs with complete letterforms derived
 from the Atkinson Hyperlegible Mono em-12 cut — the same family at the
 same metrics, whose advances all fit the cell — keeping the Next
-letterforms everywhere else. The art below is the reviewable source
-(docs/fonts.md: per-glyph hand corrections land in an OVERRIDES table).
+letterforms everywhere else.
 
-Usage: python3 scripts/atkinson-8x16-overrides.py [fonts/atkinson-8x16.tal]
-Run after scripts/ttf-to-atlas.py regenerates the atlas. Idempotent.
+Both 8x16 cuts also get FreeType mono-hinting repairs: at em 12 the
+hinted render pokes a single pixel out of the left edge of every round
+bowl at its widest row (O and G in both atlases; the lowercase o d g q
+bowls only in the Next cut — the Mono cut's lowercase is clean). The
+bump rows are pulled back onto the bowl curve so the bowls read smooth
+and symmetric.
+
+The art below is the reviewable source (docs/fonts.md: per-glyph hand
+corrections land in an OVERRIDES table). OVERRIDES patches
+fonts/atkinson-8x16.tal; MONO_OVERRIDES (the bowl subset shared by both
+cuts) patches fonts/atkinson-mono-8x16.tal.
+
+Usage: python3 scripts/atkinson-8x16-overrides.py
+       [fonts/atkinson-8x16.tal] [fonts/atkinson-mono-8x16.tal]
+Run after scripts/ttf-to-atlas.py regenerates the atlases. Idempotent.
 """
 import sys
 from pathlib import Path
@@ -99,7 +111,7 @@ OVERRIDES: dict[str, list[str]] = {
         "..####..",
         ".#...##.",
         ".#......",
-        "##......",
+        ".#......",
         ".#..###.",
         ".#....#.",
         ".#....#.",
@@ -172,7 +184,7 @@ OVERRIDES: dict[str, list[str]] = {
         ".#...##.",
         ".#....#.",
         ".#....#.",
-        "##....#.",
+        ".#....#.",
         ".#....#.",
         ".#...##.",
         "..####..",
@@ -271,11 +283,91 @@ OVERRIDES: dict[str, list[str]] = {
         "........",
         "........",
     ],
+    # FreeType mono-hinting repairs: the em-12 hinted render protrudes
+    # one pixel from the left edge of the round bowls at their widest
+    # rows (bytes c4/c2 in the TTF cut). Pulled back onto the curve;
+    # art otherwise identical to the shipped hinted rasters.
+    "o": [
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "..###...",
+        ".#...#..",
+        ".#...#..",
+        ".#...#..",
+        ".#...#..",
+        "..###...",
+        "........",
+        "........",
+        "........",
+        "........",
+    ],
+    "d": [
+        "........",
+        "........",
+        "........",
+        "........",
+        ".....#..",
+        ".....#..",
+        "..##.#..",
+        ".#..##..",
+        ".#...#..",
+        ".#...#..",
+        ".#...#..",
+        "..####..",
+        "........",
+        "........",
+        "........",
+        "........",
+    ],
+    "g": [
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "..##.#..",
+        ".#..##..",
+        ".#...#..",
+        ".#...#..",
+        ".#..##..",
+        ".###.#..",
+        ".#...#..",
+        "..###...",
+        "........",
+        "........",
+    ],
+    "q": [
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "..##.#..",
+        ".#..##..",
+        ".#...#..",
+        ".#...#..",
+        ".#...#..",
+        "..####..",
+        ".....#..",
+        ".....##.",
+        "........",
+        "........",
+    ],
 }
 
+# The Mono cut shares the bowl-bump artifact (its hinted O/G render with
+# the same c0/c2 rows) but not the wide-glyph clipping, so only the two
+# capitals are patched there — its own clean lowercase stays untouched.
+MONO_OVERRIDES = {ch: OVERRIDES[ch] for ch in "OG"}
 
-def main() -> int:
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "fonts/atkinson-8x16.tal")
+
+def patch(path: Path, overrides: dict[str, list[str]]) -> int:
     lines = path.read_text().splitlines()
     # walk the atlas lines; glyph records are the 16-byte rows for codes
     # 0x20.. in order, one glyph per line (16 hex bytes, stride 1).
@@ -290,7 +382,7 @@ def main() -> int:
             glyphs.append(idx)
     records = glyphs  # first hex line is the space glyph (code 0x20)
     if len(records) < 95:
-        raise SystemExit(f"unexpected atlas layout: {len(records)} glyph lines")
+        raise SystemExit(f"unexpected atlas layout in {path}: {len(records)} glyph lines")
     def to_bytes(rows):
         out = []
         for r in rows:
@@ -301,7 +393,7 @@ def main() -> int:
             out.append(b)
         return out
     changed = 0
-    for ch, rows in OVERRIDES.items():
+    for ch, rows in overrides.items():
         code = ord(ch)
         idx = records[code - 0x20]
         nb = " ".join(f"{b:02x}" for b in to_bytes(rows))
@@ -311,6 +403,15 @@ def main() -> int:
             changed += 1
     path.write_text("\n".join(lines) + "\n")
     print(f"patched {changed} glyphs in {path}")
+    return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    standard = Path(args[0]) if args else Path("fonts/atkinson-8x16.tal")
+    mono = Path(args[1]) if len(args) > 1 else Path("fonts/atkinson-mono-8x16.tal")
+    patch(standard, OVERRIDES)
+    patch(mono, MONO_OVERRIDES)
     return 0
 
 

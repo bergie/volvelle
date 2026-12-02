@@ -6,13 +6,15 @@ Source of truth for the Compact font step (docs/hig.md 4.2) and the two
 uf1 UFX companions. The vendored TTFs cannot produce this cut: Atkinson's
 cap/em ratio means a hinted render fits only cap 5 in the 8 px cell, and
 the ecosystem corpus (atari8, bbcmicro8, terminuxn-6x8) agrees on cap 7 /
-x-height 5 for legible 8x8 text. Glyph art lives here as reviewable
+x-height 5 for legible 8x8 text. The mono face differentiates itself with serifed I and l (top/bottom
+bars, top serif + foot) so fixed-pitch runs stay legible; every other
+glyph shares the one design. Glyph art lives here as reviewable
 ASCII; this script regenerates every 8x8 artifact:
 
   fonts/atkinson.uf1          proportional face (widths = advance incl. bearings)
-  fonts/atkinson-mono.uf1     fixed-pitch face (width 8, ink centered)
-  fonts/atkinson-8x8.tal       ROM atlas (centered-in-cell, both faces share the cut)
-  fonts/atkinson-mono-8x8.tal  ROM atlas
+  fonts/atkinson-mono.uf1     fixed-pitch face (width 8, ink centered, serifed I/l)
+  fonts/atkinson-8x8.tal       ROM atlas (centered-in-cell, shared cut)
+  fonts/atkinson-mono-8x8.tal  ROM atlas (centered-in-cell, serifed I/l)
 
 Cell economy: cap height 7 (rows 0-6), x-height 5 (rows 2-6), baseline
 row 6, descenders row 7 (atari8/bbcmicro8 convention - Atkinson's
@@ -173,6 +175,33 @@ for block in (*BLOCKS.values(), NORDIC):
         name = parts[0] if parts[0] else ":"
         G[name.strip()] = parts[-1].split(",")
 
+# Mono-face art overrides: the fixed-pitch cut carries serifed I and l
+# (top/bottom bars for I, top serif and foot for l) so vertical stems
+# read unambiguously in fixed-pitch runs. Drawn at the pen origin like
+# every glyph here; the mono layout centers the ink in the cell.
+MONO_OVERRIDES: dict[str, list[str]] = {
+    "I": [
+        "###.....",
+        ".#......",
+        ".#......",
+        ".#......",
+        ".#......",
+        ".#......",
+        "###.....",
+        "........",
+    ],
+    "l": [
+        "##......",
+        ".#......",
+        ".#......",
+        ".#......",
+        ".#......",
+        ".#......",
+        ".##.....",
+        "........",
+    ],
+}
+
 # --------------------------------------------------------- proportional face
 # Advance widths (pixels) including side bearings.
 ADV = {
@@ -202,16 +231,22 @@ def art_rows(ch: str) -> list[str]:
     return rows
 
 
-def ink_width(ch: str) -> int:
-    rows = art_rows(ch)
-    cols = [c for r in rows for c in range(CELL_W) if r[c] == "#"]
+def face_art(ch: str, mono: bool) -> list[str]:
+    """Glyph art for a face: the mono face swaps in the serifed I/l
+    overrides, everything else shares the one design."""
+    rows = MONO_OVERRIDES.get(ch) if mono else None
+    return rows if rows else G[ch]
+
+
+def ink_width(art: list[str]) -> int:
+    cols = [c for r in art for c in range(CELL_W) if r[c] == "#"]
     return (max(cols) - min(cols) + 1) if cols else 0
 
 
-def tile_rows(ch: str, x_off: int) -> list[int]:
+def tile_rows(art: list[str], x_off: int) -> list[int]:
     """Glyph art shifted right by x_off, packed as 8 icn row bytes."""
     out = []
-    for r in art_rows(ch):
+    for r in art:
         b = 0
         for c in range(CELL_W):
             if 0 <= c - x_off < CELL_W and r[c - x_off] == "#":
@@ -220,9 +255,13 @@ def tile_rows(ch: str, x_off: int) -> list[int]:
     return out
 
 
-def build_uf1(widths: dict[str, int], mono: bool = False) -> bytes:
+def build_uf1(widths: dict[str, int], mono: bool = False, center: bool | None = None) -> bytes:
     """256-byte width table + 256 glyph tiles, raw-code indexed (ASCII plus
-    the Nordic set at their Latin-1 codes)."""
+    the Nordic set at their Latin-1 codes). mono selects the fixed-pitch
+    face (serifed I/l overrides); center centers the ink in the cell and
+    defaults to mono - the ROM-atlas tile layout for either face."""
+    if center is None:
+        center = mono
     w_table = bytearray(256)
     tiles = bytearray(256 * 8)
     for code in range(FIRST_CODE, LAST_CODE + 1):
@@ -230,14 +269,16 @@ def build_uf1(widths: dict[str, int], mono: bool = False) -> bytes:
         w_table[code] = widths[ch]
         if ch == " ":
             continue
-        ink = ink_width(ch)
-        off = (CELL_W - ink) // 2 if mono else 0
-        tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(ch, off))
+        art = face_art(ch, mono)
+        ink = ink_width(art)
+        off = (CELL_W - ink) // 2 if center else 0
+        tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(art, off))
     for ch, code in NORDIC_CODES.items():
         w_table[code] = widths[ch]
-        ink = ink_width(ch)
-        off = (CELL_W - ink) // 2 if mono else 0
-        tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(ch, off))
+        art = face_art(ch, mono)
+        ink = ink_width(art)
+        off = (CELL_W - ink) // 2 if center else 0
+        tiles[code * 8 : (code + 1) * 8] = bytes(tile_rows(art, off))
     return bytes(w_table) + bytes(tiles)
 
 
@@ -318,13 +359,26 @@ def self_check() -> None:
         else:
             assert r[0] == "........", f"{ch!r}: no ascender allowed"
     for ch in G:
-        w = ink_width(ch)
+        w = ink_width(art_rows(ch))
         assert w <= 7, f"{ch!r}: ink {w}px exceeds the cell"
         assert ADV[ch] >= w, f"{ch!r}: advance {ADV[ch]} < ink {w}"
+    for ch, rows in MONO_OVERRIDES.items():
+        assert len(rows) == CELL_H and all(len(r) == CELL_W for r in rows), ch
+        assert ink_width(rows) <= 7, f"{ch!r}: mono override ink exceeds the cell"
     assert len(build_uf1(ADV)) == 0x900
     assert len(build_uf1({c: 8 for c in ADV}, mono=True)) == 0x900
     atlas = atlas_bytes(build_uf1({c: 8 for c in ADV}, mono=True))
     assert len(atlas) == 95 * 8 + 8 + 96 + len(NORDIC_ORDER) * 8
+    # pin the face differentiation: mono I/l carry serifs, the shared
+    # proportional art keeps the plain stems (docs/fonts.md)
+    serif_i = bytes([0x38, 0x10, 0x10, 0x10, 0x10, 0x10, 0x38, 0x00])
+    serif_l = bytes([0x30, 0x10, 0x10, 0x10, 0x10, 0x10, 0x18, 0x00])
+    mono_tiles = build_uf1({c: 8 for c in ADV}, mono=True)[256:]
+    assert mono_tiles[0x49 * 8 : 0x4A * 8] == serif_i, "mono I must carry top/bottom bars"
+    assert mono_tiles[0x6C * 8 : 0x6D * 8] == serif_l, "mono l must carry the top serif"
+    prop_tiles = build_uf1(ADV)[256:]
+    assert prop_tiles[0x49 * 8 : 0x4A * 8] == bytes([0x80] * 7 + [0x00]), "proportional I must stay a plain stem"
+    assert prop_tiles[0x6C * 8 : 0x6D * 8] == bytes([0x80] * 6 + [0xC0, 0x00]), "proportional l must stay a plain stem"
 
 
 def main() -> int:
@@ -351,10 +405,10 @@ def main() -> int:
     print(f"Wrote {fonts/'atkinson.uf1'} ({len(prop)} bytes, 8x8 uf1)")
     (fonts / "atkinson-mono.uf1").write_bytes(mono)
     print(f"Wrote {fonts/'atkinson-mono.uf1'} ({len(mono)} bytes, 8x8 uf1)")
-    emit_tal(atlas_bytes(mono), fonts / "atkinson-8x8.tal",
+    emit_tal(atlas_bytes(build_uf1(ADV, center=True)), fonts / "atkinson-8x8.tal",
              "Atkinson Hyperlegible 8x8 1bpp glyph atlas (hand-tuned cut, centered mono layout)")
     emit_tal(atlas_bytes(mono), fonts / "atkinson-mono-8x8.tal",
-             "Atkinson Hyperlegible Mono 8x8 1bpp glyph atlas (hand-tuned cut, centered mono layout)")
+             "Atkinson Hyperlegible Mono 8x8 1bpp glyph atlas (hand-tuned cut, serifed I/l, centered mono layout)")
     return 0
 
 
