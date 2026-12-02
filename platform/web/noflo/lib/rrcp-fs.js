@@ -49,8 +49,8 @@ export function adaptFsPort(port) {
 		async readFile(path) {
 			const data = port.read(path)
 			if (data === null) {
-				const error = new Error(`ENOENT: ${path}`)
-				/** @type {any} */ (error).code = 'ENOENT'
+				const error = /** @type {any} */ (new Error(`ENOENT: ${path}`))
+				error.code = 'ENOENT'
 				throw error
 			}
 			return data
@@ -69,8 +69,8 @@ export function adaptFsPort(port) {
 			const entries = port.listEntries(dirname(path))
 			const entry = entries.find((e) => e.name === basename(path))
 			if (!entry) {
-				const error = new Error(`ENOENT: ${path}`)
-				/** @type {any} */ (error).code = 'ENOENT'
+				const error = /** @type {any} */ (new Error(`ENOENT: ${path}`))
+				error.code = 'ENOENT'
 				throw error
 			}
 			if (entry.dir) {
@@ -85,8 +85,8 @@ export function adaptFsPort(port) {
 		async rename(from, to) {
 			const data = port.read(from)
 			if (data === null) {
-				const error = new Error(`ENOENT: ${from}`)
-				/** @type {any} */ (error).code = 'ENOENT'
+				const error = /** @type {any} */ (new Error(`ENOENT: ${from}`))
+				error.code = 'ENOENT'
 				throw error
 			}
 			port.write(to, data)

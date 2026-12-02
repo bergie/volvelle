@@ -106,13 +106,21 @@ Every component is a single-purpose action verb operating on bounded C++ slots (
 | rns/RequestPath | cooldownSec (Int, def 30), destination (Str) | probe (Bang), poll (Bang) | hops (Int), resolved (Str hash), layer (Int: 2=HEARD, 3=PATH), error (Bytes) | Checks has_path; broadcasts request_path if missing (rate-limited) and emits resolved once known. |
 | rns/DialLink | destination (Str), close (Bang) | open (Bang), poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), layer (Int: 0..5), error (Bytes) | Opens outbound encrypted link, runs identify(), exchanges 0x02 capabilities. |
 | rns/AcceptLink | closeSlot (Int) | poll (Bang) | link (Int slot 1..4), peerHash (Str), caps (Bytes), error (Bytes) | Accepts inbound identified links into slot 1..4. |
-| rns/SendPacket | link (Int) | data (Bytes, max 465 B) | delivered (Int slot), error (Bytes) | Sends bounded datagram over active link slot and emits delivered on proof. |
+| rns/SendPacket | link (Int) | data (Bytes, max 431 B) | delivered (Int slot), error (Bytes) | Sends bounded datagram over active link slot and emits delivered on proof. |
 | rns/ReceivePacket | — | poll (Bang) | link (Int), peerHash (Str), data (Bytes), error (Bytes) | Drains inbound link packets from [MicroReticulum](https://github.com/attermann/microreticulum)/reticulum-js ring buffer. |
 | rns/SendResource | link (Int) | ref (Str blob name) | sentBytes (Int), totalBytes (Int), done (Str ref), error (Bytes) | Streams blobs/<ref> over link as a Reticulum Resource. |
 | rns/ReceiveResource | — | poll (Bang) | link (Int), peerHash (Str), ref (Str blob name), error (Bytes) | Writes completed inbound Reticulum Resource into blobs/<ref>. |
 | rns/ScheduleRadio | listenLoRa (Bool, def true) | demand (Int: 0..3, the RRCP grade scale 0/A/G/W) | mode (Int: 0=off, 1=listen, 2=active), error (Bytes) | Maps RRCP bearer demand + LoRa listening policy (A34) to radio mode. |
 | rns/SetRadioPower | — | mode (Int: 0=off, 1=listen, 2=active) | actual (Int), error (Bytes) | Applies hardware power state to radio transceiver. |
 Connectivity layer enum (Int): 0=OFFLINE, 1=GATEWAY, 2=HEARD, 3=PATH, 4=LINK, 5=DENIED.
+
+RNS verb conventions, normative for both variants:
+
+- **Destination vs identity hashes**: `rns/ListenAnnounces` reports the peer's *destination* hash (the hash on the wire, what `rns/RequestPath` and `rns/DialLink` consume); `peerHash` outports carry the peer's *identity* hash (known after link identify, and on the dial side once the destination resolves). 32-hex both; never mix them.
+- **Shared host destination**: rns/Announce and rns/AcceptLink operate on one host IN destination per aspect (`volvelle.<aspect>`); the first component to need it creates and registers it, the rest reuse the memo.
+- **Link slots**: the slot table (1..4) is host-wide state, shared by DialLink/AcceptLink/SendPacket/ReceivePacket regardless of which component established the link. A link's `close` frees its slot.
+- **Caps handshake (§7.13)**: after establishment both sides send one link DATA packet (context NONE) whose payload starts with the `0x02` marker; the remainder is the capability body (v1: a `0x01` version byte). Caps packets never surface on `rns/ReceivePacket` — they settle into the slot's `caps` outport. The accept side answers after the initiator's identify packet, so the responder's caps never outrun the initiator's link registration.
+- **Delivery proof**: rns/SendPacket resolves `delivered` only on the link's proof of the exact packet it sent (bounded wait; timeout is an error).
 6. RRCP Spool, Sync, Host-Link, Dacar & Factotum (rrcp/*, fbp/*, dacar/*, factotum/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|

@@ -7,6 +7,6 @@
 	"scripts": {
 		"build": "make all",
 		"check": "make check",
-		"test": "node --test test/noflo.test.mjs test/mailbox.test.mjs test/host-graph.test.mjs test/storage.test.mjs test/rrcp.test.mjs test/rns.test.mjs"
+		"test": "node --test test/noflo.test.mjs test/mailbox.test.mjs test/host-graph.test.mjs test/storage.test.mjs test/rrcp.test.mjs test/rns.test.mjs test/rns-links.test.mjs"
 	}
 }
