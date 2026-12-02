@@ -35,10 +35,8 @@
 |0100 ( -> )
 	;meta #06 DEO2
 
-	( Two-tone e-ink palette roles per HIG: c0 canvas #ffffff, c1 primary ink #000000, c2 hairline #aaaaaa, c3 accent #444444 )
-	#f0a4 .System/r DEO2
-	#f0a4 .System/g DEO2
-	#f0a4 .System/b DEO2
+	( user .theme first, HIG Day fallback when absent — app.md §5.2 )
+	theme/load
 
 	;on-frame .Screen/vector DEO2
 	;on-key .Controller/vector DEO2
@@ -111,8 +109,13 @@ BRK
 @on-key ( -> )
 	( the menu bar gets first claim: Alt+<letter> and softkeys )
 	menubar/on-key ?&key-done
+	( Alt+I: theme polarity flip, before printable-key handling )
+	.Controller/key DEI #69 EQU ?&theme-flip
 	ui/on-key
 	&key-done
+BRK
+	&theme-flip
+	theme/flip
 BRK
 
 @on-ptr ( -> )
@@ -289,3 +292,4 @@ BRK
 
 ~../../lib/manifest.tal
 ~../../lib/menubar.tal
+~../../lib/theme.tal
