@@ -80,7 +80,7 @@ JMP2r
 @on-key ( -> )
 	.Controller/key DEI
 	( Alt+I: Day/Night polarity flip, hig §3 )
-	DUP #69 EQU .Controller/button DEI #02 AND AND ?&k-theme
+	DUP #69 EQU .Controller/button DEI #02 AND #00 NEQ AND ?&k-theme
 	DUP #00 EQU ?&k-nav
 	DUP #1b EQU ?&k-esc
 	DUP #0d EQU ?&k-enter

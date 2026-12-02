@@ -23,7 +23,6 @@
 @time-buf ( -- ) $6 ( "HH:MM" NUL )
 @ctx-buf ( -- ) $0d ( slug, 12 chars + NUL )
 @buf ( -- ) $80
-@theme-buf ( -- ) $6
 @rs-src ( -- ) $2
 @fc-p ( -- ) $2
 @ds-x ( -- ) $2
@@ -39,11 +38,8 @@
 	;meta #06 DEO2
 
 @on-reset ( -> )
-	( HIG day polarity: 0 paper, 1 ink, 2 hairline, 3 accent )
-	#f0a4 .System/r DEO2
-	#f0a4 .System/g DEO2
-	#f0a4 .System/b DEO2
-	load-theme
+	( theme: the user's .theme wins; HIG day/night built-ins otherwise )
+	theme/load
 	;on-wake .Screen/vector DEO2
 	read-state
 	read-time
@@ -56,18 +52,6 @@ BRK
 	read-time
 	redraw
 BRK
-
-@load-theme ( -> )
-	;str-theme .File/name DEO2
-	#0006 .File/length DEO2
-	;theme-buf .File/read DEO2
-	.File/success DEI2 #0006 EQU2 ?&lt-apply
-	JMP2r
-	&lt-apply
-	;theme-buf LDA2 .System/r DEO2
-	;theme-buf INC2 LDA2 .System/g DEO2
-	;theme-buf #0002 ADD2 LDA2 .System/b DEO2
-JMP2r
 
 @read-state ( -> )
 	( status.txt: flat key:value lines; only ctx: is consumed today )
@@ -214,7 +198,6 @@ JMP2r
 	POP2
 JMP2r
 
-@str-theme ( -- ) 2e 74 68 65 6d 65 00 ( ".theme" byte-wise; a leading dot confuses the string rune lint )
 @str-state ( -- ) "status.txt 00
 @solid-tile ( -- ) ff ff ff ff ff ff ff ff
 
@@ -230,3 +213,5 @@ JMP2r
 
 @mono-font
 ~../../fonts/atkinson-mono-8x16.tal
+
+~../../lib/theme.tal

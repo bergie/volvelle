@@ -53,7 +53,7 @@ Follow this order. Keep the person's attention on the problem.
 - **Utility**: one app, one repository. Ships as a bundle.
 - **Bundle**: the installable unit: ROM (`.tal` source and assembled `.rom`), graph JSON, schemas, manifest, README. Pure data: installs without a reflash or build on the target.
 - **ROM**: the Uxn/Varvara program that is the UI: screen, keyboard, UI state, per-view Acme command bars, `.snarf` clipboard, and direct plain-text file / Maildir I/O. No network or heavy transformation logic.
-- **Working directory (app root)**: the ROM's Varvara File device root. Holds app-owned plain-text files/Maildirs, `spool/`, `blobs/`, optional `factotum/`, `.theme`, and `.snarf`.
+- **Working directory (app root)**: the ROM's Varvara File device root. Holds app-owned plain-text files/Maildirs, `spool/`, `blobs/`, optional `factotum/`, and `.snarf`; hosts also surface the user's single home `.theme` here so ROMs load it by its literal name (`app.md` §5.2, `lib/theme.tal`).
 - **Spool (`spool/`)**: the RRCP-backed asynchronous job and notice queue (`spool/out/`, `spool/in/`, and read-only `spool/ctl`) bridging the ROM to local host graphs and remote companions (§7.6).
 - **Host graph**: NoFlo (desktop, mobile, browser) or MicroFlo (T-Deck Max) graph that drains `spool/out/`, populates `spool/in/`, syncs shared folders via RRCP, and runs adapters.
 - **Host environment**: where the ROM and host graph run. *Bare Uxn*: stock `uxnemu` / `uxn11` with no Volvelle host. *Device*: firmware Varvara VM + MicroFlo on the T-Deck Max. *Desktop/mobile*: NoFlo on Node or Termux + native Varvara emulator. *Browser*: NoFlo + JS/WASM Uxn VM over a shared virtual filesystem.
