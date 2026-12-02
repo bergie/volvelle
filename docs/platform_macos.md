@@ -11,7 +11,7 @@ Rather than packaging each Varvara ROM as a standalone macOS application with se
 | Lightweight `.app` trampolines | Generates minimal `~/Applications/Volvelle/<Name>.app` bundles with `.icns` icons extracted from ROM metadata so individual ROMs appear natively in Spotlight, Dock, and Finder |
 | `volvelle-cli` & `PATH` shims | Runs headless and terminal-UI ROMs (`edit`, etc.) natively in `Terminal.app`, `iTerm2`, or over SSH without initializing Cocoa or WindowServer, and generates executable shims for CLI-capable ROMs |
 
-Both binaries compile the same native C/C++ core as Linux and Android (`libuxn`, `MicroFlo`, [MicroReticulum](https://github.com/attermann/microreticulum), `monocypher`). `volvelle-host` renders via [SDL2](https://www.libsdl.org/) wrapped in a thin Objective-C/Cocoa `NSApplication` bridge (with a clean renderer abstraction ready for future Metal/CoreGraphics replacement), while `volvelle-cli` links only POSIX/Foundation libraries so it runs in non-GUI sessions. No WebView or JavaScript VM is used.
+Both binaries compile the same native C/C++ core as Linux and Android (`libuxn`, `MicroFlo`, [MicroReticulum](https://github.com/attermann/microreticulum), `monocypher`). `volvelle-host` renders via [SDL2](https://www.libsdl.org/) wrapped in a thin Objective-C/Cocoa `NSApplication` bridge (with a clean renderer abstraction ready for future Metal/CoreGraphics replacement), while `volvelle-cli` links only POSIX/Foundation libraries so it runs in non-GUI sessions. No WebView or JavaScript VM is used. Until upstream [MicroFlo #202](https://github.com/microflo/microflo/pull/202) (`modernize`) is merged and released, the vendored `MicroFlo` builds from that branch rather than a tagged release.
 
 ## Why a Single Shell App Bundle
 
