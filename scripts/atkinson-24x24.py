@@ -90,7 +90,11 @@ def slim_stems(rows: list[str]) -> list[str]:
 
     for c in range(CELL_W // SCALE):
         triple = [SCALE * c + i for i in range(SCALE)]
-        if triple[-1] <= center:
+        if cols[0] == triple[0] and cols[-1] == triple[-1]:
+            # the triple is the glyph's entire ink (plain stems like I/l/i/j):
+            # keep the pen-origin left two columns, not the outer two
+            keep, drop = triple[:STEM], triple[STEM:]
+        elif triple[-1] <= center:
             keep, drop = triple[:STEM], triple[STEM:]      # left-outer two
         else:
             keep, drop = triple[SCALE - STEM :], triple[: SCALE - STEM]

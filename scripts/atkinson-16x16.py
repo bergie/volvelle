@@ -87,10 +87,17 @@ def slim_stems(rows: list[str]) -> list[str]:
             hi += 1
         return lo, hi
 
+    ink_lo, ink_hi = cols[0], cols[-1]
     for c in range(CELL_W // 2):
         left, right = 2 * c, 2 * c + 1
-        drop = right if right <= center else left
-        keep = right if drop == left else left
+        if ink_lo == left and ink_hi == right:
+            # the pair is the glyph's entire ink (plain stems like I/l/i/j):
+            # keep the pen-origin left column, not the outer one, so the
+            # resolved glyph keeps its left bearing
+            drop, keep = right, left
+        else:
+            drop = right if right <= center else left
+            keep = right if drop == left else left
         # which side the diagonal continuation comes from: dropping the
         # right column means corners step down-left, and vice versa
         diag = drop + (1 if drop > keep else -1)

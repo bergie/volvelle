@@ -10,7 +10,7 @@
 
 |0100
 	;tap-init JSR2
-	#0022 ;tap-plan JSR2
+	#0026 ;tap-plan JSR2
 
 	( solid cell tile first/last bytes for all six atlases )
 	;font-atlas #05f0 ADD2 LDA #00 SWP #00ff ;s-solid ;tap-is JSR2
@@ -63,6 +63,16 @@
 	;font-atlas #0735 ADD2 LDA #00 SWP #003c ;s-oe ;tap-is JSR2
 	;font-atlas-16 #1258 ADD2 LDA #00 SWP #000e ;s-oe ;tap-is JSR2
 	;font-atlas-16 #14d8 ADD2 LDA #00 SWP #0003 ;s-oe ;tap-is JSR2
+	( 8x8 E/F stem orientation: normal-facing stems in the centered
+  layout: 'E' 0x45 row 1 at 0x129, 'F' 0x46 row 6 at 0x136 )
+	;font-atlas-8 #0129 ADD2 LDA #00 SWP #0040 ;s-capstem ;tap-is JSR2
+	;font-atlas-mono-8 #0129 ADD2 LDA #00 SWP #0040 ;s-capstem ;tap-is JSR2
+	;font-atlas-8 #0136 ADD2 LDA #00 SWP #0040 ;s-capstem ;tap-is JSR2
+	( 8x16 bowl-wall repairs: 'c' 0x63 rows 8/9 at 0x438/0x439 = 0x40,
+  'S' 0x53 row 10 at 0x33a = 0x44 )
+	;font-atlas #0438 ADD2 LDA #00 SWP #0040 ;s-bowl ;tap-is JSR2
+	;font-atlas #0439 ADD2 LDA #00 SWP #0040 ;s-bowl ;tap-is JSR2
+	;font-atlas #033a ADD2 LDA #00 SWP #0044 ;s-bowl ;tap-is JSR2
 
 	;tap-done JSR2
 BRK
@@ -75,6 +85,7 @@ BRK
 @s-l8 "mono 20 "serif 20 "l 00
 @s-l8-plain "plain 20 "stem 20 "l 00
 @s-bowl "bowl 20 "no 20 "left 20 "bump 00
+@s-capstem "cap 20 "stem 20 "faces 20 "forward 00
 @s-oe "o-slash 20 "nordic 20 "pin 00
 
 ~../lib/tap.tal
