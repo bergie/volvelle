@@ -1,0 +1,26 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Restart-on-halt fixture for volvelle-host: registers a Screen vector, )
+( appends one "r" to a file per frame, then halts via System/state. The )
+( host must soft-reboot the ROM instead of exiting; --restarts N bounds )
+( the cycles for CI. Work happens in the vector, like a real app — not )
+( at reset, where a halt just skips the GUI entirely. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|0100
+@on-reset ( -> )
+	;on-frame .Screen/vector DEO2
+	BRK
+
+@on-frame ( -> )
+	;name .File/name DEO2
+	#0001 .File/length DEO2
+	#01 .File/append DEO
+	;buf .File/write DEO2
+	#80 .System/state DEO
+	BRK
+
+@name "restarts.txt 00
+@buf 72

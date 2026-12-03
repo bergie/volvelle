@@ -28,7 +28,8 @@ extern Uint8 *ram, dev[0x100];
 
 /* Screen framebuffer state: hosts poll screen_reqdraw and read
    screen_pixels[screen_width * screen_height] after screen_update(). */
-extern int screen_reqdraw, screen_width, screen_height;
+extern int screen_reqdraw, screen_reqsize, screen_width, screen_height;
+extern int screen_vector;
 extern int *screen_pixels;
 
 /* ROM lifecycle. has_args mirrors dev[0x17] (Console/args semantics). */
@@ -67,5 +68,24 @@ Uint8 core_rst(void);
    where the test harness (AgentTest 0xd0) plugs in, and later the Volvelle
    Console transport request and other platform extensions. */
 void core_set_extensions(Uint8 (*ext_dei)(Uint8 port), void (*ext_deo)(Uint8 port, Uint8 value));
+
+/* Rendering hosts plug in via core_set_frame_cb: the core calls the
+   redraw hook at the end of each screen_redraw, and the resize hook when
+   a ROM changes the Screen size. Unset hooks are no-ops (headless). */
+void core_set_frame_cb(void (*redraw)(void), void (*resize)(int width, int height));
+
+/* ROM/window identity from the metadata block (after system_meta_parse). */
+int core_is_volvelle(void);
+const char *core_title(void);
+
+/* Fills 24x24 RGBA (0xAARRGGBB, index 0 transparent) from metadata tag
+   0x83 with the live palette; returns 0 when the ROM declares no icon. */
+int core_icon_rgba(Uint32 *pix);
+
+#ifndef VOLVELLE_NO_AUDIO
+/* SDL audio device setup (upstream emu_init_audio) and event mapping. */
+void core_audio_init(void);
+int core_audio_event(Uint32 type);
+#endif
 
 #endif

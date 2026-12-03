@@ -3,6 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef VOLVELLE_NO_AUDIO
+/* the audio section below uses SDL audio + event APIs (upstream parity) */
+#include <SDL.h>
+#endif
+
 #include "uxn2_core.h"
 
 #ifndef __plan9__
@@ -45,7 +50,8 @@ static Uint8 ptr[2], stk[2][0x100];
    the host harness needs the in-flight depths */
 static Uint8 core_live_ptr[2];
 unsigned int uxn_eval(Uint16 pc);
-static int console_vector, screen_vector, controller_vector, mouse_vector;
+static int console_vector, controller_vector, mouse_vector;
+int screen_vector;
 static int rX, rY, rA, rMX, rMY, rMA, rML, rDX, rDY, rL1, rL2;
 
 /* clang-format off */
@@ -60,16 +66,28 @@ static int rX, rY, rA, rMX, rMY, rMA, rML, rDX, rDY, rL1, rL2;
 static inline Uint16 peek2(const Uint8 *d) { return ((Uint16)d[0] << 8) | d[1]; }
 static inline void poke2(Uint8 *d, Uint16 v) { d[0] = v >> 8, d[1] = v; }
 
-/* Headless core: rendering hosts poll screen_reqdraw/screen_pixels after
-   screen_update(); these no-ops keep the upstream device code untouched. */
+/* Rendering hosts plug in via core_set_frame_cb: the core calls the
+   redraw hook at the end of each screen_redraw, and the resize hook when
+   a ROM changes the Screen size. Unset hooks are no-ops (headless). */
+static void (*core_cb_redraw)(void);
+static void (*core_cb_resize)(int width, int height);
+
+void
+core_set_frame_cb(void (*redraw)(void), void (*resize)(int width, int height))
+{
+	core_cb_redraw = redraw, core_cb_resize = resize;
+}
+
 static void
 emu_redraw(void)
 {
+	if(core_cb_redraw) core_cb_redraw();
 }
 
 static void
 emu_resize(void)
 {
+	if(core_cb_resize) core_cb_resize(screen_width, screen_height);
 }
 
 /* Host-extension devices (uxn2_core.h). */
@@ -226,6 +244,46 @@ system_meta_parse(void)
 	}
 }
 
+int
+core_is_volvelle(void)
+{
+	return system_volvelle;
+}
+
+const char *
+core_title(void)
+{
+	return system_title;
+}
+
+/* Renders the metadata tag 0x83 icon (24x24, nine 8x8 2bpp tiles) with
+   the live palette. Upstream rendered this in emu_set_icon; SDL-free here
+   so any renderer can consume it. */
+int
+core_icon_rgba(Uint32 *pix)
+{
+	int i, j, c;
+	Uint32 *dst = pix;
+	if(!system_icon_addr || system_icon_addr - 0x100 + 144 > 0x10000)
+		return 0;
+	for(i = 0; i < 24; i++) {
+		Uint8 tile_row = i / 8, row = i % 8;
+		for(j = 0; j < 24; j++) {
+			Uint8 r, g, b;
+			Uint8 t = (tile_row * 3 + (j / 8)) * 16;
+			/* chr: channel 1 is bytes 0-7, channel 2 bytes 8-15 per tile */
+			Uint8 lo = ram[system_icon_addr + t + row] >> (~j & 7) & 1;
+			Uint8 hi = ram[system_icon_addr + t + 8 + row] >> (~j & 7) & 1;
+			c = (hi << 1) | lo;
+			r = (dev[0x8 + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
+			g = (dev[0xa + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
+			b = (dev[0xc + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
+			*dst++ = (Uint32)(c ? 0xff000000 : 0) | r << 16 | g << 8 | b;
+		}
+	}
+	return 1;
+}
+
 /* clang-format on */
 
 /*
@@ -260,7 +318,7 @@ static void console_deo_lb(void) { fprintf(stderr, "%02x", dev[0x1b]); }
 
 #define screen_zoom 1
 
-static int screen_reqsize;
+int screen_reqsize;
 int screen_reqdraw;
 int screen_width, screen_height, screen_wmar2, screen_hmar2;
 int *screen_pixels, screen_palette[16];
@@ -634,6 +692,33 @@ static void audio_play0(void) { audio_play(0, &dev[0x30]); }
 static void audio_play1(void) { audio_play(1, &dev[0x40]); }
 static void audio_play2(void) { audio_play(2, &dev[0x50]); }
 static void audio_play3(void) { audio_play(3, &dev[0x60]); }
+
+/* Audio device setup, from upstream's emu_init_audio: hosts call this
+   once after SDL_Init; failures degrade to silence. */
+void
+core_audio_init(void)
+{
+	SDL_AudioSpec as;
+	SDL_zero(as);
+	as.freq = SAMPLE_FREQUENCY;
+	as.format = AUDIO_S16SYS;
+	as.channels = 2;
+	as.callback = audio_callback;
+	as.samples = 512;
+	as.userdata = NULL;
+	audio_id = SDL_OpenAudioDevice(NULL, 0, &as, NULL, 0);
+	if(!audio_id)
+		fprintf(stderr, "sdl_audio: %s\n", SDL_GetError());
+	audio0_event = SDL_RegisterEvents(POLYPHONY);
+	SDL_PauseAudioDevice(audio_id, 1);
+}
+
+/* Maps an SDL event type to an audio instance, or -1. */
+int
+core_audio_event(Uint32 type)
+{
+	return type >= audio0_event && type < audio0_event + POLYPHONY ? (int)(type - audio0_event) : -1;
+}
 
 #endif /* VOLVELLE_NO_AUDIO */
 

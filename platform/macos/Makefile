@@ -26,10 +26,21 @@ LOCAL_TESTS := opcode file
 ARGS_ROM := args
 # cli fixtures: stdin/stdout echo, dual-mode width detection
 CLI_ROMS := echo dualmode
+# host fixtures: restart-on-halt logging
+HOST_ROMS := rebooter
+
+# SDL2 availability gates the GUI host build; without it the portable
+# core, runner and CLI still build and test
+SDL_AVAIL := $(shell pkg-config --silence-errors --exists sdl2 && echo yes)
+ifeq ($(SDL_AVAIL),yes)
+SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
+SDL_LIBS := $(shell pkg-config --libs sdl2)
+HOST := $(BIN)/volvelle-host
+endif
 
 .PHONY: all test check clean
 
-all: $(UXNASM) $(RUN) $(CLI)
+all: $(UXNASM) $(RUN) $(CLI) $(HOST)
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -45,6 +56,10 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 $(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/core/uxn2_core.c
 
+# the host builds the core WITH audio, so SDL headers must be reachable
+$(HOST): src/volvelle-host.c src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/renderer_sdl2.c src/renderer_dummy.c src/core/uxn2_core.c $(SDL_LIBS)
+
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
 test: all
@@ -56,7 +71,7 @@ test: all
 	for t in $(LOCAL_TESTS) $(ARGS_ROM); do \
 		$(UXNASM) test/roms/$$t.test.tal $(BUILD)/$$t.rom; \
 	done; \
-	for t in $(CLI_ROMS); do \
+	for t in $(CLI_ROMS) $(HOST_ROMS); do \
 		$(UXNASM) test/roms/$$t.rom.tal $(BUILD)/$$t.rom; \
 	done; \
 	for t in $(LIB_TESTS) $(LOCAL_TESTS); do \
@@ -81,10 +96,23 @@ test: all
 	wr=`./build/bin/volvelle-run build/dualmode.rom`; \
 	if [ "$$wr" = w0200 ]; then echo "PASS runner-dualmode"; else echo "FAIL runner-dualmode: got $$wr"; exit 1; fi; \
 	a=`./build/bin/volvelle-cli build/args.rom alpha beta`; \
-	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac
+	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac; \
+	mkdir -p $(BUILD)/t/rebooter; \
+	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
+		echo "PASS host-restarts"; \
+	else \
+		echo "FAIL host-restarts"; exit 1; \
+	fi; \
+	mkdir -p $(BUILD)/t/rebooter-sdl; \
+	if (cd $(BUILD)/t/rebooter-sdl && rm -f restarts.txt && SDL_VIDEODRIVER=dummy ../../bin/volvelle-host --renderer sdl --restarts 1 ../../rebooter.rom >/dev/null 2>&1 && [ `wc -c < restarts.txt | tr -d ' '` -eq 2 ]); then \
+		echo "PASS host-sdl-restarts"; \
+	else \
+		echo "FAIL host-sdl-restarts"; exit 1; \
+	fi
 
 check: test
 	node test/core.test.mjs
+	if [ -n "$(HOST)" ]; then node test/host.test.mjs; fi
 
 clean:
 	rm -rf $(BUILD)

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Node test for volvelle-host (macOS platform stage 2): restart-on-halt
+// through both renderer paths, halt-on-boot exit, usage error, and the
+// frame-callback wiring the renderer vtable depends on.
+
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const platformDir = dirname(here)
+const host = join(platformDir, 'build/bin/volvelle-host')
+const rebooter = join(platformDir, 'build/rebooter.rom')
+
+let failures = 0
+function check(name, cond) {
+	if (cond) console.log(`ok - ${name}`)
+	else { failures++; console.log(`NOT OK - ${name}`) }
+}
+
+const scratch = join(platformDir, 'build/t/host-test')
+rmSync(scratch, { recursive: true, force: true })
+mkdirSync(scratch, { recursive: true })
+
+function runHost(args, opts = {}) {
+	return spawnSync(host, args, { encoding: 'utf8', cwd: scratch, ...opts })
+}
+
+// restart-on-halt: --restarts N reboots the ROM N times, so N+1 boots;
+// each run gets a clean scratch so file contents are exact
+function cleanScratch() {
+	rmSync(join(scratch, 'restarts.txt'), { force: true })
+}
+
+cleanScratch()
+const dummy = runHost(['--renderer', 'dummy', '--restarts', '2', rebooter])
+check('dummy renderer exits cleanly', dummy.status === 0)
+check('dummy renderer rebooted the ROM twice (3 boots)', readFileSync(join(scratch, 'restarts.txt'), 'utf8') === 'rrr')
+
+cleanScratch()
+const sdl = runHost(['--renderer', 'sdl', '--restarts', '1', rebooter], {
+	env: { ...process.env, SDL_VIDEODRIVER: 'dummy' }
+})
+check('sdl renderer (dummy video driver) exits cleanly', sdl.status === 0)
+check('sdl renderer rebooted the ROM once (2 boots)', readFileSync(join(scratch, 'restarts.txt'), 'utf8') === 'rr')
+
+// halt-on-boot: a ROM that halts at |0100 never shows a window and the
+// process exits with the halt code (upstream semantics)
+writeFileSync(join(scratch, 'boot-halt.tal'), `|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|0100 #81 .System/state DEO BRK
+`)
+const asm = spawnSync(join(platformDir, 'build/bin/uxnasm'),
+	[join(scratch, 'boot-halt.tal'), join(scratch, 'boot-halt.rom')], { encoding: 'utf8' })
+if (asm.status !== 0) throw new Error(`uxnasm failed: ${asm.stderr}${asm.stdout}`)
+const bootHalt = runHost(['--renderer', 'dummy', join(scratch, 'boot-halt.rom')])
+check('halt-on-boot exits with the halt code, no restart loop', bootHalt.status === 1)
+
+check('host usage error exits 2', (() => {
+	const r = runHost([])
+	return r.status === 2 && /usage/.test(r.stderr)
+})())
+check('host rejects unknown renderer', (() => {
+	const r = runHost(['--renderer', 'nope', rebooter])
+	return r.status === 2 && /unknown renderer/.test(r.stderr)
+})())
+
+rmSync(scratch, { recursive: true, force: true })
+
+console.log(failures === 0 ? '\nall host tests passed' : `\n${failures} test(s) failed`)
+process.exit(failures === 0 ? 0 : 1)

@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/*
+ * volvelle_renderer — the renderer abstraction behind volvelle-host
+ * (docs/platform_macos.md "Renderer Abstraction": SDL2 now, native
+ * Cocoa/Metal later). The core calls the host's frame callbacks; the host
+ * forwards them to whichever implementation is wired in.
+ */
+#ifndef VOLVELLE_RENDERER_H
+#define VOLVELLE_RENDERER_H
+
+typedef struct volvelle_renderer {
+	/* Opens the display surface for a screen of width x height at the
+	   given integer zoom; returns 0 on failure. */
+	int (*init)(int width, int height, int zoom);
+	/* The Screen size changed (ROM request or window resize). */
+	void (*resize)(int width, int height, int zoom);
+	/* A new frame is ready in the core framebuffer (present it). */
+	void (*present)(int width, int height, int zoom);
+	void (*destroy)(void);
+} volvelle_renderer;
+
+extern const volvelle_renderer volvelle_renderer_sdl2;
+extern const volvelle_renderer volvelle_renderer_dummy;
+
+#endif
