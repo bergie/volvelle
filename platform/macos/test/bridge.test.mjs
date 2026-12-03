@@ -10,6 +10,7 @@
 //      value` open request that the app consumes
 // Tests 2-4 open a real (brief) window in this GUI session.
 import { spawnSync, execSync } from 'node:child_process'
+import zlib from 'node:zlib'
 import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,19 +51,27 @@ check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/
 		{ encoding: 'utf8' })
 	check('icongen generates the iconset', g.status === 0)
 	check('iconset has all Apple sizes', [16, 32, 128, 256, 512].every(s =>
-		existsSync(join(iconDir, `set/icon_${s}x${s}.bmp`)) && existsSync(join(iconDir, `set/icon_${s}x${s}@2x.bmp`))))
-	function bmpPx(file, x, y) {
+		existsSync(join(iconDir, `set/icon_${s}x${s}.png`)) && existsSync(join(iconDir, `set/icon_${s}x${s}@2x.png`))))
+	// PNG reader: RGBA8, filter 0-2 (the encoder emits filter 0)
+	function pngPx(file, x, y) {
 		const d = readFileSync(join(iconDir, 'set', file))
-		const off = d.readUInt32LE(10)
-		const w = d.readInt32LE(18)
-		const base = off + y * w * 4 + x * 4
-		return ((d[base + 3] << 24) | (d[base + 2] << 16) | (d[base + 1] << 8) | d[base]) >>> 0
+		let pos = 8, idat = Buffer.alloc(0), w = 0
+		while (pos < d.length) {
+			const len = d.readUInt32BE(pos), type = d.toString('ascii', pos + 4, pos + 8)
+			if (type === 'IHDR') w = d.readUInt32BE(pos + 8)
+			if (type === 'IDAT') idat = Buffer.concat([idat, d.subarray(pos + 8, pos + 8 + len)])
+			pos += 12 + len
+		}
+		const raw = zlib.inflateSync(idat), stride = w * 4
+		const y0 = y
+		const row = raw.subarray(y0 * (stride + 1) + 1, y0 * (stride + 1) + 1 + stride)
+		return ((row[x * 4 + 3] << 24) | (row[x * 4] << 16) | (row[x * 4 + 1] << 8) | row[x * 4 + 2]) >>> 0
 	}
-	check('icon paper is the theme color', bmpPx('icon_512x512.bmp', 256, 256) === 0xffffffff)
-	check('icon is transparent outside the squircle', bmpPx('icon_512x512.bmp', 6, 6) === 0)
-	check('squircle mid-edge inside', bmpPx('icon_512x512.bmp', 60, 256) === 0xffffffff)
+	check('icon paper is the theme color', pngPx('icon_512x512.png', 256, 256) === 0xffffffff)
+	check('icon is transparent outside the squircle', pngPx('icon_512x512.png', 6, 6) === 0)
+	check('squircle mid-edge inside', pngPx('icon_512x512.png', 60, 256) === 0xffffffff)
 	let ink = 0
-	for (let y = 140; y < 372; y++) for (let x = 140; x < 372; x++) if (bmpPx('icon_512x512.bmp', x, y) === 0xff000000) ink++
+	for (let y = 140; y < 372; y++) for (let x = 140; x < 372; x++) if (pngPx('icon_512x512.png', x, y) === 0xff000000) ink++
 	check('glyph ink present at HIG proportions', ink > 5000)
 	rmSync(iconDir, { recursive: true, force: true })
 }
@@ -129,15 +138,24 @@ try {
 	}
 	check('bundle host process running', up)
 	if (up) {
-		// deep link: percent-encoded value lands as a key: value open request
-		spawnSync('open', ['-b', 'org.volvelle.Shell', 'volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
+		// the scheme claim (LSSetDefaultHandlerForURLScheme) registers during
+		// this launch itself; give the Launch Services database a moment to
+		// propagate before routing a URL
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500)
+		// deep link: percent-encoded value lands as a key: value open request.
+		// NOTE: open -b with a URL silently fails to dispatch; the bare scheme
+		// form routes through the LS default handler (claimed at first launch)
 		let logged = false, launched = false
-		for (let i = 0; i < 60 && !(logged && launched); i++) {
-			try {
-				logged ||= readFileSync(join(root, 'open.log'), 'utf8') === 'path: notes/todo.md\n'
-				launched ||= existsSync(join(root, 'launched.txt'))
-			} catch { /* not yet */ }
-			if (!(logged && launched)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+		for (let attempt = 0; attempt < 4; attempt++) {
+			spawnSync('open', ['volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
+			for (let i = 0; i < 60 && !(logged && launched); i++) {
+				try {
+					logged ||= readFileSync(join(root, 'open.log'), 'utf8') === 'path: notes/todo.md\n'
+					launched ||= existsSync(join(root, 'launched.txt'))
+				} catch { /* not yet */ }
+				if (!(logged && launched)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+			}
+			if (logged && launched) break
 		}
 		check('deep link translated into the open request', logged)
 		check('deep link target booted (app ran)', launched)

@@ -142,3 +142,72 @@ icon_write_bmp(const char *path, const uint32_t *pix, int size)
 	return 1;
 }
 
+
+/* --- PNG output ------------------------------------------------------------ */
+
+/* Minimal PNG encoder: 8-bit RGBA, filter 0, zlib-compressed scanlines.
+   Uses the system libz; PNGs keep the alpha the BMP->sips path lost. */
+#include <zlib.h>
+
+static void
+png_chunk(FILE *f, const char *type, const unsigned char *data, unsigned int len)
+{
+	unsigned char hdr[8], crc[4];
+	unsigned long c;
+	hdr[0] = len >> 24 & 0xff, hdr[1] = len >> 16 & 0xff;
+	hdr[2] = len >> 8 & 0xff, hdr[3] = len & 0xff;
+	hdr[4] = type[0], hdr[5] = type[1], hdr[6] = type[2], hdr[7] = type[3];
+	fwrite(hdr, 1, 8, f);
+	if(len) fwrite(data, 1, len, f);
+	c = crc32(0L, Z_NULL, 0);
+	c = crc32(c, (const unsigned char *)type, 4);
+	if(len) c = crc32(c, data, len);
+	crc[0] = c >> 24 & 0xff, crc[1] = c >> 16 & 0xff, crc[2] = c >> 8 & 0xff, crc[3] = c & 0xff;
+	fwrite(crc, 1, 4, f);
+}
+
+int
+icon_write_png(const char *path, const uint32_t *pix, int size)
+{
+	FILE *f = fopen(path, "wb");
+	unsigned char ihdr[13], *raw, *comp;
+	size_t raw_len = (size_t)size * (size * 4 + 1);
+	uLongf comp_out;
+	int x, y;
+	static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+	if(!f) return 0;
+	ihdr[0] = size >> 24 & 0xff, ihdr[1] = size >> 16 & 0xff;
+	ihdr[2] = size >> 8 & 0xff, ihdr[3] = size & 0xff;
+	ihdr[4] = size >> 24 & 0xff, ihdr[5] = size >> 16 & 0xff;
+	ihdr[6] = size >> 8 & 0xff, ihdr[7] = size & 0xff;
+	ihdr[8] = 8;  /* bit depth */
+	ihdr[9] = 6;  /* color type RGBA */
+	ihdr[10] = 0, ihdr[11] = 0, ihdr[12] = 0;
+	fwrite(sig, 1, 8, f);
+	png_chunk(f, "IHDR", ihdr, 13);
+	raw = malloc(raw_len);
+	comp = malloc(raw_len + 64);
+	if(!raw || !comp) {
+		fclose(f);
+		free(raw), free(comp);
+		return 0;
+	}
+	for(y = 0; y < size; y++) {
+		raw[(size_t)y * (size * 4 + 1)] = 0; /* filter: none */
+		for(x = 0; x < size; x++) {
+			uint32_t c = pix[(size_t)y * size + x];
+			unsigned char *px = raw + (size_t)y * (size * 4 + 1) + 1 + x * 4;
+			px[0] = c >> 16 & 0xff; /* R */
+			px[1] = c >> 8 & 0xff;  /* G */
+			px[2] = c & 0xff;       /* B */
+			px[3] = c >> 24 & 0xff; /* A */
+		}
+	}
+	comp_out = raw_len + 64;
+	compress2(comp, &comp_out, raw, raw_len, 6);
+	png_chunk(f, "IDAT", comp, (unsigned int)comp_out);
+	png_chunk(f, "IEND", NULL, 0);
+	fclose(f);
+	free(raw), free(comp);
+	return 1;
+}

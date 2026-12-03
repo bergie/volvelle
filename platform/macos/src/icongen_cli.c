@@ -81,8 +81,8 @@ main(int argc, char **argv)
 			}
 			snprintf(name, sizeof name, "%s/icon_%dx%d%s.png", out_dir, s, s, z ? "@2x" : "");
 			/* iconset tiles are PNGs; sips converts from BMP after this run */
-			snprintf(name, sizeof name, "%s/icon_%dx%d%s.bmp", out_dir, s, s, z ? "@2x" : "");
-			if(!icon_write_bmp(name, pp, sz)) {
+			snprintf(name, sizeof name, "%s/icon_%dx%d%s.png", out_dir, s, s, z ? "@2x" : "");
+			if(!icon_write_png(name, pp, sz)) {
 				fprintf(stderr, "icongen: could not write %s\n", name);
 				return 1;
 			}

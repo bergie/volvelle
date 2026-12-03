@@ -36,7 +36,7 @@ $(TRAMP_O): src/trampoline.c src/trampoline.h src/icongen.h src/rom_meta.h | $(B
 # the iconset CLI: Apple-guideline tiles from a glyph + the user theme;
 # the appearance default comes from the Cocoa bridge
 $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
-	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O)
+	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O) -lz
 
 LIB_TESTS := manifest menubar theme
 # platform-local conformance fixtures (parity-checked against uxn_test)
@@ -94,7 +94,7 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 # iconset CLI
 
 $(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(SDL_LIBS)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -193,7 +193,6 @@ $(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Vo
 $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 	rm -rf $(BUILD)/volvelle.iconset
 	$(ICONGEN) --glyph volvelle.chr --out-dir $(BUILD)/volvelle.iconset
-	@for f in $(BUILD)/volvelle.iconset/*.bmp; do sips -s format png "$$f" --out "$${f%.bmp}.png" >/dev/null; rm "$$f"; done
 	iconutil -c icns $(BUILD)/volvelle.iconset -o $@
 	rm -rf $(BUILD)/volvelle.iconset
 

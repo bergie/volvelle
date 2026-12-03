@@ -491,6 +491,9 @@ static void
 compose(void)
 {
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
+	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
+		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
+			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100], svm_pixels()[0], screen_reqdraw, screen_vector);
 	if(aw > shell_w) shell_w = aw;
 	if(ah + (status_visible ? STATUS_H : 0) > shell_h) shell_h = ah + (status_visible ? STATUS_H : 0);
 	comp = realloc(comp, (size_t)shell_w * shell_h * sizeof(uint32_t));
@@ -910,8 +913,13 @@ main(int argc, char **argv)
 	}
 	argstart = i;
 	if(argstart == argc && !shell_mode) {
-		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
-		return 2;
+		/* a Finder double-click has no ROM argument: the shell is what the
+		   user launched; plain Terminal runs still need a ROM */
+		if(bundle_mode) shell_mode = 1;
+		else {
+			fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
+			return 2;
+		}
 	}
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
 	else if(!strcmp(renderer_name, "sdl")) ren = &volvelle_renderer_sdl2;

@@ -3,7 +3,7 @@
  * trampoline.c — see trampoline.h. Generates minimal .app bundles
  * (Info.plist + stub executable + tag-83 .icns) and CLI shims for ROMs
  * that ship a terminal variant. The iconset tiles are rendered in-process
- * (icongen); only sips/iconutil are invoked, for the BMP→PNG→icns step.
+ * (icongen); only iconutil is invoked, to pack the PNG tiles.
  */
 #include <dirent.h>
 #include <stdio.h>
@@ -174,7 +174,7 @@ trampoline_icns_for(const char *root, const char *id, char *out, size_t cap)
 }
 
 /* Builds an .icns from a glyph (or a fallback glyph path) by rendering
-   the Apple-guideline tiles and shelling out to sips/iconutil. */
+   the Apple-guideline tiles and shelling out to iconutil. */
 static int
 make_icns(const unsigned char *glyph, const char *fallback_glyph_path,
 	const char *theme6_path, const char *icns_path)
@@ -205,15 +205,14 @@ make_icns(const unsigned char *glyph, const char *fallback_glyph_path,
 			pix = malloc((size_t)sz * sz * 4);
 			if(!pix) return 0;
 			icon_app(g, theme, 0, pix, sz);
-			snprintf(path, sizeof path, "%s/icon_%dx%d%s.bmp", tmp, s, s, z ? "@2x" : "");
-			icon_write_bmp(path, pix, sz);
+			snprintf(path, sizeof path, "%s/icon_%dx%d%s.png", tmp, s, s, z ? "@2x" : "");
+			icon_write_png(path, pix, sz);
 			free(pix);
 		}
 	}
 	snprintf(cmd, sizeof cmd,
-		"for f in \"%s\"/*.bmp; do sips -s format png \"$f\" --out \"${f%%.bmp}.png\" >/dev/null; rm \"$f\"; done && "
 		"iconutil -c icns \"%s\" -o \"%s\" && rm -rf \"%s\"",
-		tmp, tmp, icns_path, tmp);
+		tmp, icns_path, tmp);
 	ok = system(cmd) == 0;
 	return ok;
 }
