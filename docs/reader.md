@@ -305,6 +305,7 @@ All four index ROMs reuse `lib/ui.tal` and open `reader.rom` via the deep-link c
 * **`feeds.rom`** (`feed/` + `var/cache/feeds.tsv`): two-pane or toggleable feed-list / unified unread stream (`Feed · Title`). Softkey 1 Read opens in `reader.rom`; Softkey 2 Save copies the item to `read-later/new/`; Softkey 3 Sweep marks all items in the selected feed `:2,S`; `a` appends a new `<outline type="rss">` entry to `notes/feeds.opml`.
 * **`books.rom`** (`books/`, `zim/`, `var/cache/catalogs.tsv`):
   * Shelf view: lists local EPUB books with percentage progress from `var/cache/pos/` alongside mounted Kiwix ZIM archives.
+    * **Continue-reading slot (`sys/context/focus` present):** the first shelf row is the *now reading* slot: the in-progress book ranked top for the current time bucket — the commute novel on the morning watch, the engine manual in the evening (`context.md` §2) — with other in-progress books directly below. Without context the slot keeps the last-value rule: the most recently read book. `var/cache/pos/` stays the authoritative progress record; context reorders presentation only, never pagination or byte offsets (§5.3).
   * ZIM search (Softkey 2 Search): prompts for a query and plumbs `to: reader` with `path: sys/zim/<archive>/search?q=<term>`.
   * OPDS catalogs (Softkey 3 Catalogs): lists configured catalogs from `var/cache/catalogs.tsv` (e.g. Project Gutenberg, Standard Ebooks). Selecting a catalog prompts for a search query (or opens its root shelves `index.md`) and plumbs `to: reader` with `path: sys/opds/<slug>/search?q=<term>`.
 

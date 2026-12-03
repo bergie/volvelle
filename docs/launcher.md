@@ -64,7 +64,7 @@ The ROM-side contract is the Console transport request (`app.md` §7.3): spool-f
 
 ## 2. Shared `sys/` Virtual Filesystem Contract
 
-The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `sys/`, the system tree each ROM reads relative to its own working directory (§1).
+The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `sys/`, the system tree each ROM reads relative to its own working directory (§1). The context engine's synthesized files (`sys/context/`, `context.md`) follow the same contract — host-materialized, Dacar-gated per ROM.
 
 ### 2.1 `sys/net/state` (Read-Only)
 
@@ -301,6 +301,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 
 Until the system-tree host ships, the web platform implements a reduced launcher contract (see `apps/launcher/launcher.tal`): the shell writes `apps.txt` (one app id per line) and `apps.meta` (`id TAB display name TAB flags`, extracted from each ROM's metadata — ROMs carrying the Volvelle platform degree `0x57` are marked first-class) into the launcher ROM's working directory; `Enter` writes the selected id to `launch`; `Esc` exits via `System/state`. The `sys/app/` discovery, `widget.pbm` rows, and alphabet wave rail activate when the system-tree host lands.
 * **Filtered View (Non-Empty Filter Buffer):** Searches **all** installed `sys/app/<slug>/` entries (favorites and non-favorites) matching `strncasecmp(slug, filter_buf, filter_len) == 0`, sorted alphabetically, with selection index reset to `0`.
+* **Context Suggestion Row (`sys/context/focus` present):** The default view additionally renders one suggestion row above the alphabetical list — the app ranked top in `sys/context/focus` for the current time bucket and posture (`context.md` §8) — marked with a hint glyph and launched by `Enter` like any row. A suggestion is a hint, never a reorder: it occupies its own row, the alphabetical list and its cursor stay untouched, `Down` moves into the list proper, and `Esc` on the suggestion row dismisses it for the session. Absent, empty, or ungranted context leaves the default view unchanged; the M1 web-host contract (§4.2.1) omits the row.
 
 ### 4.3 Type-to-Filter & Navigation Behavior
 
@@ -374,6 +375,7 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 * **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions — HIG §4.1), vessel/node callsign from `sys/config/identity.txt` (c_lang spelling — Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and `date` + `watch` from `sys/clock/now`.
 * **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
 * **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (host-written, read-only: the newest notification title, `notifications.md` §3, or an app-set bulletin such as anchor watch status).
+* **Context Broadsheet (`sys/context` present):** The host synthesizes a Dacar-redacted context projection at lock time, while the session is still warm (`context.md` §4.1), and `lock.rom` renders it into the card: route horizon — current → destination grid, `DTG`/`ETA`, passage phase (`MAKING WAY — LANDFALL ~14:20`) — a barometric pressure sparkline, and priority spool headers. The projection contains exactly what the panel renders — it is on-screen pre-authentication by design, so encrypting it would protect nothing the panel does not already show — and is regenerated at every lock. The broadsheet answers the next likely question on the sleeping frame (HIG §1.3): when it already holds the answer, the device is never woken to ask it.
 * **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
 
 ### 5.2 Two-Mode Factotum Unlock
@@ -391,6 +393,8 @@ Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 * Touching or dragging the center E6B / notched-C graphic rotates three concentric detents (`16` positions each, `4,096` combinations).
 * Aligning the detents and tapping the center grommet writes `ring <d0> <d1> <d2>` to `sys/factotum/ctl`, which re-locks/unlocks the screen using the session key already resident in PSRAM — no on-screen QWERTY keyboard needed.
 * The ring never derives keys: with no session key resident (warm lock, deep sleep), the host refuses the write and only the passphrase path of §5.2.1 unlocks. The `4,096` combinations are therefore a convenience, never the root of trust.
+
+3. **Context Spokes (touch hosts, `sys/context` present):** The top context-ranked actions from the lock projection render as radial spokes around the dial; aligning the rings to a spoke and tapping the grommet unlocks and then writes that action to `sys/plumb` (open the ranked ROM, open the priority spool item) — one motion from sleeping e-ink to the answer. Spokes carry only actions that need no further credentials, and the passphrase path remains the root of trust.
 
 
 

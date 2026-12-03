@@ -258,7 +258,8 @@ MUST follow `app.md` (`100K`):
 ├── blobs/               large payloads sent by reference (attachments, sub-grids)
 ├── factotum/            synthetic VFS served by host: cryptographic sessions (§7.14)
 ├── sys/                 host-synthesized system tree, policy-gated: `sys/plumb`,
-│                        `sys/ui/font-scale`, etc. (`launcher.md` §2)
+│                        `sys/ui/font-scale`, `sys/context/` etc. (`launcher.md` §2,
+│                        `context.md`)
 ├── .theme               Varvara theme (`app.md` §5.2)
 └── .snarf               host-level clipboard bridge (`app.md` §4.3; standalone: plain file)
 ```

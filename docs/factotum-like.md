@@ -101,13 +101,14 @@ data carries raw, unencoded binary bytes directly between Uxn memory and host cr
 ## 4. Protocol Modules & Algorithm Registry (proto)
 Proto names are Volvelle's algorithm identifiers. Each name in the registry below pins an exact algorithm suite, parameter set, wire format, and byte length — including the interpretation and length of every key-bearing start attribute (e.g., pub=) and data payload — and the semantics of a registered name never change. Crypto-agile evolution (post-quantum or hybrid suites, [proposals.md](proposals.md) P4) is additive: new algorithm IDs are registered as new proto names and implemented host-side, so ROMs and the VM stay frozen while the Factotum changes. A start naming an unregistered proto fails with err bad-proto, and a host MUST NOT silently reinterpret a registered name.
 
-All compliant factotum hosts MUST implement the three required protocol modules below for as long as the platform exists — frozen ROM binaries depend on them — and MAY implement additional registered modules. A fourth module, kosync, is deferred pending a native kosync-over-Reticulum design and lives as a proposal ([proposals.md](proposals.md) P3), not a requirement.
+All compliant factotum hosts MUST implement the four required protocol modules below for as long as the platform exists — frozen ROM binaries depend on the first three, and host-owned at-rest stores depend on the fourth (§4.4) — and MAY implement additional registered modules. A fifth module, kosync, is deferred pending a native kosync-over-Reticulum design and lives as a proposal ([proposals.md](proposals.md) P3), not a requirement.
 
 | proto | Pinned suite | Roles | Status |
 |---|---|---|---|
 | ed25519 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) Ed25519; SHA-256 pre-hash in digest/stream modes | sign, verify | Required |
 | dacar | Dacar capability token format (tokens are self-describing, §4.2) | attenuate, verify | Required |
 | lxmf-paper | LXMF paper message cryptography (packets are self-describing, §4.3) | seal, unseal | Required |
+| aead | Host-store encryption at rest: [AES-256-GCM](https://www.rfc-editor.org/rfc/rfc5116), 96-bit random nonce, self-describing blob (§4.4) | encrypt, decrypt | Required (host stores; ROM-invisible) |
 | kosync | Deferred pending a native kosync-over-Reticulum design | auth | Proposal (P3) |
 | PQ / hybrid | e.g., ML-DSA signing, ML-KEM-based sealing, hybrid classic+PQ composites | — | Proposal (P4) |
 ### 4.1 proto=ed25519 (Digital Signatures)
@@ -153,6 +154,23 @@ Role: unseal
  * data input: Either an ASCII lxm://... URI (whitespace trimmed) or raw binary LXMF paper packet bytes (auto-detected by checking for the lxm:// prefix).
  * data output: Decrypted canonical LXMF payload bytes.
  * ctl status after read: ok src=<32-hex-source-hash> sig=valid\n (or sig=unknown if sender's signing key is not cached, or err bad-sig\n / err decrypt-failed\n).
+
+### 4.4 proto=aead (Host Store Encryption at Rest)
+
+Authenticated symmetric encryption for host-owned at-rest stores; the context engine's event ring, learned counter tables, and derived caches (`context.md` §4.1) are its first consumer. Key material derives from the host keystore master (HKDF-SHA256, one derived key per store name) and never crosses a session boundary: ROMs never see this proto, and graphs reach it only through `factotum/*` platform components (`utility.md` §7.14). Blobs are self-describing — a header naming the algorithm suite and store precedes nonce, ciphertext, and tag — so at-rest agility follows the registry rule: a future suite registers as a new proto, and old blobs stay readable by their declared suite. Symmetric 256-bit AEAD is Grover-resistant; post-quantum migration concern applies to asymmetric suites ([proposals.md](proposals.md) P4), not this one.
+
+Role: encrypt
+ * start attributes: proto=aead role=encrypt store=<store_name> [context=<hex_ad>]
+   * store names the store whose derived key encrypts the blob (e.g. `context/ring`, `context/counters`); context is optional associated data bound into the blob header.
+ * data input: N bytes of plaintext (streamed in bounded writes).
+ * data output: Self-describing blob: algorithm ID, store name, nonce, ciphertext, 128-bit tag.
+ * ctl status after read: ok\n or err <reason>\n.
+Role: decrypt
+ * start attributes: proto=aead role=decrypt store=<store_name>
+ * data input: A self-describing blob previously emitted by role=encrypt.
+ * data output: The plaintext bytes, or 0 bytes on failure.
+ * ctl status after read: ok\n or err decrypt-failed\n (wrong store key, tampered tag, or unrecognized suite).
+
 ## 5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
 ### 5.1 Host Policy Configuration (policy.ndb)
 Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies). Policy gates *provenance*, not the owner: its purpose is protecting the user from third-party software and external parties (§1 User Sovereignty), and the user may always relax or extend it for their own software:

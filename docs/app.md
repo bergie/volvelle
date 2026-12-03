@@ -225,6 +225,7 @@ Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usa
 | `spool/ctl` | Async host adapters and mesh delivery, routes and link status (`utility.md` §7.6) |
 | `factotum/` | Signatures, seals, capability attenuation (`factotum-like.md`) — protos requested by registry name, crypto bytes opaque to the ROM |
 | `sys/` tree | Plumb dispatch, font-scale signal, system telemetry (`launcher.md` §2) |
+| `sys/context/` | Pre-digested ambient context: posture, space, focus, related — mounted per Dacar capability, absent on bare hosts (`context.md`) |
 | Console exec extension | Direct byte-stream transports (§7.3) |
 
 - **Discover once, cache, re-check on failure.** At reset, probe each capability (read `spool/ctl`, read `factotum/ctl`, attempt a `sys/` read) and cache the verdict in zero-page; while active, re-check at the §6 polling budget or immediately when an operation fails, so a dropped link or vanished service transitions the UI to `[ OFFLINE ]` / `[ STANDALONE ]` instead of erroring.
