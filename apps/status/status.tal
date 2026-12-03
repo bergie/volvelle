@@ -178,7 +178,7 @@ JMP2r
 @draw-str ( str* col -> )
 	( single sprites: no auto advance )
 	#00 .Screen/auto DEO
-	#00 SWP #30 SFT2 ;ds-x STA2
+	#30 SFT2 ;ds-x STA2 ( col is a short: x = col * 8 )
 	&ds-loop
 		( next glyph, or done at the NUL )
 		LDAk DUP #00 EQU ?&ds-done

@@ -146,15 +146,6 @@ cocoa_init(void)
 	if(installed) return 1;
 	installed = 1;
 	q_lock = [NSLock new];
-	/* SDL registers kAEOpenDocuments itself (surfaced as SDL_DROPFILE);
-	   nobody claims kAEGetURL, so URL opens die in the Apple Event
-	   Manager unless we claim it here — before any runloop pumping, so
-	   launch-time deep links are caught too. */
-	[[NSAppleEventManager sharedAppleEventManager]
-		setEventHandler:OCURLHandler.sharedHandler
-		andSelector:@selector(getURL:withReplyEvent:)
-		forEventClass:kInternetEventClass
-		andEventID:kAEGetURL];
 	/* claim the volvelle:// scheme: without a default handler LS drops
 	   URL opens silently; custom schemes accept the claim without a prompt */
 	LSSetDefaultHandlerForURLScheme((CFStringRef)@"volvelle", (CFStringRef)@"org.volvelle.Shell");
@@ -167,6 +158,16 @@ cocoa_install_delegate(void)
 	static int installed;
 	if(installed || !NSApp || !NSApp.delegate) return;
 	installed = 1;
+	/* SDL registers kAEOpenDocuments itself (surfaced as SDL_DROPFILE);
+	   nobody claims kAEGetURL, and registering before SDL_Init gets
+	   clobbered when NSApp installs its own internal Apple-event
+	   handlers — so claim it here, after SDL_Init but before the runloop
+	   pumps (launch-time deep links are caught too). */
+	[[NSAppleEventManager sharedAppleEventManager]
+		setEventHandler:OCURLHandler.sharedHandler
+		andSelector:@selector(getURL:withReplyEvent:)
+		forEventClass:kInternetEventClass
+		andEventID:kAEGetURL];
 	{
 		VolvelleForwardDelegate *d = [VolvelleForwardDelegate new];
 		d.previous = NSApp.delegate;

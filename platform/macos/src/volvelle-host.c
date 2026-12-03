@@ -364,6 +364,7 @@ static void
 apply_icon(void)
 {
 	unsigned char glyph[144], theme6[6];
+	if(!ren) return;
 	int have = 0, night = 0, gsize = 0;
 	const char *cands[3];
 	int i;
@@ -424,6 +425,32 @@ seed_apps(void)
 		if(out) fclose(out);
 	}
 	closedir(d);
+}
+
+
+/* Surfaces the user's home theme into the working root (app.md §5.1:
+   hosts surface the user's single home theme file into every ROM's
+   working directory); without one, the HIG Day/Night fallback follows
+   the system appearance. */
+static void
+pump_theme(void)
+{
+	char home[1100];
+	FILE *in, *out;
+	unsigned char b[6];
+	struct stat st;
+	if(!getenv("HOME")) return;
+	snprintf(home, sizeof home, "%s/.theme", getenv("HOME"));
+	if(stat(home, &st) != 0 || st.st_size != 6) return;
+	in = fopen(home, "rb");
+	if(!in) return;
+	out = fopen(".theme", "wb");
+	if(out && fread(b, 1, 6, in) == 6) {
+		fwrite(b, 1, 6, out);
+		owns_theme = 0; /* the user owns the theme now */
+	}
+	if(out) fclose(out);
+	fclose(in);
 }
 
 static void
@@ -977,6 +1004,10 @@ main(int argc, char **argv)
 	}
 	g_argc = argc, g_argv = argv;
 
+	/* the theme must be in place before the ROMs read it at reset */
+	cocoa_init();
+	pump_theme();
+	pump_appearance();
 	/* frame callbacks wire BEFORE any VM boots, so a ROM's boot-time size
 	   request is clamped to the pane (app.md §3.2) */
 	core_set_frame_cb(app_redraw, app_resize);
@@ -1030,7 +1061,6 @@ main(int argc, char **argv)
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
 	if(!ren->init(shell_w, shell_h, zoom, hidden_window)) return 2;
-	if(ren == &volvelle_renderer_sdl2) cocoa_install_delegate();
 	restore_frame();
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
@@ -1041,8 +1071,7 @@ main(int argc, char **argv)
 	cocoa_init();
 	if(ren == &volvelle_renderer_sdl2) {
 		cocoa_set_hidden(hidden_window);
-		snprintf(cur_appearance, sizeof cur_appearance, "?");
-		pump_appearance(); /* write the initial .theme */
+		cocoa_install_delegate();
 		cocoa_snarf_pull(snarf_path); /* the clipboard arrives with the host */
 	}
 	for(;;) {

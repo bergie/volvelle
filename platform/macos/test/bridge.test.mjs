@@ -67,7 +67,9 @@ check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/
 		const row = raw.subarray(y0 * (stride + 1) + 1, y0 * (stride + 1) + 1 + stride)
 		return ((row[x * 4 + 3] << 24) | (row[x * 4] << 16) | (row[x * 4 + 1] << 8) | row[x * 4 + 2]) >>> 0
 	}
-	check('icon paper is the theme color', pngPx('icon_512x512.png', 256, 256) === 0xffffffff)
+	// paper sampled inside the squircle but outside the glyph zone (the
+	// glyph's center now carries its hub)
+	check('icon paper is the theme color', pngPx('icon_512x512.png', 80, 256) === 0xffffffff)
 	check('icon is transparent outside the squircle', pngPx('icon_512x512.png', 6, 6) === 0)
 	check('squircle mid-edge inside', pngPx('icon_512x512.png', 60, 256) === 0xffffffff)
 	let ink = 0
@@ -104,13 +106,14 @@ try {
 	rmSync(prevPbFile, { force: true })
 }
 
-// 3. appearance -> .theme
+// 3. appearance -> .theme (a HOME override without a user .theme, so the
+// HIG fallback is what the host writes)
 {
 	rmSync(scratch, { recursive: true, force: true })
 	mkdirSync(scratch, { recursive: true })
 	const rom = join(platformDir, 'build/rebooter.rom')
 	const r = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', '--status', 'none', rom],
-		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, HOME: scratch } })
 	check('appearance host exits cleanly', r.status === 0)
 	let style = ''
 	try { style = execSync('defaults read -g AppleInterfaceStyle', { encoding: 'utf8' }).trim() } catch { /* day */ }

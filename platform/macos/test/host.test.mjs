@@ -68,24 +68,29 @@ check('host rejects unknown renderer', (() => {
 // dual-VM compositing: the marker ROM draws red pixels at the top-left and
 // bottom-right of its viewport; with the status strip resident above, the
 // composite must show them at y=16 and y=239 with white status paper above
-// (status.rom renders the HIG day theme: white paper, dark ink; the run
-// gets its own clean dir so no .theme from earlier SDL runs leaks in)
+// (a HOME override with a known day .theme keeps the palette deterministic
+// regardless of the system appearance)
 const statusRom = join(platformDir, 'build/status.rom')
 const markerRom = join(platformDir, 'build/marker.rom')
 const markerDir = join(platformDir, 'build/t/marker-test')
 rmSync(markerDir, { recursive: true, force: true })
 mkdirSync(markerDir, { recursive: true })
+writeFileSync(join(markerDir, '.theme'), Buffer.from([0xf0, 0xa4, 0xf0, 0xa4, 0xf0, 0xa4]))
 rmSync(join(markerDir, 'comp.rgba'), { force: true })
 const marker = spawnSync(host, ['--renderer', 'dummy', '--restarts', '1',
 	'--status', statusRom, '--dump', 'comp.rgba', markerRom],
-	{ encoding: 'utf8', cwd: markerDir })
+	{ encoding: 'utf8', cwd: markerDir, env: { ...process.env, HOME: markerDir } })
 check('marker host exits cleanly', marker.status === 0)
 try {
 	const raw = readFileSync(join(markerDir, 'comp.rgba'))
 	const frame = raw.subarray(raw.length - 320 * 240 * 4)
 	function px(x, y) { return frame.readUInt32LE((y * 320 + x) * 4) }
 	check('composite: status paper white above the strip line', px(100, 1) === 0xffffffff && px(100, 14) === 0xffffffff)
-	check('composite: status clock ink dark', px(5, 1) === 0xff000000)
+	// the clock glyphs sit at rows 4-11 (em 12 in the 16px cell); the live
+	// time varies, so assert the zone has ink rather than a fixed pixel
+	let clockInk = 0
+	for (let y = 4; y < 12; y++) for (let x = 0; x < 40; x++) if (px(x, y) !== 0xffffffff) clockInk++
+	check('composite: status clock ink in the em band', clockInk > 20)
 	check('composite: app marker red at (0,16)', px(0, 16) === 0xffff0000)
 	check('composite: app marker red at (319,239)', px(319, 239) === 0xffff0000)
 	check('composite: app paper white at (100,17)', px(100, 17) === 0xffffffff)
