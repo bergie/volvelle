@@ -6,8 +6,11 @@
  * (Console-driven, no GUI) and implements the AgentTest device (0xd0) used
  * by the repository lib test corpus, printing TAP results.
  *
- * usage: volvelle-run [-q] rom.rom [console-args...]
+ * usage: volvelle-run [-q] [-v] rom.rom [console-args...]
  *   -q  suppress TAP output (exit status still reflects failures)
+ *   -v  vanilla mode: do not install the AgentTest device, so lib/tap.tal
+ *       falls back to plain TAP lines on Console (with got/expected detail
+ *       on failures) — useful to compare against a stock emulator
  *
  * exit: 0 pass, 1 assertion/plan failure or ROM halt code, 2 runner error,
  *       124 watchdog timeout.
@@ -25,7 +28,7 @@
 #define HEIGHT (40 * 8)
 #define WATCHDOG_SECONDS 120
 
-static int quiet, planned, count, fails, done;
+static int quiet, vanilla, planned, count, fails, done;
 static Sint8 marked_wst;
 static Uint8 marked_rst;
 
@@ -100,6 +103,7 @@ main(int argc, char **argv)
 	alarm(WATCHDOG_SECONDS);
 	while(argv[++i] && argv[i][0] == '-' && argv[i][1] && !argv[i][2])
 		if(argv[i][1] == 'q') quiet = 1;
+		else if(argv[i][1] == 'v') vanilla = 1;
 	if(argc == 1) {
 		fprintf(stderr, "usage: %s [-q] rom.rom [console-args...]\n", argv[0]);
 		return 2;
@@ -108,7 +112,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "volvelle-run: could not load %s\n", argv[i]);
 		return 2;
 	}
-	core_set_extensions(agent_dei, agent_deo);
+	if(!vanilla) core_set_extensions(agent_dei, agent_deo);
 	screen_resize(WIDTH, HEIGHT);
 	if(uxn_eval(0x100) && ((dev[0x10] << 8) | dev[0x11]))
 		for(++i; i < argc; i++) {

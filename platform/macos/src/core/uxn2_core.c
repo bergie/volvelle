@@ -39,6 +39,11 @@ typedef Uint8 (*dei_handler)(void);
 
 Uint8 *ram, dev[0x100];
 static Uint8 ptr[2], stk[2][0x100];
+/* live stack depths, refreshed at every DEI/DEO dispatch (after the
+   instruction consumed its operands): ptr[] itself only commits at BRK
+   (upstream behavior the device page and System/wst DEI rely on), but
+   the host harness needs the in-flight depths */
+static Uint8 core_live_ptr[2];
 unsigned int uxn_eval(Uint16 pc);
 static int console_vector, screen_vector, controller_vector, mouse_vector;
 static int rX, rY, rA, rMX, rMY, rMA, rML, rDX, rDY, rL1, rL2;
@@ -80,13 +85,13 @@ core_set_extensions(Uint8 (*ext_dei)(Uint8 port), void (*ext_deo)(Uint8 port, Ui
 Uint8
 core_wst(void)
 {
-	return ptr[0];
+	return core_live_ptr[0];
 }
 
 Uint8
 core_rst(void)
 {
-	return ptr[1];
+	return core_live_ptr[1];
 }
 
 /* clang-format on */
@@ -1172,8 +1177,8 @@ uxn_eval(Uint16 vector)
 	/* STR */ OP(0x13, Lx(0,1,1), Lx(d,2,3), 0,2,3, Uint16 t=pc+(Sint8)x; Sta(Uint16,t,y))
 	/* LDA */ OP(0x14, Lx(1,2,2), 0,         0,2,2, Lda(d,Uint16,x))
 	/* STA */ OP(0x15, Lx(1,2,2), Lx(d,3,4), 0,3,4, Sta(Uint16,x,y))
-	/* DEI */ OP(0x16, Lx(0,1,1), 0,         0,1,1, Pb(r,emu_dei(x)) if(d) Pb(r,dev[(x+d)&0xff]))
-	/* DEO */ OP(0x17, Lx(0,1,1), Lx(d,2,3), 0,2,3, if(d) dev[x]=y>>8; emu_deo(x+d,y);)
+	/* DEI */ OP(0x16, Lx(0,1,1), 0,         0,1,1, core_live_ptr[0] = _ptr[0]; core_live_ptr[1] = _ptr[1]; Pb(r,emu_dei(x)) if(d) Pb(r,dev[(x+d)&0xff]))
+	/* DEO */ OP(0x17, Lx(0,1,1), Lx(d,2,3), 0,2,3, if(d) dev[x]=y>>8; core_live_ptr[0] = _ptr[0]; core_live_ptr[1] = _ptr[1]; emu_deo(x+d,y);)
 	/* ADD */ OP(0x18, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y+x))
 	/* SUB */ OP(0x19, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y-x))
 	/* MUL */ OP(0x1a, Lx(d,1,2), Lx(d,2,4), 0,2,4, Px(d,r,y*x))

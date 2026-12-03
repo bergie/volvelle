@@ -19,8 +19,12 @@ RUN := $(BIN)/volvelle-run
 # declarations catch up with the lib/ui.tal refactor (they fail the same
 # way under the reference harness). Add them back when uxn_test passes.
 LIB_TESTS := manifest menubar theme
+# platform-local conformance fixtures (parity-checked against uxn_test)
+LOCAL_TESTS := opcode file
+# runner-only fixture (argv delivery); runs last with console args
+ARGS_ROM := args
 
-.PHONY: all test clean
+.PHONY: all test check clean
 
 all: $(UXNASM) $(RUN)
 
@@ -40,19 +44,29 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 test: all
 	@set -e; \
 	mkdir -p $(BUILD)/t; \
-	roms=""; \
 	for t in $(LIB_TESTS); do \
 		$(UXNASM) ../../lib/$$t.test.tal $(BUILD)/$$t.rom; \
-		roms="$$roms $$t"; \
 	done; \
-	for t in $$roms; do \
+	for t in $(LOCAL_TESTS) $(ARGS_ROM); do \
+		$(UXNASM) test/roms/$$t.test.tal $(BUILD)/$$t.rom; \
+	done; \
+	for t in $(LIB_TESTS) $(LOCAL_TESTS); do \
 		mkdir -p $(BUILD)/t/$$t; \
-		if (cd $(BUILD)/t/$$t && ../../bin/$(notdir $(RUN)) ../../$$t.rom); then \
+		if (cd $(BUILD)/t/$$t && ../../bin/volvelle-run ../../$$t.rom); then \
 			echo "PASS $$t"; \
 		else \
 			echo "FAIL $$t"; exit 1; \
 		fi; \
-	done
+	done; \
+	mkdir -p $(BUILD)/t/$(ARGS_ROM); \
+	if (cd $(BUILD)/t/$(ARGS_ROM) && ../../bin/volvelle-run ../../$(ARGS_ROM).rom alpha beta); then \
+		echo "PASS $(ARGS_ROM)"; \
+	else \
+		echo "FAIL $(ARGS_ROM)"; exit 1; \
+	fi
+
+check: test
+	node test/core.test.mjs
 
 clean:
 	rm -rf $(BUILD)

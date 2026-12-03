@@ -1,0 +1,172 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( File device conformance fixture for the Volvelle portable core: the )
+( Varvara File contract — replace-on-write, append, chunked reads, stat )
+( descriptors, delete, missing-file behavior, and File1/File2 independence )
+( — following the checklist of upstream uxn2 etc/tests/file.tal. )
+( Parity-checked under both the reference harness and volvelle-run: )
+(   uxn_test platform/macos/test/roms/file.test.tal )
+(   make -C platform/macos test )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1
+|a0 @File1 &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|b0 @File2 &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0021 ;tap-plan JSR2
+
+	( 1 write: two bytes replace-on-create )
+	;name .File1/name DEO2
+	#0002 .File1/length DEO2
+	#00 .File1/append DEO
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0002 ;s-write ;tap-is JSR2
+
+	( 2 append: two more bytes )
+	#01 .File1/append DEO
+	;str-b .File1/write DEO2
+	.File1/success DEI2 #0002 ;s-append ;tap-is JSR2
+
+	( 3-4 read: whole file, content matches )
+	;name .File1/name DEO2
+	#0006 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0004 ;s-read-len ;tap-is JSR2
+	;rbuf LDA2 #4f6b ;s-read-ab ;tap-is JSR2
+	;rbuf INC2 INC2 LDA2 #6b69 ;s-read-cd ;tap-is JSR2
+
+	( 5-8 chunked reads: reopen, then one byte at a time, then EOF )
+	;name .File1/name DEO2
+	#0001 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0001 ;s-chunk1-len ;tap-is JSR2
+	;rbuf LDA #4f EQU #00 SWP #0001 ;s-chunk1 ;tap-is JSR2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0001 ;s-chunk2-len ;tap-is JSR2
+	;rbuf LDA #6b EQU #00 SWP #0001 ;s-chunk2 ;tap-is JSR2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0001 ;s-chunk3-len ;tap-is JSR2
+	;rbuf LDA #6b EQU #00 SWP #0001 ;s-chunk3 ;tap-is JSR2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0001 ;s-chunk4-len ;tap-is JSR2
+	;rbuf LDA #69 EQU #00 SWP #0001 ;s-chunk4 ;tap-is JSR2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0000 ;s-chunk-eof ;tap-is JSR2
+
+	( 9-10 replace-on-write: append cleared rewrites the whole file )
+	;name .File1/name DEO2
+	#0003 .File1/length DEO2
+	#00 .File1/append DEO
+	;str-c .File1/write DEO2
+	.File1/success DEI2 #0003 ;s-replace-len ;tap-is JSR2
+	;name .File1/name DEO2
+	#0006 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0003 ;s-replace-rd ;tap-is JSR2
+	;rbuf LDA2 #6e65 ;s-replace-ab ;tap-is JSR2
+
+	( 11-14 stat: size descriptor, truncation, zero-length buffer )
+	;name .File1/name DEO2
+	#0004 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0004 ;s-stat-len ;tap-is JSR2
+	;sbuf LDA #30 EQU #00 SWP #0001 ;s-stat-1 ;tap-is JSR2
+	;sbuf INC2 LDA #30 EQU #00 SWP #0001 ;s-stat-2 ;tap-is JSR2
+	;sbuf INC2 INC2 LDA #30 EQU #00 SWP #0001 ;s-stat-3 ;tap-is JSR2
+	;sbuf #0003 ADD2 LDA #33 EQU #00 SWP #0001 ;s-stat-4 ;tap-is JSR2
+	( truncated stat: buffer of two gets the first two chars )
+	#0002 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0002 ;s-stat-trunc ;tap-is JSR2
+	( zero-length stat: fails, buffer untouched )
+	#0000 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0000 ;s-stat-zero ;tap-is JSR2
+
+	( 15 read of a missing file )
+	;missing .File1/name DEO2
+	#0004 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0000 ;s-read-missing ;tap-is JSR2
+
+	( 16-18 delete: success, then gone, then fails )
+	;name .File1/name DEO2
+	#01 .File1/delete DEO
+	.File1/success DEI2 #0001 ;s-delete ;tap-is JSR2
+	#0004 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	( stat on a deleted file fills the buffer with ! and reports len )
+	.File1/success DEI2 #0004 ;s-delete-gone ;tap-is JSR2
+	;sbuf LDA #21 EQU #00 SWP #0001 ;s-delete-fill ;tap-is JSR2
+	#01 .File1/delete DEO
+	.File1/success DEI2 #0000 ;s-delete-missing ;tap-is JSR2
+
+	( 19-22 two devices: File2 writes while File1 reads independently )
+	;name2 .File2/name DEO2
+	#0002 .File2/length DEO2
+	;str-d .File2/write DEO2
+	.File2/success DEI2 #0002 ;s-two-wr ;tap-is JSR2
+	;name2 .File1/name DEO2
+	#0002 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0002 ;s-two-rd ;tap-is JSR2
+	;rbuf LDA2 #7831 ;s-two-ab ;tap-is JSR2
+	;name2 .File2/name DEO2
+	#01 .File2/delete DEO
+	.File2/success DEI2 #0001 ;s-two-del ;tap-is JSR2
+
+	( cleanup )
+	;name .File1/name DEO2
+	#01 .File1/delete DEO
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+
+@str-a "Ok
+@str-b "ki
+@str-c "new
+@str-d "x1
+@name "volvelle-core-file-test.txt 00
+@name2 "volvelle-core-file-test-2.txt 00
+@missing "volvelle-core-missing.txt 00
+@rbuf $8
+@sbuf $8
+
+@s-write "write 00
+@s-append "append 00
+@s-read-len "read-len 00
+@s-read-ab "read-ab 00
+@s-read-cd "read-cd 00
+@s-chunk1-len "chunk1-len 00
+@s-chunk1 "chunk1 00
+@s-chunk2-len "chunk2-len 00
+@s-chunk2 "chunk2 00
+@s-chunk3-len "chunk3-len 00
+@s-chunk3 "chunk3 00
+@s-chunk4-len "chunk4-len 00
+@s-chunk4 "chunk4 00
+@s-chunk-eof "chunk-eof 00
+@s-replace-len "replace-len 00
+@s-replace-rd "replace-rd 00
+@s-replace-ab "replace-ab 00
+@s-stat-len "stat-len 00
+@s-stat-1 "stat-1 00
+@s-stat-2 "stat-2 00
+@s-stat-3 "stat-3 00
+@s-stat-4 "stat-4 00
+@s-stat-trunc "stat-trunc 00
+@s-stat-zero "stat-zero 00
+@s-read-missing "read-missing 00
+@s-delete "delete 00
+@s-delete-gone "delete-gone 00
+@s-delete-fill "delete-fill 00
+@s-delete-missing "delete-missing 00
+@s-two-wr "two-wr 00
+@s-two-rd "two-rd 00
+@s-two-ab "two-ab 00
+@s-two-del "two-del 00
+
+~../../../../lib/tap.tal

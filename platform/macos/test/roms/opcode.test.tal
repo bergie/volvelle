@@ -1,0 +1,147 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Opcode conformance fixture for the Volvelle portable core: pins the )
+( corners of the ISA — byte/short/keep modes, signed wrap, DIV by zero, )
+( stack order, jumps and round-trips — against spec-derived values. )
+( Parity-checked under both the reference harness and volvelle-run: )
+(   uxn_test platform/macos/test/roms/opcode.test.tal )
+(   make -C platform/macos test )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0028 ;tap-plan JSR2
+
+	( 1-2 byte arithmetic )
+	#02 #03 ADD #00 SWP #0005 ;s-add ;tap-is JSR2
+	#05 #02 SUB #00 SWP #0003 ;s-sub ;tap-is JSR2
+	#01 #02 SUB #00 SWP #00ff ;s-sub-neg ;tap-is JSR2
+	#0d #04 MUL #00 SWP #0034 ;s-mul ;tap-is JSR2
+	#08 #02 DIV #00 SWP #0004 ;s-div ;tap-is JSR2
+	#07 #00 DIV #00 SWP #0000 ;s-div0 ;tap-is JSR2
+
+	( 3-4 increments and wrap )
+	#fe INC #00 SWP #00ff ;s-inc ;tap-is JSR2
+	#ff INC #00 SWP #0000 ;s-inc-wrap ;tap-is JSR2
+
+	( 5-9 comparisons )
+	#0a #0a EQU #00 SWP #0001 ;s-equ ;tap-is JSR2
+	#0a #0b EQU #00 SWP #0000 ;s-equ-0 ;tap-is JSR2
+	#03 #01 GTH #00 SWP #0001 ;s-gth ;tap-is JSR2
+	#01 #03 LTH #00 SWP #0001 ;s-lth ;tap-is JSR2
+	#03 #03 LTH #00 SWP #0000 ;s-lth-0 ;tap-is JSR2
+
+	( 10-13 bitwise )
+	#f0 #0f AND #00 SWP #0000 ;s-and ;tap-is JSR2
+	#f0 #0f ORA #00 SWP #00ff ;s-ora ;tap-is JSR2
+	#ff #0f EOR #00 SWP #00f0 ;s-eor ;tap-is JSR2
+	#80 #01 SFT #00 SWP #0040 ;s-sft-r ;tap-is JSR2
+	#40 #10 SFT #00 SWP #0080 ;s-sft-l ;tap-is JSR2
+
+	( 14-16 stack shuffles )
+	#01 #02 SWP SUB #00 SWP #0001 ;s-swp ;tap-is JSR2
+	#05 #06 OVR ADD ADD #00 SWP #0010 ;s-ovr ;tap-is JSR2
+	#01 #02 #03 NIP SUB #00 SWP #00fe ;s-nip ;tap-is JSR2
+	#01 #02 #03 ROT SUB SUB #00 SWP #0000 ;s-rot ;tap-is JSR2
+
+	( 17-18 conditional jumps )
+	#0b #01 ?&skip-add ADD
+	&skip-add
+	#00 SWP #000b ;s-jcn-taken ;tap-is JSR2
+	#0b #0c #00 ?&fall-add ADD
+	&fall-add
+	#00 SWP #0017 ;s-jcn-fallen ;tap-is JSR2
+
+	( 19-20 subroutine round-trip, with a harness stack-leak bracket )
+	;tap-mark JSR2
+	#0c ;ret5 JSR2 SUB #00 SWP
+	#02 ;tap-check JSR2
+	#0007 ;s-jsr ;tap-is JSR2
+	#abcd STH2 STH2r #abcd ;s-sth2 ;tap-is JSR2
+
+	( 21-23 zero-page, relative and absolute stores )
+	#42 #f0 STZ #f0 LDZ #00 SWP #0042 ;s-stz ;tap-is JSR2
+	#42 #f0 STZ #f0 LDZk ADD #00 SWP #0032 ;s-ldzk ;tap-is JSR2
+	#44 ;&c2 STA ;&c2 LDA #00 SWP #0044 ;s-sta-lda ;tap-is JSR2
+
+	( 24-27 short arithmetic )
+	#1234 #0001 ADD2 #1235 ;s-add2 ;tap-is JSR2
+	#ffff #0001 ADD2 #0000 ;s-add2-wrap ;tap-is JSR2
+	#0100 #0001 SUB2 #00ff ;s-sub2 ;tap-is JSR2
+	#00ff #00ff MUL2 #fe01 ;s-mul2 ;tap-is JSR2
+
+	( 28-29 short comparisons and keep mode )
+	#1234 #1234 EQU2 #00 SWP #0001 ;s-equ2 ;tap-is JSR2
+	#0001 #0002 LTH2 #00 SWP #0001 ;s-lth2 ;tap-is JSR2
+	#01 #02 ADDk ADD ADD #00 SWP #0006 ;s-addk ;tap-is JSR2
+	#0001 #0002 ADDk2 ADD2 ADD2 #0006 ;s-addk2 ;tap-is JSR2
+
+	( 30 DEI dispatch through an unpopulated Console port reads 0 )
+	#12 DEI #00 SWP #0000 ;s-dei-console ;tap-is JSR2
+
+	( 31 relative store/load — the cell must sit within the rel8 range,
+	  so the transfer runs in a subroutine placed next to its cell )
+	;do-str-ldr JSR2 #0043 ;s-str-ldr ;tap-is JSR2
+
+	;tam-dummy JSR2
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+
+	&c1 $1
+	&c2 $1
+
+@ret5 ( -- 05 )
+	#05 JMP2r
+
+@do-str-ldr ( -- got* )
+	#43 ,&c1 STR ,&c1 LDR #00 SWP JMP2r
+	&c1 $1
+
+( called between tap-mark and tap-check with a net-zero stack effect )
+@tam-dummy ( -- )
+	#ee POP JMP2r
+
+@s-add "add 00
+@s-sub "sub 00
+@s-sub-neg "sub-neg 00
+@s-mul "mul 00
+@s-div "div 00
+@s-div0 "div0 00
+@s-inc "inc 00
+@s-inc-wrap "inc-wrap 00
+@s-equ "equ 00
+@s-equ-0 "equ-0 00
+@s-gth "gth 00
+@s-lth "lth 00
+@s-lth-0 "lth-0 00
+@s-and "and 00
+@s-ora "ora 00
+@s-eor "eor 00
+@s-sft-r "sft-r 00
+@s-sft-l "sft-l 00
+@s-swp "swp 00
+@s-ovr "ovr 00
+@s-nip "nip 00
+@s-rot "rot 00
+@s-jcn-taken "jcn-taken 00
+@s-jcn-fallen "jcn-fallen 00
+@s-jsr "jsr 00
+@s-sth2 "sth2 00
+@s-stz "stz 00
+@s-ldzk "ldzk 00
+@s-str-ldr "str-ldr 00
+@s-sta-lda "sta-lda 00
+@s-add2 "add2 00
+@s-add2-wrap "add2-wrap 00
+@s-sub2 "sub2 00
+@s-mul2 "mul2 00
+@s-equ2 "equ2 00
+@s-lth2 "lth2 00
+@s-addk "addk 00
+@s-addk2 "addk2 00
+@s-dei-console "dei-console 00
+
+~../../../../lib/tap.tal

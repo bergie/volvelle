@@ -1,0 +1,48 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Console args fixture — runner-only, never run under the reference )
+( harness (it delivers no argv): pins volvelle-run's CONSOLE_ARG/EOA/END )
+( delivery contract from app.md §7.6 and the System/state exit code. )
+( The delivered byte stream must be "alpha", separator, "beta": the test )
+( accumulates bytes (args verbatim, separators as spaces) and asserts the )
+( 16-bit sum — 0x03c2 for "alpha beta". )
+( Run: volvelle-run args.rom alpha beta )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0001 ;tap-plan JSR2
+	;on-console .Console/vector DEO2
+	BRK
+
+@on-console ( -- )
+	.Console/type DEI #02 EQU ?&arg
+	.Console/type DEI #03 EQU ?&sep
+	( type 04: end of argv — the delivered byte is the trailing newline,
+	  discard it, assert the accumulated byte sum, finish )
+	.Console/read DEI POP
+	;sum LDA2 #03c2 ;s-args ;tap-is JSR2
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+	&arg
+		.Console/read DEI ;accum JSR2
+		BRK
+	&sep
+		( arg boundary: the delivered byte is \n, record a space instead )
+		.Console/read DEI POP
+		#20 ;accum JSR2
+		BRK
+
+@accum ( byte^ -- )
+	#00 SWP ;sum LDA2 ADD2 ;sum STA2
+	JMP2r
+
+@sum $2
+
+@s-args "args 00
+
+~../../../../lib/tap.tal
