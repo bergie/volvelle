@@ -385,6 +385,47 @@ apply_icon(void)
 	ren->set_icon(icon_pixels, ICON_SIZE);
 }
 
+
+/* First-launch seeding: bundled app ROMs (Contents/Resources/apps/) are
+   copied into the data root's app tree (docs layout apps/<id>/<id>.rom)
+   when absent, so a fresh install opens onto a working launcher. */
+static void
+seed_apps(void)
+{
+	DIR *d;
+	struct dirent *de;
+	char dir[1024];
+	dbglog("seed_apps bundle_mode=%d romdir=%s", bundle_mode, romdir_buf);
+	if(!bundle_mode || !romdir_buf[0]) return;
+	snprintf(dir, sizeof dir, "%s/../apps", romdir_buf);
+	dbglog("seed_apps scanning %s", dir);
+	d = opendir(dir);
+	if(!d) {
+		dbglog("seed_apps: bundled apps dir missing");
+		return;
+	}
+	while((de = readdir(d))) {
+		const char *ext = strrchr(de->d_name, '.');
+		char src[1100], dst[1100], resolved[1100];
+		FILE *in, *out;
+		char buf[4096];
+		size_t n;
+		if(!ext || strcmp(ext, ".rom")) continue;
+		snprintf(src, sizeof src, "%s/%s", dir, de->d_name);
+		snprintf(dst, sizeof dst, "%.*s", (int)(ext - de->d_name), de->d_name);
+		if(resolve_app(dst, resolved, sizeof resolved)) continue; /* present */
+		mkdir("apps", 0755);
+		snprintf(resolved, sizeof resolved, "apps/%s", dst);
+		mkdir(resolved, 0755);
+		snprintf(resolved, sizeof resolved, "apps/%s/%s.rom", dst, dst);
+		in = fopen(src, "rb"), out = fopen(resolved, "wb");
+		if(in && out) while((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+		if(in) fclose(in);
+		if(out) fclose(out);
+	}
+	closedir(d);
+}
+
 static void
 pump_opens(void)
 {
@@ -880,7 +921,7 @@ dbglog(const char *fmt, ...)
 {
 	static FILE *logf;
 	va_list ap;
-	if(!debug_log) return;
+	if(!debug_log && !getenv("VOLVELLE_DEBUG")) return;
 	if(!logf) logf = fopen("volvelle-debug.log", "a");
 	if(!logf) return;
 	va_start(ap, fmt);
@@ -949,6 +990,7 @@ main(int argc, char **argv)
 
 	/* VM #2: foreground ROM (launcher in shell mode) */
 	if(shell_mode) {
+		seed_apps();
 		write_app_index();
 		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL);
 		/* a positional ROM boots straight into the app (status bar above) */

@@ -165,6 +165,9 @@ test: all
 # volvelle:// URL scheme; the binary detects bundle mode and moves the
 # ROM working root to the Volvelle data root.
 APP := build/Volvelle.app
+# sibling app repositories (edit, calculator), same convention as the web
+# platform's Makefile: ROMs synced at build time when the checkouts exist
+APP_ROOT ?= ../../..
 ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
 
 # the two system ROMs the bundle ships; assembled from the repo sources
@@ -184,6 +187,11 @@ $(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Vo
 	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
 	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
+	-@mkdir -p $(APP)/Contents/Resources/apps; \
+	for a in edit:$(APP_ROOT)/edit/rom/edit.rom calculator:$(APP_ROOT)/calculator/bin/calculator.rom; do \
+		id=$${a%%:*}; src=$${a#*:}; \
+		if [ -f "$$src" ]; then cp "$$src" $(APP)/Contents/Resources/apps/$$id.rom; fi; \
+	done
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
 	@echo "built $(APP)"
 
