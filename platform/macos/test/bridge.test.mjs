@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: EUPL-1.2
+// Node test for the Cocoa bridge (docs/platform_macos.md stage 3):
+//   1. bundle structure: Info.plist validity, UTI + volvelle:// scheme,
+//      bundled system ROMs, ad-hoc signature
+//   2. .snarf <-> NSPasteboard round-trips through the running host
+//      (saves and restores the user's general pasteboard around each)
+//   3. system appearance -> .theme mapping
+//   4. end-to-end deep link through Launch Services: open the bundle,
+//      then `open volvelle://hello/open?path=...` must land as a `key:
+//      value` open request that the app consumes
+// Tests 2-4 open a real (brief) window in this GUI session.
+import { spawnSync, execSync } from 'node:child_process'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const platformDir = dirname(here)
+const app = join(platformDir, 'build/Volvelle.app')
+const host = join(platformDir, 'build/bin/volvelle-host')
+
+let failures = 0
+function check(name, cond) {
+	if (cond) console.log(`ok - ${name}`)
+	else { failures++; console.log(`NOT OK - ${name}`) }
+}
+
+// 1. bundle structure
+const plist = join(app, 'Contents/Info.plist')
+check('bundle Info.plist exists', existsSync(plist))
+const lint = spawnSync('plutil', ['-lint', plist], { encoding: 'utf8' })
+check('bundle Info.plist is valid', lint.status === 0)
+const bundleXml = readFileSync(plist, 'utf8')
+check('bundle registers the volvelle:// scheme', bundleXml.includes('<string>volvelle</string>'))
+check('bundle registers the rom UTI', bundleXml.includes('org.volvelle.uxn-rom'))
+check('bundle ships the system ROMs', existsSync(join(app, 'Contents/Resources/roms/status.rom')) &&
+	existsSync(join(app, 'Contents/Resources/roms/launcher.rom')))
+const codesign = spawnSync('codesign', ['-dv', app], { encoding: 'utf8' })
+check('bundle is signed (ad-hoc)', codesign.status === 0 && /Identifier=org.volvelle.Shell/.test(codesign.stderr + codesign.stdout))
+
+// 2. snarf <-> pasteboard on the GENERAL pasteboard, with the user's
+// clipboard saved to a temp file and restored afterwards (base64 decode
+// is not portable on macOS, so the round trip goes through a file)
+const scratch = join(platformDir, 'build/t/bridge')
+rmSync(scratch, { recursive: true, force: true })
+mkdirSync(scratch, { recursive: true })
+const prevPbFile = join(platformDir, 'build/t/.pb-prev')
+writeFileSync(prevPbFile, execSync('pbpaste', { encoding: 'utf8' }))
+try {
+	writeFileSync(join(scratch, '.pb'), '')
+	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
+	const push = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+	check('snarf push host exits cleanly', push.status === 0)
+	check('.snarf bridged to the pasteboard', execSync('pbpaste', { encoding: 'utf8' }) === 'pb push test\n')
+
+	writeFileSync(join(scratch, '.pb'), 'pb pull test')
+	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
+	const pull = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', join(platformDir, 'build/snarf-read.rom')],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+	check('snarf pull host exits cleanly', pull.status === 0)
+	check('pasteboard bridged into .snarf for the ROM', existsSync(join(scratch, 'snarf-echo.txt')) &&
+		readFileSync(join(scratch, 'snarf-echo.txt'), 'utf8') === 'pb pull test')
+} finally {
+	spawnSync('pbcopy', [], { input: readFileSync(prevPbFile) })
+	rmSync(prevPbFile, { force: true })
+}
+
+// 3. appearance -> .theme
+{
+	rmSync(scratch, { recursive: true, force: true })
+	mkdirSync(scratch, { recursive: true })
+	const rom = join(platformDir, 'build/rebooter.rom')
+	const r = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', '--status', 'none', rom],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+	check('appearance host exits cleanly', r.status === 0)
+	let style = ''
+	try { style = execSync('defaults read -g AppleInterfaceStyle', { encoding: 'utf8' }).trim() } catch { /* day */ }
+	const expect = style === 'Dark' ? '0f5c0f5c0f5c' : 'f0a4f0a4f0a4'
+	const theme = readFileSync(join(scratch, '.theme')).toString('hex')
+	check(`.theme matches system appearance (${style || 'day'})`, theme === expect)
+}
+
+// 4. deep link through Launch Services
+{
+	const root = join(platformDir, 'build/t/bridge-data-root')
+	rmSync(root, { recursive: true, force: true })
+	mkdirSync(join(root, 'apps'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/hello.rom'), join(root, 'apps/hello.rom'))
+	// launch the bundle: a real window appears briefly in this GUI session
+	const launch = spawnSync('open', ['-n', '-a', app, '--args',
+		'--renderer', 'sdl', '--hidden', '--shell', '--data-root', root], { encoding: 'utf8' })
+	check('bundle launched via open', launch.status === 0)
+	// wait for the host process to be up
+	let up = false
+	for (let i = 0; i < 40 && !up; i++) {
+		const ps = spawnSync('pgrep', ['-f', 'Volvelle.app.*volvelle-host'], { encoding: 'utf8' })
+		up = ps.status === 0
+		if (!up) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+	}
+	check('bundle host process running', up)
+	if (up) {
+		// deep link: percent-encoded value lands as a key: value open request
+		spawnSync('open', ['-b', 'org.volvelle.Shell', 'volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
+		let logged = false, launched = false
+		for (let i = 0; i < 60 && !(logged && launched); i++) {
+			try {
+				logged ||= readFileSync(join(root, 'open.log'), 'utf8') === 'path: notes/todo.md\n'
+				launched ||= existsSync(join(root, 'launched.txt'))
+			} catch { /* not yet */ }
+			if (!(logged && launched)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+		}
+		check('deep link translated into the open request', logged)
+		check('deep link target booted (app ran)', launched)
+		check('ctx published for the app', readFileSync(join(root, 'status.txt'), 'utf8') === 'ctx:hello\n')
+		// .rom document open through Launch Services
+		rmSync(join(root, 'launched.txt'), { force: true })
+		spawnSync('open', ['-a', app, join(root, 'apps/hello.rom')], { encoding: 'utf8' })
+		let docOpen = false
+		for (let i = 0; i < 40 && !docOpen; i++) {
+			docOpen = existsSync(join(root, 'launched.txt'))
+			if (!docOpen) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+		}
+		check('.rom document open launches the ROM', docOpen)
+	}
+	// cleanup: kill any instance the test launched (retry — pkill can race
+	// a just-spawned child)
+	for (let i = 0; i < 5; i++) {
+		spawnSync('pkill', ['-f', 'Volvelle.app.*volvelle-host'])
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400)
+		const ps = spawnSync('pgrep', ['-f', 'Volvelle.app.*volvelle-host'], { encoding: 'utf8' })
+		if (ps.status !== 0) break
+	}
+}
+
+rmSync(scratch, { recursive: true, force: true })
+
+console.log(failures === 0 ? '\nall bridge tests passed' : `\n${failures} test(s) failed`)
+process.exit(failures === 0 ? 0 : 1)

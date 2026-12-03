@@ -28,8 +28,8 @@ ARGS_ROM := args
 CLI_ROMS := echo dualmode
 # host fixtures: restart-on-halt logging
 # host fixtures: restart-on-halt logging, dual-VM compositing marker,
-# full-shell hello app
-HOST_ROMS := rebooter marker hello
+# full-shell hello app, clipboard bridge push/pull
+HOST_ROMS := rebooter marker hello snarf-write snarf-read
 
 # SDL2 availability gates the GUI host build; without it the portable
 # core, runner and CLI still build and test
@@ -40,7 +40,7 @@ SDL_LIBS := $(shell pkg-config --libs sdl2)
 HOST := $(BIN)/volvelle-host
 endif
 
-.PHONY: all test check clean
+.PHONY: all test check app bridge clean
 
 all: $(UXNASM) $(RUN) $(CLI) $(HOST)
 
@@ -70,8 +70,15 @@ $(CORE_O): src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -DVOLVELLE_INSTANCE_PREFIX=st_ -Isrc -c -o $@ src/core/uxn2_core.c
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h $(CORE_O) $(ST_O) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(SDL_LIBS)
+# the Cocoa bridge compiles separately (mixed C + ObjC in one link line
+# would need -x none gymnastics)
+BR_O := $(BUILD)/cocoa_bridge.o
+
+$(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
+	$(CC) $(CFLAGS) -fobjc-arc -Isrc -c -o $@ src/cocoa_bridge.m
+
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -137,9 +144,49 @@ test: all
 		echo "FAIL host-shell"; exit 1; \
 	fi
 
+# Volvelle.app bundle: the shell binary plus bundled system ROMs. The
+# Info.plist registers the org.volvelle.uxn-rom UTI (*.rom) and the
+# volvelle:// URL scheme; the binary detects bundle mode and moves the
+# ROM working root to the Volvelle data root.
+APP := build/Volvelle.app
+ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
+
+# the two system ROMs the bundle ships; assembled from the repo sources
+$(BUILD)/status.rom: ../../apps/status/status.tal ../../fonts/atkinson-mono-8x16.tal ../../lib/theme.tal | $(BIN)
+	$(UXNASM) ../../apps/status/status.tal $@
+
+$(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui.tal ../../lib/theme.tal ../../apps/launcher/lib/apps.tal ../../apps/launcher/lib/meta.tal ../../apps/launcher/lib/str.tal | $(BIN)
+	$(UXNASM) ../../apps/launcher/launcher.tal $@
+
+app: all $(APP)
+
+$(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom | $(BIN)
+	rm -rf $(APP)
+	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
+	cp Info.plist $(APP)/Contents/Info.plist
+	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
+	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
+	-@if command -v qlmanage >/dev/null 2>&1 && command -v sips >/dev/null 2>&1 && [ -f ../../volvelle.svg ]; then \
+		qlmanage -t -s 512 -o $(BUILD) ../../volvelle.svg >/dev/null 2>&1 && \
+		mkdir -p $(BUILD)/volvelle.iconset && \
+		for s in 16 32 128 256 512; do \
+			sips -z $$s $$s $(BUILD)/volvelle.svg.png --out $(BUILD)/volvelle.iconset/icon_$$sx$$s.png >/dev/null; \
+			sips -z $$((s*2)) $$((s*2)) $(BUILD)/volvelle.svg.png --out $(BUILD)/volvelle.iconset/icon_$$sx$$s@2x.png >/dev/null; \
+		done; \
+		iconutil -c icns $(BUILD)/volvelle.iconset -o $(APP)/Contents/Resources/Volvelle.icns 2>/dev/null; \
+		rm -rf $(BUILD)/volvelle.iconset $(BUILD)/volvelle.svg.png; \
+	fi
+	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
+	@echo "built $(APP)"
+
 check: test
 	node test/core.test.mjs
 	if [ -n "$(HOST)" ]; then node test/host.test.mjs; fi
+
+# bridge tests open real windows in the GUI session and touch the
+# general pasteboard (saved/restored); run deliberately, not in CI
+bridge: app
+	node test/bridge.test.mjs
 
 clean:
 	rm -rf $(BUILD)

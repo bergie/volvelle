@@ -68,15 +68,20 @@ check('host rejects unknown renderer', (() => {
 // dual-VM compositing: the marker ROM draws red pixels at the top-left and
 // bottom-right of its viewport; with the status strip resident above, the
 // composite must show them at y=16 and y=239 with white status paper above
-// (status.rom renders the HIG day theme: white paper, dark ink)
+// (status.rom renders the HIG day theme: white paper, dark ink; the run
+// gets its own clean dir so no .theme from earlier SDL runs leaks in)
 const statusRom = join(platformDir, 'build/status.rom')
 const markerRom = join(platformDir, 'build/marker.rom')
-rmSync(join(scratch, 'comp.rgba'), { force: true })
-const marker = runHost(['--renderer', 'dummy', '--restarts', '1',
-	'--status', statusRom, '--dump', 'comp.rgba', markerRom])
+const markerDir = join(platformDir, 'build/t/marker-test')
+rmSync(markerDir, { recursive: true, force: true })
+mkdirSync(markerDir, { recursive: true })
+rmSync(join(markerDir, 'comp.rgba'), { force: true })
+const marker = spawnSync(host, ['--renderer', 'dummy', '--restarts', '1',
+	'--status', statusRom, '--dump', 'comp.rgba', markerRom],
+	{ encoding: 'utf8', cwd: markerDir })
 check('marker host exits cleanly', marker.status === 0)
 try {
-	const raw = readFileSync(join(scratch, 'comp.rgba'))
+	const raw = readFileSync(join(markerDir, 'comp.rgba'))
 	const frame = raw.subarray(raw.length - 320 * 240 * 4)
 	function px(x, y) { return frame.readUInt32LE((y * 320 + x) * 4) }
 	check('composite: status paper white above the strip line', px(100, 1) === 0xffffffff && px(100, 14) === 0xffffffff)

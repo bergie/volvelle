@@ -18,11 +18,12 @@ static SDL_Texture *texture;
 static int zoom, cur_w, cur_h;
 
 static int
-r_init(int w, int h, int z)
+r_init(int w, int h, int z, int hidden)
 {
 	Uint32 pix[24 * 24];
 	SDL_Surface *icon;
-	Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI;
+	Uint32 flags = hidden ? 0 : SDL_WINDOW_SHOWN;
+	flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) < 0) {
 		fprintf(stderr, "sdl: %s\n", SDL_GetError());
 		return 0;

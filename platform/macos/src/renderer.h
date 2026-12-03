@@ -12,8 +12,9 @@
 
 typedef struct volvelle_renderer {
 	/* Opens the display surface for a screen of width x height at the
-	   given integer zoom; returns 0 on failure. */
-	int (*init)(int width, int height, int zoom);
+	   given integer zoom; hidden=1 (tests) keeps the window offscreen;
+	   returns 0 on failure. */
+	int (*init)(int width, int height, int zoom, int hidden);
 	/* The Screen size changed (ROM request or window resize). */
 	void (*resize)(int width, int height, int zoom);
 	/* A frame is ready: pixels is w*h RGBA, presented at integer zoom. */

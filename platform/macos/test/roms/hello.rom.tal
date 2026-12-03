@@ -9,8 +9,23 @@
 
 |0100
 @on-reset ( -> )
+	( consume the open request at reset: copy, then delete -- launcher.md 2.8 )
+	;str-open .File/name DEO2
+	#0080 .File/length DEO2
+	;buf .File/read DEO2
+	.File/success DEI2 ;open-n STA2
+	;open-n LDA2 #0000 GTH2 ?&open
 	;on-frame .Screen/vector DEO2
 	BRK
+	&open
+		;str-openlog .File/name DEO2
+		;open-n LDA2 .File/length DEO2
+		#01 .File/append DEO
+		;buf .File/write DEO2
+		;str-open .File/name DEO2
+		#01 .File/delete DEO
+		;on-frame .Screen/vector DEO2
+		BRK
 
 @on-frame ( -> )
 	;name .File/name DEO2
@@ -22,6 +37,10 @@
 
 @name "launched.txt 00
 @msg "hello 21 0a
+@str-open "open 00
+@str-openlog "open.log 00
+@open-n $2
+@buf $80
 
 @meta
 	00

@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/*
+ * cocoa_bridge.h — the C surface volvelle-host calls into the Cocoa layer
+ * (docs/platform_macos.md stage 3). The bridge:
+ *   - registers Apple-event handlers for .rom document opens and
+ *     volvelle:// deep links (kAEOpenDocuments / kAEGetURL), queued for
+ *     the host loop to drain — it does not touch NSApp.delegate, which
+ *     SDL owns
+ *   - bridges .snarf (app.md §4.3) to NSPasteboard, using the pasteboard
+ *     changeCount as the direction arbiter
+ *   - maps the system Light/Dark appearance onto the HIG Day/Night theme
+ *     by writing .theme when the user does not own one
+ *   - resolves the Volvelle data root (env override for tests)
+ */
+#ifndef VOLVELLE_COCOA_BRIDGE_H
+#define VOLVELLE_COCOA_BRIDGE_H
+
+#include <stddef.h>
+
+/* Installs the Apple-event handlers; call once after SDL_Init. Returns 1
+   when the handlers are live. */
+int cocoa_init(void);
+
+/* Test-mode: with the window hidden, also keep the app out of the
+   foreground (no Dock icon steal, no focus grab). Real launches stay
+   foregrounded. Call right after cocoa_init. */
+void cocoa_set_hidden(int hidden);
+
+/* Queued opens: drains one item per call. A ROM open returns 1 with
+   path filled (absolute or as delivered); a deep link returns 2 with the
+   percent-decoded slug and the translated `open` request text. */
+int cocoa_pending(char *out, size_t cap, char *out2, size_t cap2);
+
+/* System appearance: "day" or "night". */
+void cocoa_appearance(char *out, size_t cap);
+
+/* Writes/refreshes the HIG theme file (6 raw bytes) for the current
+   appearance, unless the user owns .theme. owns flag: set by the host to
+   1 after the bridge wrote one, so later appearance changes rewrite it. */
+void cocoa_write_theme(const char *cwd, int *owns);
+
+/* .snarf bridge. push: .snarf content -> pasteboard when the file
+   changed (returns 1 pushed). pull: pasteboard -> .snarf on changeCount
+   change (returns 1 pulled). VOLVELLE_PASTEBOARD_NAME selects a custom
+   pasteboard for tests. */
+int cocoa_snarf_push(const char *path);
+int cocoa_snarf_pull(const char *path);
+
+/* Volvelle data root: $VOLVELLE_DATA_ROOT, else
+   ~/Library/Application Support/Volvelle. */
+int cocoa_data_root(char *out, size_t cap);
+
+#endif

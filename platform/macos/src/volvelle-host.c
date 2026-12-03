@@ -37,6 +37,8 @@
 
 #include "status_vm.h"
 #include "renderer.h"
+#include "cocoa_bridge.h"
+#include <mach-o/dyld.h>
 
 #define SHELL_W 320
 #define SHELL_H 240
@@ -46,6 +48,7 @@
 
 static const volvelle_renderer *ren;
 static int zoom = 1;
+static int hidden_window;
 static int restarts_limit = -1, restarts_done;
 static int stdin_done;
 static int argstart, g_argc;
@@ -61,6 +64,10 @@ static const char *launcher_path = "build/launcher.rom";
 static const char *apps_dir = "build/apps";
 static int in_launcher = 1;
 static char ctx_id[16];
+static int bundle_mode, owns_theme;
+static char cur_appearance[8];
+static char snarf_path[1024] = ".snarf";
+static const char *data_root_override;
 
 /* shell layout */
 static int shell_w = SHELL_W, shell_h = SHELL_H;
@@ -229,6 +236,126 @@ restart_rom(unsigned int soft)
 	deliver_args(argstart, g_argc, g_argv);
 	if(shell_mode) set_ctx(ctx_id); /* launched app keeps its ctx */
 	else set_ctx_from_rom(g_argv[argstart]);
+}
+
+/* When running from an .app bundle, the ROM working root moves to the
+   Volvelle data root (~/Library/Application Support/Volvelle, or the
+   VOLVELLE_DATA_ROOT override for tests) and bundled ROMs resolve from
+   Contents/Resources/roms. Plain Terminal runs keep the process cwd. */
+static void
+setup_bundle_mode(int argc, char **argv)
+{
+	static char statusp[1100], launcherp[1100];
+	char exe[1024], root[1024], *cut;
+	uint32_t size = sizeof exe;
+	if(_NSGetExecutablePath(exe, &size) != 0) return;
+	if(!strstr(exe, ".app/Contents/MacOS/")) return;
+	bundle_mode = 1;
+	/* --data-root arrives as a launch argument; scan for it here, before
+	   the working root matters */
+	for(int i = 1; i < argc; i++)
+		if(!strcmp(argv[i], "--data-root") && argv[i + 1])
+			data_root_override = argv[i + 1];
+	if(data_root_override) snprintf(root, sizeof root, "%s", data_root_override);
+	else if(!cocoa_data_root(root, sizeof root)) return;
+	mkdir(root, 0755); /* EEXIST fine */
+	if(chdir(root) != 0) return;
+	cut = strstr(exe, "/Contents/MacOS/");
+	if(cut) {
+		char romdir[1024];
+		*cut = 0;
+		snprintf(romdir, sizeof romdir, "%s/Contents/Resources/roms", exe);
+		if(!status_path) {
+			snprintf(statusp, sizeof statusp, "%s/status.rom", romdir);
+			status_path = statusp;
+		}
+		if(!strcmp(launcher_path, "build/launcher.rom")) {
+			snprintf(launcherp, sizeof launcherp, "%s/launcher.rom", romdir);
+			launcher_path = launcherp;
+		}
+		apps_dir = "apps";
+	}
+}
+
+/* --- Cocoa bridge plumbing ----------------------------------------------- */
+
+/* Drains one queued open: a .rom document swaps VM #2 to it (running it
+   immediately, per docs/platform_macos.md); a volvelle://<slug>/open?<k>=<v>
+   deep link is percent-decoded into `key: value` lines, written atomically
+   as the target's `open` file (launcher.md §2.8), then the target boots. */
+static void
+pump_opens(void)
+{
+	char rom[1024], uri[1024];
+	while(cocoa_pending(rom, sizeof rom, uri, sizeof uri)) {
+		if(rom[0]) {
+			const char *slash = strrchr(rom, '/');
+			const char *base = slash ? slash + 1 : rom;
+			const char *dot = strrchr(base, '.');
+			char id[16];
+			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
+			boot_vm2(rom, id);
+		} else if(uri[0]) {
+			/* volvelle://<slug>/open?<k>=<v>&... */
+			const char *scheme = "volvelle://";
+			char slug[16], query[1024];
+			const char *p, *slash, *slash2;
+			FILE *tmp;
+			if(strncmp(uri, scheme, strlen(scheme))) continue;
+			p = uri + strlen(scheme);
+			slash = strchr(p, '/');
+			if(!slash || strncmp(slash, "/open?", 6)) continue;
+			snprintf(slug, sizeof slug, "%.*s", (int)(slash - p), p);
+			slash2 = strchr(slash + 6, '/');
+			snprintf(query, sizeof query, "%s", slash + 6);
+			if(slash2) query[slash2 - slash - 6] = 0;
+			tmp = fopen("open.tmp", "w");
+			if(!tmp) continue;
+			{
+				char *tok, *q = query, *save = NULL;
+				for(tok = strtok_r(q, "&", &save); tok; tok = strtok_r(NULL, "&", &save)) {
+					char *eq = strchr(tok, '=');
+					if(!eq) continue;
+					*eq = 0;
+					fprintf(tmp, "%s: ", tok);
+					for(char *v = eq + 1; *v; v++) {
+						if(v[0] == '%' && v[1] && v[2]) {
+							int hi = v[1] <= '9' ? v[1] - '0' : (v[1] | 32) - 'a' + 10;
+							int lo = v[2] <= '9' ? v[2] - '0' : (v[2] | 32) - 'a' + 10;
+							fputc(hi * 16 + lo, tmp);
+							v += 2;
+						} else if(v[0] == '+')
+							fputc(' ', tmp);
+						else
+							fputc(v[0], tmp);
+					}
+					fputc('\n', tmp);
+				}
+			}
+			fclose(tmp);
+			if(rename("open.tmp", "open") != 0)
+				fprintf(stderr, "volvelle-host: could not publish open request\n");
+			{
+				char path[1024];
+				snprintf(path, sizeof path, "%s/%s.rom", apps_dir, slug);
+				if(stat(path, &(struct stat){0}) == 0)
+					boot_vm2(path, slug);
+				else
+					fprintf(stderr, "volvelle-host: deep link target '%s' not found\n", slug);
+			}
+		}
+	}
+}
+
+static void
+pump_appearance(void)
+{
+	char a[8];
+	cocoa_appearance(a, sizeof a);
+	if(strcmp(a, cur_appearance)) {
+		snprintf(cur_appearance, sizeof cur_appearance, "%s", a);
+		cocoa_write_theme(".", &owns_theme);
+	}
 }
 
 /* --- compositing -------------------------------------------------------- */
@@ -428,6 +555,8 @@ pump_events(void)
 		if(event.type == SDL_QUIT) return 0;
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED)
 			screen_reqdraw = 1, svm_wake();
+		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+			cocoa_snarf_pull(snarf_path);
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 			int w = event.window.data1 / zoom, h = event.window.data2 / zoom;
 			if(w > 0 && h > 0) layout_vm(w, h);
@@ -561,20 +690,23 @@ main(int argc, char **argv)
 {
 	int i = 0;
 	const char *renderer_name = "sdl";
+	setup_bundle_mode(argc, argv);
 	while(argv[++i]) {
 		if(!strcmp(argv[i], "-2")) zoom = 2;
+		else if(!strcmp(argv[i], "--hidden")) hidden_window = 1;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
 		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
 		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
 		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
+		else if(!strcmp(argv[i], "--data-root") && argv[i + 1]) data_root_override = argv[++i];
 		else if(!strcmp(argv[i], "--launcher") && argv[i + 1]) launcher_path = argv[++i];
 		else if(!strcmp(argv[i], "--apps") && argv[i + 1]) apps_dir = argv[++i];
 		else break;
 	}
 	argstart = i;
 	if(argstart == argc && !shell_mode) {
-		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
 		return 2;
 	}
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
@@ -622,12 +754,19 @@ main(int argc, char **argv)
 	}
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
-	if(!ren->init(shell_w, shell_h, zoom)) return 2;
+	if(!ren->init(shell_w, shell_h, zoom, hidden_window)) return 2;
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
 	core_set_frame_cb(app_redraw, app_resize);
 	dump_file = dump_path ? fopen(dump_path, "wb") : NULL;
+	if(ren == &volvelle_renderer_sdl2) {
+		cocoa_init();
+		cocoa_set_hidden(hidden_window);
+		snprintf(cur_appearance, sizeof cur_appearance, "?");
+		pump_appearance(); /* write the initial .theme */
+		cocoa_snarf_pull(snarf_path); /* the clipboard arrives with the host */
+	}
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			ren->destroy();
@@ -637,6 +776,13 @@ main(int argc, char **argv)
 		screen_update();
 		if(status_alive) svm_update();
 		poll_launch();
+		/* bridge work happens after the ROM's frame and before halt
+		   handling, so a draw-and-halt frame still syncs */
+		if(ren == &volvelle_renderer_sdl2) {
+			pump_opens();
+			pump_appearance();
+			cocoa_snarf_push(snarf_path);
+		}
 		if(st_dirty || app_dirty) {
 			compose();
 			present();

@@ -1,0 +1,36 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Clipboard-bridge fixture, pull side: reads .snarf on its first frame )
+( (populated by the host from the pasteboard at init) into snarf-echo.txt, )
+( then halts. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+
+|0100
+@on-reset ( -> )
+	;on-frame .Screen/vector DEO2
+	BRK
+
+@on-frame ( -> )
+	( .snarf -> snarf-echo.txt, best-effort; File/success resets on the
+	  next name write, so capture the length before reopening )
+	;src .File/name DEO2
+	#0080 .File/length DEO2
+	;buf .File/read DEO2
+	.File/success DEI2 ;read-n STA2
+	;read-n LDA2 #0000 GTH2 ?&copy
+	#80 .System/state DEO
+	BRK
+	&copy
+		;dst .File/name DEO2
+		;read-n LDA2 .File/length DEO2
+		#00 .File/append DEO
+		;buf .File/write DEO2
+		#80 .System/state DEO
+		BRK
+
+@src ".snarf 00
+@dst "snarf-echo.txt 00
+@read-n $2
+@buf $80

@@ -6,9 +6,9 @@
 #include "renderer.h"
 
 static int
-d_init(int w, int h, int z)
+d_init(int w, int h, int z, int hidden)
 {
-	(void)w, (void)h, (void)z;
+	(void)w, (void)h, (void)z, (void)hidden;
 	return 1;
 }
 
