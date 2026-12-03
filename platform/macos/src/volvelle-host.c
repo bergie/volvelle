@@ -1,21 +1,25 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
 /*
- * volvelle-host — the Volvelle GUI host for macOS, stage 2 slice
- * (docs/platform_macos.md). v1 is pure SDL2 (the renderer abstraction
- * leaves room for a native Metal/Cocoa replacement later); the Cocoa
- * NSApplication bridge (openURLs, pasteboard, appearance) is stage 3.
+ * volvelle-host — the Volvelle GUI host for macOS (docs/platform_macos.md).
  *
- * v1 behavior:
- *   - single-ROM mode: boots one ROM with the core, restarts it on halt
- *     (System/state written) instead of exiting
- *   - Option+Esc is the host intercept: soft-restarts the ROM; bare Esc
- *     reaches the ROM (launcher.md §1.3, HIG §5.2)
- *   - piped stdin is delivered as Console input (type 1); a tty keeps its
- *     keyboard for the ROM via the Controller device
+ * Dual-VM topology (launcher.md §1.1): VM #1 runs sys/roms/status.rom as
+ * the resident W×16 chrome strip; VM #2 is the foreground ROM (launcher
+ * or an installed app) in W×(H-16). The host composites both framebuffers
+ * and presents once. Touch routes to VM #1 when y < 16, VM #2 otherwise
+ * (y - 16); keyboard goes to the focused VM; Alt+Space toggles the strip
+ * and moves focus. Restart-on-halt applies to VM #2 (single-ROM relaunch
+ * semantics); a halted status VM is rebooted defensively.
  *
- * usage: volvelle-host [--renderer sdl|dummy] [--restarts N] rom.rom [args...]
+ * v1 is pure SDL2 behind the renderer vtable; the Cocoa bridge (openURLs,
+ * pasteboard, appearance) is stage 3. The M1 status contract applies: the
+ * host writes status.txt (ctx:) into the shared working directory.
+ *
+ * usage: volvelle-host [--renderer sdl|dummy] [--restarts N] [--status path]
+ *                      [--dump file] rom.rom [args...]
  *   --renderer dummy  headless: no SDL at all (CI)
- *   --restarts N      exit after N restart-on-halt cycles (default: never)
+ *   --restarts N      exit after N VM#2 restart-on-halt cycles (default: never)
+ *   --status none     skip the chrome VM (single full-height foreground)
+ *   --dump file       write the composite RGBA buffer on every present (CI)
  */
 #define _POSIX_C_SOURCE 200809L
 #include <SDL.h>
@@ -27,11 +31,15 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+
+#include "status_vm.h"
 #include "renderer.h"
 
-#define WIDTH  (64 * 8)
-#define HEIGHT (40 * 8)
-#define POLYPHONY 4
+#define SHELL_W 320
+#define SHELL_H 240
+#define STATUS_H 16
+#define APP_W 320
+#define APP_H (SHELL_H - STATUS_H)
 
 static const volvelle_renderer *ren;
 static int zoom = 1;
@@ -39,6 +47,20 @@ static int restarts_limit = -1, restarts_done;
 static int stdin_done;
 static int argstart, g_argc;
 static char **g_argv;
+static const char *status_path;
+static const char *dump_path;
+static FILE *dump_file;
+
+/* shell layout */
+static int shell_w = SHELL_W, shell_h = SHELL_H;
+static int status_visible = 1, status_alive, focus_status;
+static int st_dirty, app_dirty;
+static uint32_t *comp; /* shell_w x shell_h RGBA */
+
+static void layout_vm(int width, int height);
+static int app_viewport_height(void);
+
+/* --- VM lifecycle ------------------------------------------------------ */
 
 static void
 deliver_args(int argstart, int argc, char **argv)
@@ -52,21 +74,162 @@ deliver_args(int argstart, int argc, char **argv)
 	}
 }
 
-/* Restart-on-halt: resets the VM, reloads the ROM, and re-delivers the
-   original argv (Volvelle single-ROM relaunch semantics; upstream's
-   emu_restart does not redeliver — documented divergence). */
+static void
+write_status_txt(void)
+{
+	/* M1 contract: the host publishes the foreground context for
+	   status.rom's ctx: zone (apps/status/status.tal). */
+	const char *rom = g_argv[argstart];
+	const char *slash = strrchr(rom, '/');
+	const char *base = slash ? slash + 1 : rom;
+	const char *dot = strrchr(base, '.');
+	FILE *f = fopen("status.txt", "w");
+	if(!f) return;
+	fputs("ctx:", f);
+	fwrite(base, 1, dot && dot > base ? (size_t)(dot - base) : strlen(base), f);
+	fputc('\n', f);
+	fclose(f);
+}
+
+static int
+app_viewport_height(void)
+{
+	return status_alive && status_visible ? APP_H : SHELL_H;
+}
+
 static void
 restart_rom(unsigned int soft)
 {
 	system_reboot(soft);
 	screen_width = screen_height = 0;
-	screen_resize(WIDTH, HEIGHT);
+	screen_resize(APP_W, app_viewport_height());
 	uxn_eval(0x100);
 	stdin_done = 0;
 	deliver_args(argstart, g_argc, g_argv);
+	write_status_txt();
 }
 
-/* --- input helpers, ported from upstream uxn2 ------------------------- */
+/* --- compositing -------------------------------------------------------- */
+
+static void
+compose(void)
+{
+	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
+	if(aw > shell_w) shell_w = aw;
+	if(ah + (status_visible ? STATUS_H : 0) > shell_h) shell_h = ah + (status_visible ? STATUS_H : 0);
+	comp = realloc(comp, (size_t)shell_w * shell_h * sizeof(uint32_t));
+	if(status_visible && status_alive) {
+		int sh = svm_height() < STATUS_H ? svm_height() : STATUS_H;
+		for(y = 0; y < sh; y++) {
+			uint32_t *dst = comp + (size_t)y * shell_w;
+			const uint32_t *src = svm_pixels() + (size_t)y * sw;
+			for(x = 0; x < sw && x < shell_w; x++) dst[x] = src[x];
+			for(; x < shell_w; x++) dst[x] = 0xffffffff;
+		}
+	}
+	{
+		int base = status_visible ? STATUS_H : 0;
+		for(y = 0; y < ah && base + y < shell_h; y++) {
+			uint32_t *dst = comp + (size_t)(base + y) * shell_w;
+			const uint32_t *src = (const uint32_t *)screen_pixels + (size_t)y * aw;
+			for(x = 0; x < aw && x < shell_w; x++) dst[x] = src[x];
+			for(; x < shell_w; x++) dst[x] = 0xffffffff;
+		}
+	}
+	st_dirty = app_dirty = 0;
+}
+
+/* --- frame callbacks (per instance) ------------------------------------- */
+
+static void
+app_redraw(void)
+{
+	app_dirty = 1;
+}
+
+static void
+app_resize(int width, int height)
+{
+	(void)width, (void)height;
+	app_dirty = 1;
+}
+
+static void
+st_redraw(void)
+{
+	st_dirty = 1;
+}
+
+static void
+st_resize(int width, int height)
+{
+	(void)width, (void)height;
+	st_dirty = 1;
+}
+
+static void
+present(void)
+{
+	ren->present(comp, shell_w, shell_h, zoom);
+	if(dump_file) {
+		fwrite(comp, sizeof(uint32_t), (size_t)shell_w * shell_h, dump_file);
+		fflush(dump_file);
+	}
+	st_dirty = app_dirty = 0;
+}
+
+/* --- input helpers, ported from upstream uxn2 --------------------------- */
+
+#define VM_APP 0
+#define VM_STATUS 1
+
+static void
+controller_key_vm(int vm, Uint8 key)
+{
+	if(vm == VM_STATUS) svm_controller_key(key);
+	else controller_key(key);
+}
+
+static void
+controller_down_vm(int vm, Uint8 mask)
+{
+	if(vm == VM_STATUS) svm_controller_down(mask);
+	else controller_down(mask);
+}
+
+static void
+controller_up_vm(int vm, Uint8 mask)
+{
+	if(vm == VM_STATUS) svm_controller_up(mask);
+	else controller_up(mask);
+}
+
+static void
+mouse_pos_vm(int vm, Uint16 x, Uint16 y)
+{
+	if(vm == VM_STATUS) svm_mouse_pos(x, y);
+	else mouse_pos(x, y);
+}
+
+static void
+mouse_down_vm(int vm, Uint8 mask)
+{
+	if(vm == VM_STATUS) svm_mouse_down(mask);
+	else mouse_down(mask);
+}
+
+static void
+mouse_up_vm(int vm, Uint8 mask)
+{
+	if(vm == VM_STATUS) svm_mouse_up(mask);
+	else mouse_up(mask);
+}
+
+static int
+focused_vm(void)
+{
+	return (status_visible && status_alive && focus_status) ? VM_STATUS : VM_APP;
+}
 
 static Uint8
 get_button(SDL_Event *event)
@@ -104,6 +267,37 @@ get_key(SDL_Event *event)
 	return 0x00;
 }
 
+/* Alt+Space: cycle system chrome visibility and focus:
+   (visible, focus app) -> (visible, focus status) -> (hidden, focus app) */
+static void
+toggle_chrome(void)
+{
+	if(!status_alive) return;
+	if(focus_status) {
+		status_visible = 0, focus_status = 0;
+		layout_vm(shell_w, shell_h);
+	} else {
+		focus_status = 1;
+	}
+	st_dirty = 1;
+}
+
+static void
+layout_vm(int width, int height)
+{
+	int st_h = status_visible ? STATUS_H : 0;
+	if(screen_width != width || screen_height != height - st_h) {
+		screen_width = screen_height = 0;
+		screen_resize(width, height - st_h);
+	}
+	if(status_alive && (svm_width() != width || svm_height() != STATUS_H)) {
+		svm_resize(width, STATUS_H);
+		svm_wake(); /* wake: status.rom re-renders at new W */
+	}
+	shell_w = width;
+	shell_h = height;
+}
+
 static int
 pump_events(void)
 {
@@ -111,18 +305,24 @@ pump_events(void)
 	while(SDL_PollEvent(&event)) {
 		if(event.type == SDL_QUIT) return 0;
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED)
-			screen_reqdraw = 1;
-		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED && core_is_volvelle()) {
+			screen_reqdraw = 1, svm_wake();
+		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 			int w = event.window.data1 / zoom, h = event.window.data2 / zoom;
-			if(w > 0 && h > 0 && (w != screen_width || h != screen_height))
-				screen_resize(w, h);
+			if(w > 0 && h > 0) layout_vm(w, h);
 		}
-		else if(event.type == SDL_MOUSEMOTION)
-			mouse_pos(event.motion.x, event.motion.y);
-		else if(event.type == SDL_MOUSEBUTTONUP)
-			mouse_up(get_mouse_button(SDL_BUTTON(event.button.button)));
-		else if(event.type == SDL_MOUSEBUTTONDOWN)
-			mouse_down(get_mouse_button(SDL_BUTTON(event.button.button)));
+		else if(event.type == SDL_MOUSEMOTION) {
+			int vm = (status_visible && status_alive && event.motion.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
+			int y = vm == VM_STATUS ? event.motion.y : event.motion.y - (status_visible ? STATUS_H * zoom : 0);
+			mouse_pos_vm(vm, event.motion.x, y);
+		}
+		else if(event.type == SDL_MOUSEBUTTONUP) {
+			int vm = (status_visible && status_alive && event.button.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
+			mouse_up_vm(vm, get_mouse_button(SDL_BUTTON(event.button.button)));
+		}
+		else if(event.type == SDL_MOUSEBUTTONDOWN) {
+			int vm = (status_visible && status_alive && event.button.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
+			mouse_down_vm(vm, get_mouse_button(SDL_BUTTON(event.button.button)));
+		}
 		else if(event.type == SDL_MOUSEWHEEL)
 			mouse_scroll(event.wheel.x, event.wheel.y);
 		else if(core_audio_event(event.type) >= 0) {
@@ -133,22 +333,27 @@ pump_events(void)
 		else if(event.type == SDL_TEXTINPUT) {
 			char *c;
 			for(c = event.text.text; *c; c++)
-				controller_key(*c);
+				controller_key_vm(focused_vm(), *c);
 		} else if(event.type == SDL_KEYDOWN) {
 			SDL_Keymod mods = SDL_GetModState();
 			int key, ksym;
-			/* Volvelle host intercept: Option+Esc soft-restarts the ROM
-			   (single-ROM mode); bare Esc is delivered to the ROM */
+			/* Volvelle host intercepts: Option+Esc restarts the ROM
+			   (single-ROM relaunch); Alt+Space toggles chrome + focus.
+			   Bare Esc reaches the ROM (HIG §5.2). */
 			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_ESCAPE) {
 				restart_rom(1);
 				continue;
 			}
+			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_SPACE) {
+				toggle_chrome();
+				continue;
+			}
 			if((key = get_key(&event)) && (key < 0x20 || (mods & (KMOD_ALT | KMOD_CTRL))))
-				controller_key(key);
+				controller_key_vm(focused_vm(), key);
 			else if(get_button(&event))
-				controller_down(get_button(&event));
+				controller_down_vm(focused_vm(), get_button(&event));
 			else if(event.key.keysym.sym == SDLK_F1)
-				zoom = (zoom % 3) + 1, screen_reqsize = screen_reqdraw = 1;
+				zoom = (zoom % 3) + 1, screen_reqsize = screen_reqdraw = 1, svm_wake();
 			else if(event.key.keysym.sym == SDLK_F4)
 				restart_rom(0);
 			else if(event.key.keysym.sym == SDLK_F5)
@@ -157,51 +362,38 @@ pump_events(void)
 			if(SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, SDL_KEYUP, SDL_KEYUP) == 1 && ksym == event.key.keysym.sym)
 				return 1;
 		} else if(event.type == SDL_KEYUP)
-			controller_up(get_button(&event));
+			controller_up_vm(focused_vm(), get_button(&event));
 		else if(event.type == SDL_JOYAXISMOTION) {
 			Uint8 vec = 0;
 			if(event.jaxis.value < -3200) vec = 1;
 			else if(event.jaxis.value > 3200) vec = 2;
 			if(!vec)
-				controller_up((3 << (!event.jaxis.axis * 2)) << 4);
+				controller_up_vm(focused_vm(), (3 << (!event.jaxis.axis * 2)) << 4);
 			else
-				controller_down((1 << ((vec + !event.jaxis.axis * 2) - 1)) << 4);
+				controller_down_vm(focused_vm(), (1 << ((vec + !event.jaxis.axis * 2) - 1)) << 4);
 		} else if(event.type == SDL_JOYBUTTONDOWN)
-			controller_down(0x01 << (event.jbutton.button & 0x3));
+			controller_down_vm(focused_vm(), 0x01 << (event.jbutton.button & 0x3));
 		else if(event.type == SDL_JOYBUTTONUP)
-			controller_up(0x01 << (event.jbutton.button & 0x3));
+			controller_up_vm(focused_vm(), 0x01 << (event.jbutton.button & 0x3));
 		else if(event.type == SDL_JOYHATMOTION) {
 			switch(event.jhat.value) {
-			case SDL_HAT_UP: controller_down(0x10); break;
-			case SDL_HAT_DOWN: controller_down(0x20); break;
-			case SDL_HAT_LEFT: controller_down(0x40); break;
-			case SDL_HAT_RIGHT: controller_down(0x80); break;
-			case SDL_HAT_LEFTDOWN: controller_down(0x40 | 0x20); break;
-			case SDL_HAT_LEFTUP: controller_down(0x40 | 0x10); break;
-			case SDL_HAT_RIGHTDOWN: controller_down(0x80 | 0x20); break;
-			case SDL_HAT_RIGHTUP: controller_down(0x80 | 0x10); break;
-			case SDL_HAT_CENTERED: controller_up(0x10 | 0x20 | 0x40 | 0x80); break;
+			case SDL_HAT_UP: controller_down_vm(focused_vm(), 0x10); break;
+			case SDL_HAT_DOWN: controller_down_vm(focused_vm(), 0x20); break;
+			case SDL_HAT_LEFT: controller_down_vm(focused_vm(), 0x40); break;
+			case SDL_HAT_RIGHT: controller_down_vm(focused_vm(), 0x80); break;
+			case SDL_HAT_LEFTDOWN: controller_down_vm(focused_vm(), 0x40 | 0x20); break;
+			case SDL_HAT_LEFTUP: controller_down_vm(focused_vm(), 0x40 | 0x10); break;
+			case SDL_HAT_RIGHTDOWN: controller_down_vm(focused_vm(), 0x80 | 0x20); break;
+			case SDL_HAT_RIGHTUP: controller_down_vm(focused_vm(), 0x80 | 0x10); break;
+			case SDL_HAT_CENTERED: controller_up_vm(focused_vm(), 0x10 | 0x20 | 0x40 | 0x80); break;
 			}
 		}
 	}
 	return 1;
 }
 
-/* Frame callbacks: forward core redraw/resize into the renderer vtable. */
-static void
-host_redraw(void)
-{
-	ren->present(screen_width, screen_height, zoom);
-}
-
-static void
-host_resize(int width, int height)
-{
-	ren->resize(width, height, zoom);
-}
-
-/* Piped stdin is pumped between frames; a tty keeps its keys for the ROM
-   via the Controller device, so it is never polled here. */
+/* Piped stdin goes to VM #2; a tty keeps its keys for the ROM via the
+   Controller device, so it is never polled here. */
 static void
 pump_stdin(void)
 {
@@ -226,7 +418,7 @@ pace_frame(void)
 	struct timespec now, ts;
 	static long next_ns;
 	long now_ns;
-	if(!screen_vector) {
+	if(!screen_vector && !svm_vector()) {
 		ts.tv_sec = 0, ts.tv_nsec = 10000000L;
 		nanosleep(&ts, NULL);
 		return;
@@ -250,11 +442,13 @@ main(int argc, char **argv)
 		if(!strcmp(argv[i], "-2")) zoom = 2;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
+		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
+		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
 		else break;
 	}
 	argstart = i;
 	if(argstart == argc) {
-		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] rom.rom [args...]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] rom.rom [args...]\n", argv[0]);
 		return 2;
 	}
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
@@ -263,21 +457,44 @@ main(int argc, char **argv)
 		fprintf(stderr, "volvelle-host: unknown renderer %s\n", renderer_name);
 		return 2;
 	}
+	g_argc = argc, g_argv = argv;
+
+	/* VM #1: status chrome */
+	if(status_path && strcmp(status_path, "none")) {
+		if(svm_boot(status_path)) {
+			svm_resize(SHELL_W, STATUS_H);
+			svm_eval_reset();
+			if(svm_halted()) {
+				fprintf(stderr, "volvelle-host: status.rom halted at boot; disabling strip\n");
+				status_alive = 0;
+			} else {
+				status_alive = 1;
+				svm_set_frame_cb(st_redraw, st_resize);
+			}
+		} else {
+			fprintf(stderr, "volvelle-host: could not load %s; disabling strip\n", status_path);
+			status_alive = 0;
+		}
+	}
+
+	/* VM #2: foreground ROM */
 	if(!system_boot(argv[argstart], argc > argstart + 1)) {
 		fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
 		return 2;
 	}
-	screen_resize(WIDTH, HEIGHT);
+	screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
 	if(uxn_eval(0x100)) deliver_args(argstart, argc, argv);
 	/* a ROM that halts immediately never shows a window (upstream) */
 	if(dev[0x0f]) return dev[0x0f] & 0x7f;
 	system_meta_parse();
-	if(!ren->init(screen_width, screen_height, zoom)) return 2;
-	g_argc = argc, g_argv = argv;
+	write_status_txt();
+	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
+	if(!ren->init(shell_w, shell_h, zoom)) return 2;
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
-	core_set_frame_cb(host_redraw, host_resize);
+	core_set_frame_cb(app_redraw, app_resize);
+	dump_file = dump_path ? fopen(dump_path, "wb") : NULL;
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			ren->destroy();
@@ -285,6 +502,11 @@ main(int argc, char **argv)
 		}
 		pump_stdin();
 		screen_update();
+		if(status_alive) svm_update();
+		if(st_dirty || app_dirty) {
+			compose();
+			present();
+		}
 		if(dev[0x0f]) {
 			if(restarts_limit >= 0 && restarts_done >= restarts_limit) {
 				int code = dev[0x0f] & 0x7f;
@@ -293,6 +515,13 @@ main(int argc, char **argv)
 			}
 			restarts_done++;
 			restart_rom(1);
+			continue;
+		}
+		if(status_alive && svm_halted()) {
+			fprintf(stderr, "volvelle-host: status.rom halted; rebooting strip\n");
+			svm_reboot(1);
+			svm_resize(shell_w, STATUS_H);
+			svm_eval_reset();
 			continue;
 		}
 		pace_frame();

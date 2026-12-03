@@ -27,7 +27,7 @@ ARGS_ROM := args
 # cli fixtures: stdin/stdout echo, dual-mode width detection
 CLI_ROMS := echo dualmode
 # host fixtures: restart-on-halt logging
-HOST_ROMS := rebooter
+HOST_ROMS := rebooter marker
 
 # SDL2 availability gates the GUI host build; without it the portable
 # core, runner and CLI still build and test
@@ -56,9 +56,20 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 $(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/core/uxn2_core.c
 
-# the host builds the core WITH audio, so SDL headers must be reachable
-$(HOST): src/volvelle-host.c src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
-	$(CC) $(CFLAGS) -Wno-unused-function $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/renderer_sdl2.c src/renderer_dummy.c src/core/uxn2_core.c $(SDL_LIBS)
+# the host builds the core WITH audio (SDL headers reachable); the status
+# VM is a second instance of the same TU with prefixed symbols
+# (src/core/instance.h) and no audio, linked as a separate object
+CORE_O := $(BUILD)/uxn2_core.o
+ST_O := $(BUILD)/status_core.o
+
+$(CORE_O): src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function $(SDL_CFLAGS) -Isrc -c -o $@ src/core/uxn2_core.c
+
+$(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -DVOLVELLE_INSTANCE_PREFIX=st_ -Isrc -c -o $@ src/core/uxn2_core.c
+
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h $(CORE_O) $(ST_O) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c $(CORE_O) $(ST_O) $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -74,6 +85,7 @@ test: all
 	for t in $(CLI_ROMS) $(HOST_ROMS); do \
 		$(UXNASM) test/roms/$$t.rom.tal $(BUILD)/$$t.rom; \
 	done; \
+	$(UXNASM) ../../apps/status/status.tal $(BUILD)/status.rom; \
 	for t in $(LIB_TESTS) $(LOCAL_TESTS); do \
 		mkdir -p $(BUILD)/t/$$t; \
 		if (cd $(BUILD)/t/$$t && ../../bin/volvelle-run ../../$$t.rom); then \
@@ -104,10 +116,16 @@ test: all
 		echo "FAIL host-restarts"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/rebooter-sdl; \
-	if (cd $(BUILD)/t/rebooter-sdl && rm -f restarts.txt && SDL_VIDEODRIVER=dummy ../../bin/volvelle-host --renderer sdl --restarts 1 ../../rebooter.rom >/dev/null 2>&1 && [ `wc -c < restarts.txt | tr -d ' '` -eq 2 ]); then \
+	if (cd $(BUILD)/t/rebooter-sdl && rm -f restarts.txt && SDL_VIDEODRIVER=dummy ../../bin/volvelle-host --renderer sdl --restarts 1 --status ../../status.rom ../../rebooter.rom >/dev/null 2>&1 && [ `wc -c < restarts.txt | tr -d ' '` -eq 2 ]); then \
 		echo "PASS host-sdl-restarts"; \
 	else \
 		echo "FAIL host-sdl-restarts"; exit 1; \
+	fi; \
+	mkdir -p $(BUILD)/t/marker; \
+	if (cd $(BUILD)/t/marker && rm -f comp.rgba && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --dump comp.rgba ../../marker.rom); then \
+		echo "PASS host-marker"; \
+	else \
+		echo "FAIL host-marker"; exit 1; \
 	fi
 
 check: test

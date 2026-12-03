@@ -19,9 +19,9 @@ d_resize(int w, int h, int z)
 }
 
 static void
-d_present(int w, int h, int z)
+d_present(const uint32_t *pixels, int w, int h, int z)
 {
-	(void)w, (void)h, (void)z;
+	(void)pixels, (void)w, (void)h, (void)z;
 }
 
 static void

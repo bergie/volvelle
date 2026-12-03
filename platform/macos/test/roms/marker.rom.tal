@@ -1,0 +1,31 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Dual-VM compositing marker for volvelle-host: draws two red pixels — )
+( one at the top-left of the app viewport, one at its bottom-right — )
+( then halts. The host composites status.rom's W×16 strip above the app )
+( viewport, so the dump must show red at composite y=16 and y=239, with )
+( status paper (white) above. Run with --dump comp.rgba. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+
+|0100
+@on-reset ( -> )
+	;on-frame .Screen/vector DEO2
+	BRK
+
+@on-frame ( -> )
+	( palette: color0 white paper, color1 red. Each channel short packs
+	  two 4-bit channels: high nibble = color0, low = color1 )
+	#ff00 .System/r DEO2
+	#f000 .System/g DEO2
+	#f000 .System/b DEO2
+	( marker pixel at app (0,0) -> composite (0,16) )
+	#0000 .Screen/x DEO2
+	#0000 .Screen/y DEO2
+	#01 .Screen/pixel DEO
+	( marker pixel at app bottom-right (319,223) -> composite (319,239) )
+	#013f .Screen/x DEO2
+	#00df .Screen/y DEO2
+	#01 .Screen/pixel DEO
+	#80 .System/state DEO
+	BRK

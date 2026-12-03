@@ -6,6 +6,7 @@
  * Cocoa/Metal (v2) replaces this without touching the core or the host.
  */
 #include <SDL.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "renderer.h"
@@ -71,11 +72,11 @@ r_resize(int w, int h, int z)
 }
 
 static void
-r_present(int w, int h, int z)
+r_present(const Uint32 *pixels, int w, int h, int z)
 {
 	(void)z, (void)h;
 	if(!texture) return;
-	SDL_UpdateTexture(texture, NULL, screen_pixels, w * sizeof(Uint32));
+	SDL_UpdateTexture(texture, NULL, pixels, w * sizeof(Uint32));
 	SDL_RenderClear(renderer);
 	SDL_RenderCopy(renderer, texture, NULL, NULL);
 	SDL_RenderPresent(renderer);

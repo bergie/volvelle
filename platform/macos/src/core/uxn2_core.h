@@ -16,6 +16,11 @@
 
 #include <stdint.h>
 
+/* second-instance symbol routing; see instance.h */
+#ifdef VOLVELLE_INSTANCE_PREFIX
+#include "instance.h"
+#endif
+
 typedef uint8_t Uint8;
 typedef uint16_t Uint16;
 typedef uint32_t Uint32;
@@ -31,6 +36,7 @@ extern Uint8 *ram, dev[0x100];
 extern int screen_reqdraw, screen_reqsize, screen_width, screen_height;
 extern int screen_vector;
 extern int *screen_pixels;
+extern int screen_palette[16];
 
 /* ROM lifecycle. has_args mirrors dev[0x17] (Console/args semantics). */
 unsigned int system_boot(char *rom_path, const unsigned int has_args);
@@ -40,8 +46,10 @@ void system_meta_parse(void);
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);
 
+#ifndef VOLVELLE_CONSOLE_ENUM
+#define VOLVELLE_CONSOLE_ENUM
 enum { CONSOLE_STD = 0x1, CONSOLE_ARG = 0x2, CONSOLE_EOA = 0x3, CONSOLE_END = 0x4 };
-
+#endif
 /* VM entry point: evaluate from a vector until BRK. */
 unsigned int uxn_eval(Uint16 vector);
 
