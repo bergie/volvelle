@@ -81,6 +81,10 @@ cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
 	NSAppleEventDescriptor *docs = [event descriptorForKeyword:keyDirectObject];
 	for(NSUInteger i = 1; i <= (NSUInteger)[docs numberOfItems]; i++) {
 		NSString *p = [[docs descriptorAtIndex:i] stringValue];
+		if([p hasPrefix:@"file:"]) {
+			NSURL *u = [NSURL URLWithString:p];
+			if(u && u.path) p = u.path;
+		}
 		if(p) q_push(p.fileSystemRepresentation, NULL);
 	}
 }
@@ -232,4 +236,24 @@ cocoa_data_root(char *out, size_t cap)
 	if(!support) return 0;
 	snprintf(out, cap, "%s/Volvelle", support.fileSystemRepresentation);
 	return 1;
+}
+
+/* "Install to Volvelle" action for ROMs opened from outside the app tree
+   (docs/platform_macos.md): 1 = install a copy into the app tree, 0 = just
+   run it. VOLVELLE_INSTALL=auto (tests) skips the prompt. */
+int
+cocoa_prompt_install(const char *rom_path)
+{
+	const char *mode = getenv("VOLVELLE_INSTALL");
+	if(mode && !strcmp(mode, "auto")) return 1;
+	if(mode && !strcmp(mode, "never")) return 0;
+	@autoreleasepool {
+		NSAlert *a = [NSAlert new];
+		const char *base = strrchr(rom_path, '/') ? strrchr(rom_path, '/') + 1 : rom_path;
+		a.messageText = [NSString stringWithFormat:@"Install \u201c%s\u201d to Volvelle?", base];
+		a.informativeText = @"A copy is added to the launcher. The ROM runs either way \u2014 ROMs are ordinary files.";
+		[a addButtonWithTitle:@"Install and run"];
+		[a addButtonWithTitle:@"Just run"];
+		return [a runModal] == NSAlertFirstButtonReturn ? 1 : 0;
+	}
 }

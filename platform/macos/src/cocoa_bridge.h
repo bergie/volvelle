@@ -50,4 +50,7 @@ int cocoa_snarf_pull(const char *path);
    ~/Library/Application Support/Volvelle. */
 int cocoa_data_root(char *out, size_t cap);
 
+/* External-ROM install prompt; see cocoa_bridge.m. */
+int cocoa_prompt_install(const char *rom_path);
+
 #endif

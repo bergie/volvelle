@@ -83,10 +83,27 @@ r_present(const Uint32 *pixels, int w, int h, int z)
 	SDL_RenderPresent(renderer);
 }
 
+static int
+r_get_frame(int *x, int *y, int *w, int *h)
+{
+	if(!window) return 0;
+	SDL_GetWindowPosition(window, x, y);
+	SDL_GetWindowSize(window, w, h);
+	return 1;
+}
+
+static void
+r_set_frame(int x, int y, int w, int h)
+{
+	if(!window) return;
+	SDL_SetWindowPosition(window, x, y);
+	SDL_SetWindowSize(window, w, h);
+}
+
 static void
 r_destroy(void)
 {
 	SDL_Quit();
 }
 
-const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_destroy};
+const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_destroy};

@@ -68,6 +68,9 @@ static int bundle_mode, owns_theme;
 static char cur_appearance[8];
 static char snarf_path[1024] = ".snarf";
 static const char *data_root_override;
+static int install_auto;
+static int debug_log;
+static void dbglog(const char *fmt, ...);
 
 /* shell layout */
 static int shell_w = SHELL_W, shell_h = SHELL_H;
@@ -124,7 +127,8 @@ app_viewport_height(void)
 /* --- full-shell mode ---------------------------------------------------- */
 
 /* Writes the M1 launcher index (launcher.md §4.2.1): apps.txt holds one
-   app id per line, apps.meta holds id TAB display name TAB v|w. */
+   app id per line, apps.meta holds id TAB display name TAB v|w. Scans
+   both layouts: flat apps/<id>.rom and docs-shaped apps/<id>/<id>.rom. */
 static void
 write_app_index(void)
 {
@@ -132,6 +136,7 @@ write_app_index(void)
 	struct dirent *de;
 	FILE *txt, *meta;
 	char path[1024];
+	struct stat st;
 	d = opendir(apps_dir);
 	if(!d) return;
 	txt = fopen("apps.txt", "w");
@@ -147,9 +152,23 @@ write_app_index(void)
 		RomMeta m;
 		size_t base;
 		if(de->d_name[0] == '.') continue;
+		snprintf(path, sizeof path, "%s/%s", apps_dir, de->d_name);
+		if(stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+			/* docs layout: apps/<id>/<id>.rom */
+			char inner[1100];
+			snprintf(inner, sizeof inner, "%s/%s.rom", path, de->d_name);
+			if(stat(inner, &st) != 0) continue;
+			ext = ".";
+			if(rom_meta_file(inner, &m))
+				fprintf(meta, "%s\t%s\t%c\n", de->d_name,
+					m.name[0] ? m.name : de->d_name, m.volvelle ? 'v' : 'w');
+			else
+				fprintf(meta, "%s\t%s\tw\n", de->d_name, de->d_name);
+			fprintf(txt, "%s\n", de->d_name);
+			continue;
+		}
 		ext = strrchr(de->d_name, '.');
 		if(!ext || strcmp(ext, ".rom")) continue;
-		snprintf(path, sizeof path, "%s/%s", apps_dir, de->d_name);
 		base = (size_t)(ext - de->d_name);
 		if(rom_meta_file(path, &m))
 			fprintf(meta, "%.*s\t%s\t%c\n", (int)base, de->d_name,
@@ -177,7 +196,10 @@ boot_vm2(const char *rom_path, const char *ctx)
 		vm2_ram = 1;
 	} else {
 		core_set_boot_path(rom_path);
-		system_reboot(0);
+		if(!system_reboot(0)) {
+			fprintf(stderr, "volvelle-host: could not load %s\n", rom_path);
+			return;
+		}
 	}
 	screen_width = screen_height = 0;
 	screen_resize(APP_W, app_viewport_height());
@@ -189,6 +211,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 	stdin_done = 0;
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
+	dbglog("boot_vm2 rom=%s ctx=%s halt=%d", rom_path, ctx, dev[0x0f]);
 }
 
 static void
@@ -200,6 +223,16 @@ back_to_launcher(void)
 /* The launch contract: the launcher writes the app id to the `launch`
    file; the host swaps VM #2 and removes the file so the same app can be
    relaunched later. Returns 1 when a swap happened. */
+static int
+resolve_app(const char *id, char *out, size_t cap)
+{
+	struct stat st;
+	snprintf(out, cap, "%s/%s.rom", apps_dir, id);
+	if(stat(out, &st) == 0) return 1;
+	/* docs layout: sys/app/<slug>/<slug>.rom (here: apps_dir/<id>/<id>.rom) */
+	snprintf(out, cap, "%s/%s/%s.rom", apps_dir, id, id);
+	return stat(out, &st) == 0;
+}
 static int
 poll_launch(void)
 {
@@ -216,8 +249,7 @@ poll_launch(void)
 	while(n && (id[n - 1] == '\n' || id[n - 1] == '\r' || id[n - 1] == ' ')) n--;
 	id[n] = 0;
 	if(!n) return 0;
-	snprintf(path, sizeof path, "%s/%s.rom", apps_dir, id);
-	if(stat(path, &st) != 0) {
+	if(!resolve_app(id, path, sizeof path)) {
 		fprintf(stderr, "volvelle-host: launch '%s' not found in %s\n", id, apps_dir);
 		return 0;
 	}
@@ -292,8 +324,32 @@ pump_opens(void)
 			const char *slash = strrchr(rom, '/');
 			const char *base = slash ? slash + 1 : rom;
 			const char *dot = strrchr(base, '.');
-			char id[16];
+			char id[16], resolved[1024];
 			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
+			/* a ROM already in the app tree just re-opens; an external one
+			   runs immediately and may be installed (docs/platform_macos.md) */
+			if(!resolve_app(id, resolved, sizeof resolved) || strcmp(resolved, rom)) {
+				int install = 0;
+				if(install_auto) install = 1;
+				else if(ren == &volvelle_renderer_sdl2 && !hidden_window)
+					install = cocoa_prompt_install(rom);
+				if(install) {
+					char dst[1100];
+					snprintf(dst, sizeof dst, "%s/%s", apps_dir, id);
+					mkdir(dst, 0755);
+					snprintf(dst, sizeof dst, "%s/%s/%s.rom", apps_dir, id, id);
+					{
+						FILE *in = fopen(rom, "rb"), *out = fopen(dst, "wb");
+						char buf[4096];
+						size_t n;
+						if(in && out) while((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+						if(in) fclose(in);
+						if(out) fclose(out);
+						write_app_index();
+					}
+				}
+			}
+			dbglog("odoc rom=%s id=%s install=%d", rom, id, install_auto);
 			boot_vm2(rom, id);
 		} else if(uri[0]) {
 			/* volvelle://<slug>/open?<k>=<v>&... */
@@ -337,8 +393,7 @@ pump_opens(void)
 				fprintf(stderr, "volvelle-host: could not publish open request\n");
 			{
 				char path[1024];
-				snprintf(path, sizeof path, "%s/%s.rom", apps_dir, slug);
-				if(stat(path, &(struct stat){0}) == 0)
+				if(resolve_app(slug, path, sizeof path))
 					boot_vm2(path, slug);
 				else
 					fprintf(stderr, "volvelle-host: deep link target '%s' not found\n", slug);
@@ -685,6 +740,75 @@ pace_frame(void)
 	next_ns = (now_ns > next_ns ? now_ns : next_ns) + 16666667L;
 }
 
+/* --- window frame persistence (app.md 7.4) -------------------------------- */
+
+/* state/<ctx>.json in the working root: {"x":N,"y":N,"w":N,"h":N} */
+static void
+save_frame(void)
+{
+	int x, y, w, h;
+	char path[1100];
+	FILE *f;
+	if(!ctx_id[0] || !ren->get_frame(&x, &y, &w, &h)) return;
+	mkdir("state", 0755);
+	snprintf(path, sizeof path, "state/%s.json", ctx_id);
+	f = fopen(path, "w");
+	if(!f) return;
+	fprintf(f, "{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}\n", x, y, w, h);
+	fclose(f);
+}
+
+static void
+restore_frame(void)
+{
+	char path[1100], buf[128];
+	FILE *f;
+	int x, y, w, h;
+	char *xp, *yp, *wp, *hp;
+	if(!ctx_id[0]) return;
+	snprintf(path, sizeof path, "state/%s.json", ctx_id);
+	f = fopen(path, "r");
+	if(!f) return;
+	if(fgets(buf, sizeof buf, f)) {
+		xp = strstr(buf, "\"x\":");
+		yp = xp ? strstr(xp + 4, "\"y\":") : NULL;
+		wp = yp ? strstr(yp + 4, "\"w\":") : NULL;
+		hp = wp ? strstr(wp + 4, "\"h\":") : NULL;
+		if(xp && yp && wp && hp &&
+			sscanf(xp + 4, "%d", &x) == 1 && sscanf(yp + 4, "%d", &y) == 1 &&
+			sscanf(wp + 4, "%d", &w) == 1 && sscanf(hp + 4, "%d", &h) == 1 &&
+			w > 0 && h > 0) {
+			ren->set_frame(x, y, w, h);
+			if(getenv("VOLVELLE_DEBUG"))
+				fprintf(stderr, "[frame] %d %d %d %d\n", x, y, w, h);
+		}
+	}
+	fclose(f);
+}
+
+static void
+quit_host(int code)
+{
+	save_frame();
+	ren->destroy();
+	exit(code);
+}
+
+static void
+dbglog(const char *fmt, ...)
+{
+	static FILE *logf;
+	va_list ap;
+	if(!debug_log) return;
+	if(!logf) logf = fopen("volvelle-debug.log", "a");
+	if(!logf) return;
+	va_start(ap, fmt);
+	vfprintf(logf, fmt, ap);
+	fputc('\n', logf);
+	fflush(logf);
+	va_end(ap);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -694,6 +818,8 @@ main(int argc, char **argv)
 	while(argv[++i]) {
 		if(!strcmp(argv[i], "-2")) zoom = 2;
 		else if(!strcmp(argv[i], "--hidden")) hidden_window = 1;
+		else if(!strcmp(argv[i], "--install-auto")) install_auto = 1;
+		else if(!strcmp(argv[i], "--debug")) debug_log = 1;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
 		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
@@ -755,6 +881,7 @@ main(int argc, char **argv)
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
 	if(!ren->init(shell_w, shell_h, zoom, hidden_window)) return 2;
+	restore_frame();
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
@@ -769,8 +896,7 @@ main(int argc, char **argv)
 	}
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
-			ren->destroy();
-			return 0;
+			quit_host(0);
 		}
 		pump_stdin();
 		screen_update();
@@ -789,9 +915,7 @@ main(int argc, char **argv)
 		}
 		if(dev[0x0f]) {
 			if(restarts_limit >= 0 && restarts_done >= restarts_limit) {
-				int code = dev[0x0f] & 0x7f;
-				ren->destroy();
-				return code;
+				quit_host(dev[0x0f] & 0x7f);
 			}
 			restarts_done++;
 			restart_rom(1);

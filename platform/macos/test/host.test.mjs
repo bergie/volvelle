@@ -111,6 +111,25 @@ check('shell consumed the launch contract', !existsSync(join(shellDir, 'launch')
 check('shell launched the app (marker file written)', readFileSync(join(shellDir, 'launched.txt'), 'utf8') === 'hello!\n')
 check('shell published the app ctx', readFileSync(join(shellDir, 'status.txt'), 'utf8') === 'ctx:hello\n')
 
+// window frame persistence (app.md 7.4): a quit writes state/<ctx>.json;
+// a relaunch restores the frame (surfaced via VOLVELLE_DEBUG)
+rmSync(scratch, { recursive: true, force: true })
+mkdirSync(scratch, { recursive: true })
+const frameRom = join(platformDir, 'build/rebooter.rom')
+const run1 = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', '--status', 'none', frameRom],
+	{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+check('frame host exits cleanly', run1.status === 0)
+const stateFile = join(scratch, 'state', 'rebooter.json')
+check('window frame persisted on quit', existsSync(stateFile))
+if (existsSync(stateFile)) {
+	const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+	check('frame state is well-formed', Number.isInteger(saved.x) && Number.isInteger(saved.y) && saved.w > 0 && saved.h > 0)
+	const run2 = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', '--status', 'none', frameRom],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, VOLVELLE_DEBUG: '1' } })
+	const m = /\[frame\] (-?\d+) (-?\d+) (\d+) (\d+)/.exec(run2.stderr || '')
+	check('frame restored on relaunch', !!m && +m[3] === saved.w && +m[4] === saved.h)
+}
+
 rmSync(scratch, { recursive: true, force: true })
 
 rmSync(scratch, { recursive: true, force: true })

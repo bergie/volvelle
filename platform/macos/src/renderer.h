@@ -19,6 +19,9 @@ typedef struct volvelle_renderer {
 	void (*resize)(int width, int height, int zoom);
 	/* A frame is ready: pixels is w*h RGBA, presented at integer zoom. */
 	void (*present)(const uint32_t *pixels, int width, int height, int zoom);
+	/* Window frame persistence (app.md §7.4): 1 when the frame is known. */
+	int (*get_frame)(int *x, int *y, int *w, int *h);
+	void (*set_frame)(int x, int y, int w, int h);
 	void (*destroy)(void);
 } volvelle_renderer;
 

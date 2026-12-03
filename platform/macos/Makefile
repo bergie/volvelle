@@ -40,7 +40,7 @@ SDL_LIBS := $(shell pkg-config --libs sdl2)
 HOST := $(BIN)/volvelle-host
 endif
 
-.PHONY: all test check app bridge clean
+.PHONY: all test check app bridge dmg clean
 
 all: $(UXNASM) $(RUN) $(CLI) $(HOST)
 
@@ -185,6 +185,14 @@ check: test
 
 # bridge tests open real windows in the GUI session and touch the
 # general pasteboard (saved/restored); run deliberately, not in CI
+# distributable .dmg of the bundle; SIGN_IDENTITY/NOTARY_PROFILE hook
+# into codesign/notarytool when a Developer ID is configured, otherwise
+# the bundle ships ad-hoc signed for local installs
+dmg: app
+	if [ -n "$(SIGN_IDENTITY)" ]; then codesign --force --deep --options runtime --sign "$(SIGN_IDENTITY)" $(APP); fi
+	hdiutil create -volname Volvelle -srcfolder $(APP) -ov -format UDZO $(BUILD)/Volvelle.dmg
+	@echo "built $(BUILD)/Volvelle.dmg"
+
 bridge: app
 	node test/bridge.test.mjs
 

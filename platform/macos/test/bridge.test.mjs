@@ -123,6 +123,38 @@ try {
 		}
 		check('.rom document open launches the ROM', docOpen)
 	}
+
+	// Install to Volvelle: an external ROM opened through Launch Services
+	// is copied into the app tree (--install-auto skips the NSAlert) and
+	// the launcher index regenerates
+	{
+		const extDir = join(root, 'ext')
+		mkdirSync(extDir, { recursive: true })
+		copyFileSync(join(platformDir, 'build/hello.rom'), join(extDir, 'world.rom'))
+		rmSync(join(root, 'launched.txt'), { force: true })
+		rmSync(join(root, 'status.txt'), { force: true }) /* fresh readiness signal */
+		rmSync(join(root, 'volvelle-debug.log'), { force: true })
+		const relaunch = spawnSync('open', ['-n', '-a', app, '--args',
+			'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell', '--data-root', root], { encoding: 'utf8' })
+		check('bundle relaunched for install test', relaunch.status === 0)
+		let ready = false
+		for (let i = 0; i < 40 && !ready; i++) {
+			ready = existsSync(join(root, 'status.txt')) /* host boot writes it */
+			if (!ready) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+		}
+		check('bundle host running for install test', ready)
+		if (ready) {
+			spawnSync('open', ['-a', app, join(extDir, 'world.rom')], { encoding: 'utf8' })
+			let installed = false, worldRan = false
+			for (let i = 0; i < 60 && !(installed && worldRan); i++) {
+				installed ||= existsSync(join(root, 'apps/world/world.rom'))
+				worldRan ||= existsSync(join(root, 'launched.txt'))
+				if (!(installed && worldRan)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+			}
+			check('external ROM installed into the app tree', installed)
+			check('installed ROM index regenerated and launched', worldRan)
+		}
+	}
 	// cleanup: kill any instance the test launched (retry — pkill can race
 	// a just-spawned child)
 	for (let i = 0; i < 5; i++) {
