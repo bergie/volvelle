@@ -13,6 +13,7 @@ BUILD := build
 BIN := $(BUILD)/bin
 UXNASM := $(BIN)/uxnasm
 RUN := $(BIN)/volvelle-run
+CLI := $(BIN)/volvelle-cli
 
 # ROM test corpus: repository lib/ tests, TAP via the AgentTest device (0xd0).
 # ui-bisect/ui-layout/ui-text are excluded until their stale @ui-zp
@@ -23,10 +24,12 @@ LIB_TESTS := manifest menubar theme
 LOCAL_TESTS := opcode file
 # runner-only fixture (argv delivery); runs last with console args
 ARGS_ROM := args
+# cli fixtures: stdin/stdout echo, dual-mode width detection
+CLI_ROMS := echo dualmode
 
 .PHONY: all test check clean
 
-all: $(UXNASM) $(RUN)
+all: $(UXNASM) $(RUN) $(CLI)
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -39,6 +42,9 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 	# wiring them; kept verbatim for upstream diff parity
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-run.c src/core/uxn2_core.c
 
+$(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/core/uxn2_core.c
+
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
 test: all
@@ -49,6 +55,9 @@ test: all
 	done; \
 	for t in $(LOCAL_TESTS) $(ARGS_ROM); do \
 		$(UXNASM) test/roms/$$t.test.tal $(BUILD)/$$t.rom; \
+	done; \
+	for t in $(CLI_ROMS); do \
+		$(UXNASM) test/roms/$$t.rom.tal $(BUILD)/$$t.rom; \
 	done; \
 	for t in $(LIB_TESTS) $(LOCAL_TESTS); do \
 		mkdir -p $(BUILD)/t/$$t; \
@@ -63,7 +72,16 @@ test: all
 		echo "PASS $(ARGS_ROM)"; \
 	else \
 		echo "FAIL $(ARGS_ROM)"; exit 1; \
-	fi
+	fi; \
+	mkdir -p $(BUILD)/t/cli; \
+	out=`echo hi | (cd $(BUILD)/t/cli && ../../bin/volvelle-cli ../../echo.rom)`; \
+	if [ "$$out" = hi ]; then echo "PASS cli-echo"; else echo "FAIL cli-echo: got $$out"; exit 1; fi; \
+	w=`./build/bin/volvelle-cli build/dualmode.rom`; \
+	if [ "$$w" = w0000 ]; then echo "PASS cli-dualmode"; else echo "FAIL cli-dualmode: got $$w"; exit 1; fi; \
+	wr=`./build/bin/volvelle-run build/dualmode.rom`; \
+	if [ "$$wr" = w0200 ]; then echo "PASS runner-dualmode"; else echo "FAIL runner-dualmode: got $$wr"; exit 1; fi; \
+	a=`./build/bin/volvelle-cli build/args.rom alpha beta`; \
+	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac
 
 check: test
 	node test/core.test.mjs

@@ -105,6 +105,39 @@ check('passing fixture exits 0 with ok line', pr.status === 0 && /ok 1/.test(pr.
 const vr = runRunner(['-v', passing])
 check('vanilla mode passes via Console fallback', vr.status === 0 && /ok 1 - x/.test(vr.stdout))
 
+// 6. volvelle-cli: stdin/stdout echo, argv delivery, dual-mode width,
+//    halt exit codes, usage error
+const cli = join(platformDir, 'build/bin/volvelle-cli')
+function runCli(args, opts = {}) {
+	return spawnSync(cli, args, { encoding: 'utf8', ...opts })
+}
+
+const echoRom = join(platformDir, 'build/echo.rom')
+const dualRom = join(platformDir, 'build/dualmode.rom')
+const argsRom = join(platformDir, 'build/args.rom')
+
+const er = runCli([echoRom], { input: 'hi' })
+check('cli echoes stdin bytes', er.status === 0 && er.stdout === 'hi')
+
+const dr = runCli([dualRom])
+check('cli leaves Screen/width at 0', dr.status === 0 && dr.stdout === 'w0000')
+
+const ar = runCli([argsRom, 'alpha', 'beta'])
+check('cli delivers argv', ar.status === 0 && /ok 1 - args/.test(ar.stdout))
+
+const hr0 = runCli([halt0])
+check('cli halt 0x80 exits 0', hr0.status === 0)
+const hr1 = runCli([halt1])
+check('cli halt 0x81 exits 1', hr1.status === 1)
+
+const ur = runCli([])
+check('cli usage error exits 2', ur.status === 2 && /usage/.test(ur.stderr))
+
+// note: the tty raw-mode branch is deliberately not automated here —
+// pty harnesses (script/expect) race the child's termios switch against
+// byte forwarding, making the test flaky. The piped paths above cover
+// the identical console delivery; raw mode is verified in Terminal.app.
+
 rmSync(tmp, { recursive: true, force: true })
 
 console.log(failures === 0 ? '\nall core tests passed' : `\n${failures} test(s) failed`)

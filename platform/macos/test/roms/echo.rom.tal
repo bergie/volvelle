@@ -1,0 +1,22 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Console echo fixture for volvelle-cli: echoes stdin bytes to stdout, )
+( halts on EOF (type 4) or a 0x04 EOT byte. Runner-agnostic. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1 &error $1
+
+|0100
+@on-reset ( -> )
+	;on-console .Console/vector DEO2
+	BRK
+
+@on-console ( -- )
+	.Console/type DEI #04 EQU ?&end
+	.Console/type DEI #01 EQU ?&echo
+	BRK
+	&echo
+		.Console/read DEI .Console/write DEO
+		BRK
+	&end
+		#80 .System/state DEO
+		BRK

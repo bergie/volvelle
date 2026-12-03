@@ -1,0 +1,27 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Dual-mode detection fixture: prints "w" followed by the Screen/width )
+( register in hex, then halts. volvelle-cli leaves the Screen device )
+( uninitialized — width 0000 — while the graphical runner resizes to )
+( 0140 (320), which is the app.md §7.8 front-end detection contract. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+
+|0100
+@on-reset ( -> )
+	#77 .Console/write DEO
+	.Screen/width DEI2 ;emit2 JSR2
+	#80 .System/state DEO
+	BRK
+
+@emit2 ( short* -- )
+	DUP2 #08 SFT2 #00ff AND2 NIP ;emitb JSR2
+	#00ff AND2 NIP ;emitb JSR2
+	JMP2r
+
+@emitb ( byte^ -- )
+	DUP #04 SFT #00 SWP ;&h ADD2 LDA .Console/write DEO
+	#0f AND #00 SWP ;&h ADD2 LDA .Console/write DEO
+	JMP2r
+	&h "0123456789abcdef
