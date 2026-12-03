@@ -11,3 +11,17 @@ platform/web/apps/
 platform/web/test/manifest-fixture.rom
 platform/web/test/manifest-fixture.rom.sym
 platform/macos/build/
+platform/macos/.theme
+platform/macos/.snarf
+platform/macos/open
+platform/macos/open.tmp
+platform/macos/status.txt
+platform/macos/state/
+platform/macos/.theme
+platform/macos/.snarf
+platform/macos/open
+platform/macos/open.log
+platform/macos/apps.txt
+platform/macos/apps.meta
+platform/macos/launch
+platform/macos/volvelle-debug.log
