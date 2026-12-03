@@ -3,10 +3,11 @@
  * cocoa_bridge.m — the thin Objective-C/Cocoa layer for volvelle-host
  * (docs/platform_macos.md stage 3: cocoa_bridge.m).
  *
- * Deliberately not an NSApplicationDelegate: SDL owns NSApp's delegate.
- * Document and URL opens arrive as Apple events, which the Apple Event
- * Manager dispatches while SDL pumps the runloop; we register handlers
- * for kAEOpenDocuments and kAEGetURL and queue them for the host loop.
+ * Not an NSApplicationDelegate by itself: SDL owns NSApp's delegate, and
+ * Cocoa's internal Apple-event handler dispatches document/URL opens to
+ * it. SDL handles document opens (surfaced as SDL_DROPFILE) but swallows
+ * volvelle:// URLs, so after SDL_Init we install a forwarding delegate
+ * that intercepts the open events and hands everything else to SDL's.
  */
 #import <Cocoa/Cocoa.h>
 
@@ -14,11 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <errno.h>
 
 #include "cocoa_bridge.h"
 
-/* --- pending-open queue (short; drained by the host loop) --------------- */
+/* --- pending-open queue (short; drained by the host loop) ---------------- */
 
 #define Q_CAP 8
 
@@ -42,6 +42,12 @@ q_push(const char *rom, const char *uri)
 	[q_lock unlock];
 }
 
+void
+cocoa_queue_rom(const char *rom_path)
+{
+	q_push(rom_path, NULL);
+}
+
 int
 cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
 {
@@ -61,34 +67,72 @@ cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
 	return have;
 }
 
-/* --- Apple event handlers ----------------------------------------------- */
+/* --- forwarding delegate -------------------------------------------------- */
 
-@interface OCBridgeHandler : NSObject
-+ (OCBridgeHandler *)sharedHandler;
-- (void)openDocument:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
+@interface VolvelleForwardDelegate : NSObject
+@property(strong) id previous;
+@end
+
+@implementation VolvelleForwardDelegate
+- (void)route:(NSArray<NSURL *> *)urls
+{
+	for(NSURL *u in urls) {
+		if(u.fileURL && u.path)
+			q_push(u.path.fileSystemRepresentation, NULL);
+		else if(u.scheme && [u.scheme caseInsensitiveCompare:@"volvelle"] == NSOrderedSame)
+			q_push(NULL, u.absoluteString.UTF8String);
+	}
+}
+- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls
+{
+	(void)app;
+	[self route:urls];
+}
+- (void)application:(NSApplication *)app openFiles:(NSArray<NSString *> *)files
+{
+	(void)app;
+	NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+	for(NSString *f in files)
+		[urls addObject:[NSURL fileURLWithPath:f]];
+	[self route:urls];
+}
+- (BOOL)application:(NSApplication *)app openFile:(NSString *)filename
+{
+	(void)app;
+	[self route:@[[NSURL fileURLWithPath:filename]]];
+	return YES;
+}
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel
+{
+	NSMethodSignature *s = [super methodSignatureForSelector:sel];
+	if(!s && self.previous) s = [(id)self.previous methodSignatureForSelector:sel];
+	return s;
+}
+- (void)forwardInvocation:(NSInvocation *)inv
+{
+	if(self.previous && [(id)self.previous respondsToSelector:inv.selector])
+		[inv invokeWithTarget:self.previous];
+}
+- (BOOL)respondsToSelector:(SEL)sel
+{
+	return [super respondsToSelector:sel] || (self.previous && [(id)self.previous respondsToSelector:sel]);
+}
+@end
+
+@interface OCURLHandler : NSObject
++ (OCURLHandler *)sharedHandler;
 - (void)getURL:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
 @end
 
-@implementation OCBridgeHandler
-+ (OCBridgeHandler *)sharedHandler {
-	static OCBridgeHandler *h;
+@implementation OCURLHandler
++ (OCURLHandler *)sharedHandler {
+	static OCURLHandler *h;
 	static dispatch_once_t once;
-	dispatch_once(&once, ^{ h = [OCBridgeHandler new]; });
+	dispatch_once(&once, ^{ h = [OCURLHandler new]; });
 	return h;
 }
-- (void)openDocument:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
-	(void)reply;
-	NSAppleEventDescriptor *docs = [event descriptorForKeyword:keyDirectObject];
-	for(NSUInteger i = 1; i <= (NSUInteger)[docs numberOfItems]; i++) {
-		NSString *p = [[docs descriptorAtIndex:i] stringValue];
-		if([p hasPrefix:@"file:"]) {
-			NSURL *u = [NSURL URLWithString:p];
-			if(u && u.path) p = u.path;
-		}
-		if(p) q_push(p.fileSystemRepresentation, NULL);
-	}
-}
-- (void)getURL:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
+- (void)getURL:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply
+{
 	(void)reply;
 	NSString *u = [[event descriptorForKeyword:keyDirectObject] stringValue];
 	if(u) q_push(NULL, u.UTF8String);
@@ -99,22 +143,35 @@ int
 cocoa_init(void)
 {
 	static int installed;
-	OCBridgeHandler *h;
 	if(installed) return 1;
 	installed = 1;
 	q_lock = [NSLock new];
-	h = [OCBridgeHandler sharedHandler];
+	/* SDL registers kAEOpenDocuments itself (surfaced as SDL_DROPFILE);
+	   nobody claims kAEGetURL, so URL opens die in the Apple Event
+	   Manager unless we claim it here — before any runloop pumping, so
+	   launch-time deep links are caught too. */
 	[[NSAppleEventManager sharedAppleEventManager]
-		setEventHandler:h
-		andSelector:@selector(openDocument:withReplyEvent:)
-		forEventClass:kCoreEventClass
-		andEventID:kAEOpenDocuments];
-	[[NSAppleEventManager sharedAppleEventManager]
-		setEventHandler:h
+		setEventHandler:OCURLHandler.sharedHandler
 		andSelector:@selector(getURL:withReplyEvent:)
 		forEventClass:kInternetEventClass
 		andEventID:kAEGetURL];
+	/* claim the volvelle:// scheme: without a default handler LS drops
+	   URL opens silently; custom schemes accept the claim without a prompt */
+	LSSetDefaultHandlerForURLScheme((CFStringRef)@"volvelle", (CFStringRef)@"org.volvelle.Shell");
 	return 1;
+}
+
+void
+cocoa_install_delegate(void)
+{
+	static int installed;
+	if(installed || !NSApp || !NSApp.delegate) return;
+	installed = 1;
+	{
+		VolvelleForwardDelegate *d = [VolvelleForwardDelegate new];
+		d.previous = NSApp.delegate;
+		[NSApp setDelegate:(id<NSApplicationDelegate>)d];
+	}
 }
 
 void
@@ -126,7 +183,7 @@ cocoa_set_hidden(int hidden)
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
-/* --- appearance -> HIG theme --------------------------------------------- */
+/* --- appearance -> HIG theme ---------------------------------------------- */
 
 /* lib/theme.tal HIG palettes: day f0a4 f0a4 f0a4, night 0f5c 0f5c 0f5c;
    .theme is six raw bytes (three big-endian shorts) (app.md §5.1). */
@@ -159,7 +216,7 @@ cocoa_write_theme(const char *cwd, int *owns)
 	*owns = 1;
 }
 
-/* --- .snarf <-> NSPasteboard --------------------------------------------- */
+/* --- .snarf <-> NSPasteboard ---------------------------------------------- */
 
 static NSPasteboard *
 snarf_pasteboard(void)
@@ -180,8 +237,7 @@ cocoa_snarf_push(const char *path)
 	struct stat st;
 	static size_t last_size;
 	static long last_mtime;
-	int sr = stat(path, &st);
-	if(sr != 0) {
+	if(stat(path, &st) != 0) {
 		last_size = (size_t)-1;
 		return 0;
 	}
@@ -255,5 +311,20 @@ cocoa_prompt_install(const char *rom_path)
 		[a addButtonWithTitle:@"Install and run"];
 		[a addButtonWithTitle:@"Just run"];
 		return [a runModal] == NSAlertFirstButtonReturn ? 1 : 0;
+	}
+}
+
+/* --- Dock icon ------------------------------------------------------------ */
+
+void
+cocoa_set_dock_icon(const char *icns_path)
+{
+	@autoreleasepool {
+		NSImage *img;
+		if(!icns_path) return;
+		img = [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:icns_path]];
+		if(!img) return;
+		if([NSApp respondsToSelector:@selector(setApplicationIconImage:)])
+			[NSApp setApplicationIconImage:img];
 	}
 }

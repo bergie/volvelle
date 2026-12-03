@@ -41,6 +41,7 @@ r_init(int w, int h, int z, int hidden)
 	}
 	SDL_RenderSetLogicalSize(renderer, w * z, h * z);
 	SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
+	SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 	SDL_RaiseWindow(window);
 	cur_w = w, cur_h = h, zoom = z;
 	return 1;

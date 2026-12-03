@@ -173,9 +173,19 @@ try {
 		}
 		check('bundle host running for install test', ready)
 		if (ready) {
-			spawnSync('open', ['-a', app, join(extDir, 'world.rom')], { encoding: 'utf8' })
 			let installed = false, worldRan = false
-			for (let i = 0; i < 60 && !(installed && worldRan); i++) {
+			/* deliver the document AT launch: open -n with the file as an
+			   argument means the fresh instance handles it from its very first
+			   loop iteration — no reuse race with the running shell */
+			spawnSync('pkill', ['-f', 'Volvelle.app.*volvelle-host'])
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800)
+			/* the doc goes BEFORE --args so Launch Services delivers it as an
+			   Apple event at launch (the double-click path), while --args
+			   still carries the host configuration */
+			spawnSync('open', ['-n', '-a', app, join(extDir, 'world.rom'), '--args',
+				'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell',
+				'--data-root', root], { encoding: 'utf8' })
+			for (let j = 0; j < 60 && !(installed && worldRan); j++) {
 				installed ||= existsSync(join(root, 'apps/world/world.rom'))
 				worldRan ||= existsSync(join(root, 'launched.txt'))
 				if (!(installed && worldRan)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)

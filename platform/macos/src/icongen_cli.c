@@ -12,35 +12,6 @@
 #include "icongen.h"
 #include "cocoa_bridge.h"
 
-/* Uncompressed 32-bit BMP (BI_RGB, bottom-up rows, BGRA) */
-static int
-write_bmp(const char *path, const uint32_t *pix, int size)
-{
-	unsigned char fh[14] = {'B', 'M'}, ih[40] = {40, 0, 0, 0};
-	unsigned int data_size = (unsigned int)size * 4 * size, file_size = 14 + 40 + data_size;
-	FILE *f = fopen(path, "wb");
-	int x, y;
-	if(!f) return 0;
-	*(unsigned int *)(fh + 2) = file_size;
-	*(unsigned int *)(fh + 10) = 54;
-	*(unsigned int *)(ih + 4) = (unsigned int)size;
-	*(unsigned int *)(ih + 8) = (unsigned int)size;
-	*(unsigned short *)(ih + 12) = 1;
-	*(unsigned short *)(ih + 14) = 32;
-	*(unsigned int *)(ih + 20) = data_size;
-	fwrite(fh, 1, 14, f);
-	fwrite(ih, 1, 40, f);
-	for(y = size - 1; y >= 0; y--)
-		for(x = 0; x < size; x++) {
-			uint32_t c = pix[(size_t)y * size + x];
-			unsigned char bgra[4] = {(unsigned char)(c & 0xff), (unsigned char)(c >> 8 & 0xff),
-				(unsigned char)(c >> 16 & 0xff), (unsigned char)(c >> 24 & 0xff)};
-			fwrite(bgra, 1, 4, f);
-		}
-	fclose(f);
-	return 1;
-}
-
 static const int iconset_sizes[] = {16, 32, 128, 256, 512};
 
 int
@@ -111,7 +82,7 @@ main(int argc, char **argv)
 			snprintf(name, sizeof name, "%s/icon_%dx%d%s.png", out_dir, s, s, z ? "@2x" : "");
 			/* iconset tiles are PNGs; sips converts from BMP after this run */
 			snprintf(name, sizeof name, "%s/icon_%dx%d%s.bmp", out_dir, s, s, z ? "@2x" : "");
-			if(!write_bmp(name, pp, sz)) {
+			if(!icon_write_bmp(name, pp, sz)) {
 				fprintf(stderr, "icongen: could not write %s\n", name);
 				return 1;
 			}

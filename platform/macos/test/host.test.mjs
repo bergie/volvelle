@@ -4,7 +4,7 @@
 // frame-callback wiring the renderer vtable depends on.
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -128,6 +128,51 @@ if (existsSync(stateFile)) {
 		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, VOLVELLE_DEBUG: '1' } })
 	const m = /\[frame\] (-?\d+) (-?\d+) (\d+) (\d+)/.exec(run2.stderr || '')
 	check('frame restored on relaunch', !!m && +m[3] === saved.w && +m[4] === saved.h)
+}
+
+// trampolines: Spotlight/Dock bundles + CLI shims, reconciled idempotently
+// against the app tree (docs/platform_macos.md). HOME is redirected so the
+// bundles land in the scratch dir.
+{
+	const trampDir = join(platformDir, 'build/t/trampoline-test')
+	rmSync(trampDir, { recursive: true, force: true })
+	mkdirSync(join(trampDir, 'apps'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/hello.rom'), join(trampDir, 'apps/hello.rom'))
+	// a dual-artifact app gains a CLI shim (both artifacts required)
+	mkdirSync(join(trampDir, 'apps/edit'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/echo.rom'), join(trampDir, 'apps/edit/edit.rom'))
+	copyFileSync(join(platformDir, 'build/echo.rom'), join(trampDir, 'apps/edit/edit-cli.rom'))
+	const trampHome = { ...process.env, HOME: trampDir }
+	// the reconcile runs at boot; a pre-planted launch contract bounds the
+	// run to one launcher->app->launcher cycle (--restarts 1)
+	function reconcile(appId) {
+		writeFileSync(join(trampDir, 'launch'), appId)
+		return spawnSync(host, ['--renderer', 'dummy', '--restarts', '1', '--status', 'none',
+			'--launcher', join(platformDir, 'build/launcher.rom'), '--apps', 'apps', '--shell'],
+			{ encoding: 'utf8', cwd: trampDir, env: trampHome, timeout: 30000 })
+	}
+	check('reconcile run exits cleanly', reconcile('hello').status === 0)
+	const bundleDir = join(trampDir, 'Applications/Volvelle')
+	const plistPath = join(bundleDir, 'Hello.app/Contents/Info.plist')
+	check('trampoline bundle created', existsSync(plistPath))
+	if (existsSync(plistPath)) {
+		check('trampoline Info.plist is valid', spawnSync('plutil', ['-lint', plistPath], { encoding: 'utf8' }).status === 0)
+		check('trampoline carries the app icns', existsSync(join(bundleDir, 'Hello.app/Contents/Resources/app.icns')))
+		const stub = readFileSync(join(bundleDir, 'Hello.app/Contents/MacOS/hello'), 'utf8')
+		check('trampoline stub routes through the shell', stub.includes('open -b org.volvelle.Shell') && stub.includes('--app'))
+		check('trampoline registry written', existsSync(join(trampDir, 'state/trampolines')))
+	}
+	check('CLI shim generated for the terminal variant', existsSync(join(trampDir, '.local/bin/edit')) &&
+		readFileSync(join(trampDir, '.local/bin/edit'), 'utf8').includes('edit-cli.rom'))
+	// idempotent: a second run must not regenerate (registry stamp matches)
+	const before = readFileSync(join(trampDir, 'state/trampolines'), 'utf8')
+	check('second reconcile exits cleanly', reconcile('hello').status === 0)
+	check('second reconcile is idempotent', readFileSync(join(trampDir, 'state/trampolines'), 'utf8') === before)
+	// orphan removal: the app disappears, the bundle follows
+	rmSync(join(trampDir, 'apps/hello.rom'))
+	check('reconcile after app removal exits cleanly', reconcile('edit').status === 0)
+	check('orphaned trampoline removed', !existsSync(join(bundleDir, 'Hello.app')))
+	rmSync(trampDir, { recursive: true, force: true })
 }
 
 rmSync(scratch, { recursive: true, force: true })

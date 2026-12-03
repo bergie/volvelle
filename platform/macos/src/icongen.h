@@ -36,4 +36,8 @@ int icon_theme_file(const char *path, unsigned char out[6]);
    squircle. */
 void icon_app(const unsigned char *glyph, const unsigned char *theme6, int night, uint32_t *out, int size);
 
+/* Writes an uncompressed 32-bit BMP (bottom-up rows, BGRA); used by the
+   iconset CLI and by the trampoline generator. */
+int icon_write_bmp(const char *path, const uint32_t *pix, int size);
+
 #endif

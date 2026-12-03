@@ -21,6 +21,7 @@ CLI := $(BIN)/volvelle-cli
 # way under the reference harness). Add them back when uxn_test passes.
 BR_O := $(BUILD)/cocoa_bridge.o
 ICON_O := $(BUILD)/icongen.o
+TRAMP_O := $(BUILD)/trampoline.o
 ICONGEN := $(BIN)/icongen
 
 $(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
@@ -28,6 +29,9 @@ $(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
 
 $(ICON_O): src/icongen.c src/icongen.h | $(BIN)
 	$(CC) $(CFLAGS) -Isrc -c -o $@ src/icongen.c
+
+$(TRAMP_O): src/trampoline.c src/trampoline.h src/icongen.h src/rom_meta.h | $(BIN)
+	$(CC) $(CFLAGS) -Isrc -c -o $@ src/trampoline.c
 
 # the iconset CLI: Apple-guideline tiles from a glyph + the user theme;
 # the appearance default comes from the Cocoa bridge
@@ -89,8 +93,8 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 # would need -x none gymnastics); icongen is shared by the host and the
 # iconset CLI
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)

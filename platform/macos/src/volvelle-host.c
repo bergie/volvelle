@@ -38,6 +38,7 @@
 #include "status_vm.h"
 #include "renderer.h"
 #include "icongen.h"
+#include "trampoline.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -186,6 +187,18 @@ write_app_index(void)
    first call allocates the VM; later swaps point the boot path at the
    new ROM and full-reboot (no per-swap reallocation). */
 static int vm2_ram;
+static char romdir_buf[1024];
+
+static const char *
+glyph_fallback_path(void)
+{
+	static char path[1100];
+	if(romdir_buf[0]) {
+		snprintf(path, sizeof path, "%s/volvelle.chr", romdir_buf);
+		return path;
+	}
+	return "volvelle.chr";
+}
 
 static void
 boot_vm2(const char *rom_path, const char *ctx)
@@ -215,6 +228,11 @@ boot_vm2(const char *rom_path, const char *ctx)
 	set_ctx(ctx);
 	dbglog("boot_vm2 rom=%s ctx=%s halt=%d", rom_path, ctx, dev[0x0f]);
 	apply_icon();
+	if(bundle_mode) {
+		char icns[1300];
+		if(trampoline_icns_for(".", ctx, icns, sizeof icns))
+			cocoa_set_dock_icon(icns);
+	}
 }
 
 static void
@@ -297,15 +315,14 @@ setup_bundle_mode(int argc, char **argv)
 	if(chdir(root) != 0) return;
 	cut = strstr(exe, "/Contents/MacOS/");
 	if(cut) {
-		char romdir[1024];
 		*cut = 0;
-		snprintf(romdir, sizeof romdir, "%s/Contents/Resources/roms", exe);
+		snprintf(romdir_buf, sizeof romdir_buf, "%s/Contents/Resources/roms", exe);
 		if(!status_path) {
-			snprintf(statusp, sizeof statusp, "%s/status.rom", romdir);
+			snprintf(statusp, sizeof statusp, "%s/status.rom", romdir_buf);
 			status_path = statusp;
 		}
 		if(!strcmp(launcher_path, "build/launcher.rom")) {
-			snprintf(launcherp, sizeof launcherp, "%s/launcher.rom", romdir);
+			snprintf(launcherp, sizeof launcherp, "%s/launcher.rom", romdir_buf);
 			launcher_path = launcherp;
 		}
 		apps_dir = "apps";
@@ -399,6 +416,7 @@ pump_opens(void)
 						if(in) fclose(in);
 						if(out) fclose(out);
 						write_app_index();
+						trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL);
 					}
 				}
 			}
@@ -666,6 +684,12 @@ pump_events(void)
 			screen_reqdraw = 1, svm_wake();
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
 			cocoa_snarf_pull(snarf_path);
+		else if(event.type == SDL_DROPFILE && event.drop.file) {
+			char dropped[1024];
+			snprintf(dropped, sizeof dropped, "%s", event.drop.file);
+			SDL_free(event.drop.file);
+			cocoa_queue_rom(dropped);
+		}
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 			int w = event.window.data1 / zoom, h = event.window.data2 / zoom;
 			if(w > 0 && h > 0) layout_vm(w, h);
@@ -873,7 +897,7 @@ main(int argc, char **argv)
 		if(!strcmp(argv[i], "-2")) zoom = 2;
 		else if(!strcmp(argv[i], "--hidden")) hidden_window = 1;
 		else if(!strcmp(argv[i], "--install-auto")) install_auto = 1;
-		else if(!strcmp(argv[i], "--debug")) debug_log = 1;
+		else if(!strcmp(argv[i], "--debug")) debug_log = setenv("VOLVELLE_DEBUG", "1", 1) == 0;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
 		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
@@ -918,8 +942,19 @@ main(int argc, char **argv)
 	/* VM #2: foreground ROM (launcher in shell mode) */
 	if(shell_mode) {
 		write_app_index();
-		boot_vm2(launcher_path, "launcher");
-		if(dev[0x0f]) return 2; /* launcher halted at boot */
+		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL);
+		/* a positional ROM boots straight into the app (status bar above) */
+		if(argstart < argc) {
+			char id[64];
+			const char *rom = argv[argstart];
+			const char *slash = strrchr(rom, '/'), *base = slash ? slash + 1 : rom, *dot = strrchr(base, '.');
+			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
+			boot_vm2(rom, id);
+			if(dev[0x0f]) return dev[0x0f] & 0x7f;
+		} else {
+			boot_vm2(launcher_path, "launcher");
+			if(dev[0x0f]) return 2; /* launcher halted at boot */
+		}
 	} else {
 		if(!system_boot(argv[argstart], argc > argstart + 1)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
@@ -935,14 +970,17 @@ main(int argc, char **argv)
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
 	if(!ren->init(shell_w, shell_h, zoom, hidden_window)) return 2;
+	if(ren == &volvelle_renderer_sdl2) cocoa_install_delegate();
 	restore_frame();
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
 	core_set_frame_cb(app_redraw, app_resize);
 	dump_file = dump_path ? fopen(dump_path, "wb") : NULL;
+	/* the getURL Apple-event handler must register before any runloop
+	   pumping so launch-time deep links are caught too */
+	cocoa_init();
 	if(ren == &volvelle_renderer_sdl2) {
-		cocoa_init();
 		cocoa_set_hidden(hidden_window);
 		snprintf(cur_appearance, sizeof cur_appearance, "?");
 		pump_appearance(); /* write the initial .theme */
