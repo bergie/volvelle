@@ -89,9 +89,9 @@ void core_set_frame_cb(void (*redraw)(void), void (*resize)(int width, int heigh
 int core_is_volvelle(void);
 const char *core_title(void);
 
-/* Fills 24x24 RGBA (0xAARRGGBB, index 0 transparent) from metadata tag
-   0x83 with the live palette; returns 0 when the ROM declares no icon. */
-int core_icon_rgba(Uint32 *pix);
+/* Copies the metadata tag 0x83 icon (24x24, nine 8x8 2bpp tiles, 144
+   bytes); returns 0 when the ROM declares no icon. Render with icongen. */
+int core_icon_bytes(unsigned char out[144]);
 
 #ifndef VOLVELLE_NO_AUDIO
 /* SDL audio device setup (upstream emu_init_audio) and event mapping. */

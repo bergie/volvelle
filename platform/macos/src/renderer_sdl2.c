@@ -20,8 +20,6 @@ static int zoom, cur_w, cur_h;
 static int
 r_init(int w, int h, int z, int hidden)
 {
-	Uint32 pix[24 * 24];
-	SDL_Surface *icon;
 	Uint32 flags = hidden ? 0 : SDL_WINDOW_SHOWN;
 	flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) < 0) {
@@ -43,14 +41,6 @@ r_init(int w, int h, int z, int hidden)
 	}
 	SDL_RenderSetLogicalSize(renderer, w * z, h * z);
 	SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
-	/* 0x83: 24x24 icon in the chr format, nine 8x8 2bpp tiles, 144 bytes */
-	if(core_icon_rgba(pix)) {
-		icon = SDL_CreateRGBSurfaceWithFormatFrom(pix, 24, 24, 32, 24 * 4, SDL_PIXELFORMAT_ARGB8888);
-		if(icon) {
-			SDL_SetWindowIcon(window, icon);
-			SDL_FreeSurface(icon);
-		}
-	}
 	SDL_RaiseWindow(window);
 	cur_w = w, cur_h = h, zoom = z;
 	return 1;
@@ -101,9 +91,20 @@ r_set_frame(int x, int y, int w, int h)
 }
 
 static void
+r_set_icon(const uint32_t *pixels, int size)
+{
+	SDL_Surface *icon;
+	if(!window || !pixels) return;
+	icon = SDL_CreateRGBSurfaceWithFormatFrom((void *)pixels, size, size, 32, size * 4, SDL_PIXELFORMAT_ARGB8888);
+	if(!icon) return;
+	SDL_SetWindowIcon(window, icon);
+	SDL_FreeSurface(icon);
+}
+
+static void
 r_destroy(void)
 {
 	SDL_Quit();
 }
 
-const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_destroy};
+const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_set_icon, r_destroy};

@@ -38,8 +38,14 @@ d_set_frame(int x, int y, int w, int h)
 }
 
 static void
+d_set_icon(const uint32_t *pixels, int size)
+{
+	(void)pixels, (void)size;
+}
+
+static void
 d_destroy(void)
 {
 }
 
-const volvelle_renderer volvelle_renderer_dummy = {d_init, d_resize, d_present, d_get_frame, d_set_frame, d_destroy};
+const volvelle_renderer volvelle_renderer_dummy = {d_init, d_resize, d_present, d_get_frame, d_set_frame, d_set_icon, d_destroy};

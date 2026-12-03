@@ -37,6 +37,35 @@ check('bundle ships the system ROMs', existsSync(join(app, 'Contents/Resources/r
 	existsSync(join(app, 'Contents/Resources/roms/launcher.rom')))
 const codesign = spawnSync('codesign', ['-dv', app], { encoding: 'utf8' })
 check('bundle is signed (ad-hoc)', codesign.status === 0 && /Identifier=org.volvelle.Shell/.test(codesign.stderr + codesign.stdout))
+check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/Resources/Volvelle.icns')))
+// the icon honors ~/.theme when present, else the HIG built-ins: run the
+// generator with a temp theme and compare paper/ink colors in the BMPs
+{
+	const iconDir = join(platformDir, 'build/t/icon-test')
+	rmSync(iconDir, { recursive: true, force: true })
+	mkdirSync(iconDir, { recursive: true })
+	writeFileSync(join(iconDir, 'theme'), Buffer.from([0xf0, 0xa4, 0xf0, 0xa4, 0xf0, 0xa4]))
+	const g = spawnSync(join(platformDir, 'build/bin/icongen'),
+		['--glyph', join(platformDir, 'volvelle.chr'), '--theme', join(iconDir, 'theme'), '--out-dir', join(iconDir, 'set')],
+		{ encoding: 'utf8' })
+	check('icongen generates the iconset', g.status === 0)
+	check('iconset has all Apple sizes', [16, 32, 128, 256, 512].every(s =>
+		existsSync(join(iconDir, `set/icon_${s}x${s}.bmp`)) && existsSync(join(iconDir, `set/icon_${s}x${s}@2x.bmp`))))
+	function bmpPx(file, x, y) {
+		const d = readFileSync(join(iconDir, 'set', file))
+		const off = d.readUInt32LE(10)
+		const w = d.readInt32LE(18)
+		const base = off + y * w * 4 + x * 4
+		return ((d[base + 3] << 24) | (d[base + 2] << 16) | (d[base + 1] << 8) | d[base]) >>> 0
+	}
+	check('icon paper is the theme color', bmpPx('icon_512x512.bmp', 256, 256) === 0xffffffff)
+	check('icon is transparent outside the squircle', bmpPx('icon_512x512.bmp', 6, 6) === 0)
+	check('squircle mid-edge inside', bmpPx('icon_512x512.bmp', 60, 256) === 0xffffffff)
+	let ink = 0
+	for (let y = 140; y < 372; y++) for (let x = 140; x < 372; x++) if (bmpPx('icon_512x512.bmp', x, y) === 0xff000000) ink++
+	check('glyph ink present at HIG proportions', ink > 5000)
+	rmSync(iconDir, { recursive: true, force: true })
+}
 
 // 2. snarf <-> pasteboard on the GENERAL pasteboard, with the user's
 // clipboard saved to a temp file and restored afterwards (base64 decode

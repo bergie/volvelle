@@ -22,6 +22,8 @@ typedef struct volvelle_renderer {
 	/* Window frame persistence (app.md §7.4): 1 when the frame is known. */
 	int (*get_frame)(int *x, int *y, int *w, int *h);
 	void (*set_frame)(int x, int y, int w, int h);
+	/* App icon: size*size ARGB, re-renderable on theme change. */
+	void (*set_icon)(const uint32_t *pixels, int size);
 	void (*destroy)(void);
 } volvelle_renderer;
 

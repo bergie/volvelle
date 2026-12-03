@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/*
+ * icongen.c — see icongen.h. Also serves as the iconset CLI:
+ *
+ *   icongen [--glyph volvelle.chr] [--theme file] [--night]
+ *           [--out-dir dir]     writes BMP iconset tiles
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#include "icongen.h"
+
+const unsigned char volvelle_theme_day[6] = {0xf0, 0xa4, 0xf0, 0xa4, 0xf0, 0xa4};
+const unsigned char volvelle_theme_night[6] = {0x0f, 0x5c, 0x0f, 0x5c, 0x0f, 0x5c};
+
+/* Palette shorts: r = theme6[0..1], g = theme6[2..3], b = theme6[4..5];
+   each byte packs two 4-bit channels, high nibble = even color, low = odd
+   (lib/theme.tal layout). */
+void
+icon_theme_colors(const unsigned char theme6[6], uint32_t out[4])
+{
+	int i;
+	for(i = 0; i < 4; i++) {
+		unsigned int r, g, b, c;
+		c = (i % 2 == 0) ? (theme6[0] >> 4) : (theme6[0] & 0xf);
+		r = c * 0x11;
+		c = (i % 2 == 0) ? (theme6[2] >> 4) : (theme6[2] & 0xf);
+		g = c * 0x11;
+		c = (i % 2 == 0) ? (theme6[4] >> 4) : (theme6[4] & 0xf);
+		b = c * 0x11;
+		out[i] = 0xff000000u | (r << 16) | (g << 8) | b;
+	}
+}
+
+int
+icon_theme_file(const char *path, unsigned char out[6])
+{
+	FILE *f = fopen(path, "rb");
+	size_t n;
+	if(!f) return 0;
+	n = fread(out, 1, 6, f);
+	fclose(f);
+	return n == 6;
+}
+
+/* signed distance to a rounded square of half-width hw, corner radius r */
+static double
+squircle_sd(double x, double y, double hw, double r)
+{
+	double ax = fabs(x) - (hw - r), ay = fabs(y) - (hw - r);
+	double mx = ax > 0 ? ax : 0, my = ay > 0 ? ay : 0;
+	return sqrt(mx * mx + my * my) + (mx + my > 0 ? 0 : ax > ay ? ax : ay) - r;
+}
+
+void
+icon_app(const unsigned char *glyph, const unsigned char *theme6, int night, uint32_t *out, int size)
+{
+	const unsigned char *t = theme6 ? theme6 : (night ? volvelle_theme_night : volvelle_theme_day);
+	uint32_t pal[4];
+	double body, hw, r, glyph_sz, scale;
+	int x, y;
+	icon_theme_colors(t, pal);
+	body = size * 824.0 / 1024.0;
+	hw = body / 2.0;
+	r = body * 0.225;
+	/* glyph box: 58% of the body, then integer-upscaled 24px art */
+	glyph_sz = body * 0.58;
+	scale = glyph && glyph_sz >= 24.0 ? (int)(glyph_sz / 24.0) : glyph_sz / 24.0;
+	if(scale < 1.0) scale = glyph_sz / 24.0;
+	{
+		double gs = 24.0 * scale;
+		double g0 = (size - gs) / 2.0;
+		for(y = 0; y < size; y++) {
+			for(x = 0; x < size; x++) {
+				/* 4x4 supersampled squircle coverage */
+				int cover = 0, sx, sy;
+				for(sy = 0; sy < 4; sy++)
+					for(sx = 0; sx < 4; sx++) {
+						double px = x + (sx + 0.5) / 4.0 - size / 2.0;
+						double py = y + (sy + 0.5) / 4.0 - size / 2.0;
+						if(squircle_sd(px, py, hw, r) <= 0) cover++;
+					}
+				if(!cover) {
+					out[y * (size_t)size + x] = 0;
+					continue;
+				}
+				{
+					uint32_t col = pal[0]; /* paper */
+					if(glyph) {
+						double gx = (x + 0.5 - g0) / scale, gy = (y + 0.5 - g0) / scale;
+						if(gx >= 0 && gy >= 0 && gx < 24 && gy < 24) {
+							int tx = (int)gx / 8, ty = (int)gy / 8;
+							int row = (int)gy % 8, coln = (int)gx % 8;
+							int t16 = (ty * 3 + tx) * 16;
+							int ch1 = (glyph[t16 + row] >> (7 - coln)) & 1;
+							int ch2 = (glyph[t16 + 8 + row] >> (7 - coln)) & 1;
+							int idx = (ch2 << 1) | ch1;
+							if(idx) col = pal[idx];
+						}
+					}
+					if(cover < 16) {
+						/* edge: blend toward transparent */
+						unsigned int a = (unsigned int)((col >> 24) & 0xff) * cover / 16;
+						out[y * (size_t)size + x] = (a << 24) | (col & 0xffffff);
+					} else
+						out[y * (size_t)size + x] = col;
+				}
+			}
+		}
+	}
+}
+

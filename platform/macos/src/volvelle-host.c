@@ -37,6 +37,7 @@
 
 #include "status_vm.h"
 #include "renderer.h"
+#include "icongen.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -71,6 +72,7 @@ static const char *data_root_override;
 static int install_auto;
 static int debug_log;
 static void dbglog(const char *fmt, ...);
+static void apply_icon(void);
 
 /* shell layout */
 static int shell_w = SHELL_W, shell_h = SHELL_H;
@@ -212,6 +214,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
 	dbglog("boot_vm2 rom=%s ctx=%s halt=%d", rom_path, ctx, dev[0x0f]);
+	apply_icon();
 }
 
 static void
@@ -315,6 +318,56 @@ setup_bundle_mode(int argc, char **argv)
    immediately, per docs/platform_macos.md); a volvelle://<slug>/open?<k>=<v>
    deep link is percent-decoded into `key: value` lines, written atomically
    as the target's `open` file (launcher.md §2.8), then the target boots. */
+
+/* --- window icon (HIG squircle + tag-83 glyph, themed) ------------------- */
+
+#define ICON_SIZE 512
+static uint32_t icon_pixels[ICON_SIZE * ICON_SIZE];
+
+/* Theme resolution: the user's ~/.theme when present, else the HIG
+   built-ins for the current system appearance (docs/platform_macos.md,
+   HIG §3). */
+static void
+theme_bytes(unsigned char out[6], int *night)
+{
+	char path[1024];
+	if(getenv("HOME")) {
+		snprintf(path, sizeof path, "%s/.theme", getenv("HOME"));
+		if(icon_theme_file(path, out)) return;
+	}
+	{
+		char a[8];
+		cocoa_appearance(a, sizeof a);
+		*night = !strcmp(a, "night");
+	}
+	memcpy(out, *night ? volvelle_theme_night : volvelle_theme_day, 6);
+}
+
+static void
+apply_icon(void)
+{
+	unsigned char glyph[144], theme6[6];
+	int have = 0, night = 0, gsize = 0;
+	const char *cands[3];
+	int i;
+	theme_bytes(theme6, &night);
+	/* the running ROM's own tag-83 glyph, else the volvelle mark */
+	have = core_icon_bytes(glyph);
+	if(!have) {
+		cands[0] = bundle_mode ? "volvelle.chr" : "build/volvelle.chr";
+		cands[1] = "volvelle.chr";
+		cands[2] = NULL;
+		for(i = 0; cands[i] && !have; i++) {
+			FILE *f = fopen(cands[i], "rb");
+			if(f && fread(glyph, 1, 144, f) == 144) have = 1;
+			if(f) fclose(f);
+		}
+	}
+	(void)gsize;
+	icon_app(have ? glyph : NULL, theme6, night, icon_pixels, ICON_SIZE);
+	ren->set_icon(icon_pixels, ICON_SIZE);
+}
+
 static void
 pump_opens(void)
 {
@@ -410,6 +463,7 @@ pump_appearance(void)
 	if(strcmp(a, cur_appearance)) {
 		snprintf(cur_appearance, sizeof cur_appearance, "%s", a);
 		cocoa_write_theme(".", &owns_theme);
+		apply_icon(); /* the window icon follows the theme */
 	}
 }
 

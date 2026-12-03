@@ -270,27 +270,13 @@ core_title(void)
    the live palette. Upstream rendered this in emu_set_icon; SDL-free here
    so any renderer can consume it. */
 int
-core_icon_rgba(Uint32 *pix)
+core_icon_bytes(unsigned char out[144])
 {
-	int i, j, c;
-	Uint32 *dst = pix;
+	int i;
 	if(!system_icon_addr || system_icon_addr - 0x100 + 144 > 0x10000)
 		return 0;
-	for(i = 0; i < 24; i++) {
-		Uint8 tile_row = i / 8, row = i % 8;
-		for(j = 0; j < 24; j++) {
-			Uint8 r, g, b;
-			Uint8 t = (tile_row * 3 + (j / 8)) * 16;
-			/* chr: channel 1 is bytes 0-7, channel 2 bytes 8-15 per tile */
-			Uint8 lo = ram[system_icon_addr + t + row] >> (~j & 7) & 1;
-			Uint8 hi = ram[system_icon_addr + t + 8 + row] >> (~j & 7) & 1;
-			c = (hi << 1) | lo;
-			r = (dev[0x8 + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
-			g = (dev[0xa + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
-			b = (dev[0xc + c / 2] >> (c & 1 ? 0 : 4) & 0xf) * 0x11;
-			*dst++ = (Uint32)(c ? 0xff000000 : 0) | r << 16 | g << 8 | b;
-		}
-	}
+	for(i = 0; i < 144; i++)
+		out[i] = ram[system_icon_addr + i];
 	return 1;
 }
 

@@ -19,6 +19,21 @@ CLI := $(BIN)/volvelle-cli
 # ui-bisect/ui-layout/ui-text are excluded until their stale @ui-zp
 # declarations catch up with the lib/ui.tal refactor (they fail the same
 # way under the reference harness). Add them back when uxn_test passes.
+BR_O := $(BUILD)/cocoa_bridge.o
+ICON_O := $(BUILD)/icongen.o
+ICONGEN := $(BIN)/icongen
+
+$(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
+	$(CC) $(CFLAGS) -fobjc-arc -Isrc -c -o $@ src/cocoa_bridge.m
+
+$(ICON_O): src/icongen.c src/icongen.h | $(BIN)
+	$(CC) $(CFLAGS) -Isrc -c -o $@ src/icongen.c
+
+# the iconset CLI: Apple-guideline tiles from a glyph + the user theme;
+# the appearance default comes from the Cocoa bridge
+$(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
+	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O)
+
 LIB_TESTS := manifest menubar theme
 # platform-local conformance fixtures (parity-checked against uxn_test)
 LOCAL_TESTS := opcode file
@@ -42,7 +57,7 @@ endif
 
 .PHONY: all test check app bridge dmg clean
 
-all: $(UXNASM) $(RUN) $(CLI) $(HOST)
+all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN)
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -71,14 +86,11 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -DVOLVELLE_INSTANCE_PREFIX=st_ -Isrc -c -o $@ src/core/uxn2_core.c
 
 # the Cocoa bridge compiles separately (mixed C + ObjC in one link line
-# would need -x none gymnastics)
-BR_O := $(BUILD)/cocoa_bridge.o
+# would need -x none gymnastics); icongen is shared by the host and the
+# iconset CLI
 
-$(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
-	$(CC) $(CFLAGS) -fobjc-arc -Isrc -c -o $@ src/cocoa_bridge.m
-
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -160,24 +172,26 @@ $(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui.tal ../../l
 
 app: all $(APP)
 
-$(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom | $(BIN)
+$(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
-	-@if command -v qlmanage >/dev/null 2>&1 && command -v sips >/dev/null 2>&1 && [ -f ../../volvelle.svg ]; then \
-		qlmanage -t -s 512 -o $(BUILD) ../../volvelle.svg >/dev/null 2>&1 && \
-		mkdir -p $(BUILD)/volvelle.iconset && \
-		for s in 16 32 128 256 512; do \
-			sips -z $$s $$s $(BUILD)/volvelle.svg.png --out $(BUILD)/volvelle.iconset/icon_$$sx$$s.png >/dev/null; \
-			sips -z $$((s*2)) $$((s*2)) $(BUILD)/volvelle.svg.png --out $(BUILD)/volvelle.iconset/icon_$$sx$$s@2x.png >/dev/null; \
-		done; \
-		iconutil -c icns $(BUILD)/volvelle.iconset -o $(APP)/Contents/Resources/Volvelle.icns 2>/dev/null; \
-		rm -rf $(BUILD)/volvelle.iconset $(BUILD)/volvelle.svg.png; \
-	fi
+	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
+	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
 	@echo "built $(APP)"
+
+# Apple-guideline icon: the HIG squircle with the volvelle glyph, colored
+# from ~/.theme when the user has one, else the HIG built-ins for the
+# current system appearance (icongen resolves the theme itself)
+$(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
+	rm -rf $(BUILD)/volvelle.iconset
+	$(ICONGEN) --glyph volvelle.chr --out-dir $(BUILD)/volvelle.iconset
+	@for f in $(BUILD)/volvelle.iconset/*.bmp; do sips -s format png "$$f" --out "$${f%.bmp}.png" >/dev/null; rm "$$f"; done
+	iconutil -c icns $(BUILD)/volvelle.iconset -o $@
+	rm -rf $(BUILD)/volvelle.iconset
 
 check: test
 	node test/core.test.mjs
