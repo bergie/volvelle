@@ -179,10 +179,16 @@ $(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui.tal ../../l
 
 app: all $(APP)
 
+# stamp the bundle version with the build time so Launch Services sees a
+# changed bundle on every build (icon caches key on it)
+VERSION_STAMP := $(shell date +%Y%m%d%H%M%S)
+
 $(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
+	plutil -replace CFBundleVersion -string $(VERSION_STAMP) $(APP)/Contents/Info.plist
+	plutil -replace CFBundleShortVersionString -string 100K-$(VERSION_STAMP) $(APP)/Contents/Info.plist
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
 	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
