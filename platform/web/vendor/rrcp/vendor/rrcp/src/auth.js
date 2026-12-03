@@ -24,7 +24,7 @@ import {
   StateVector,
   Tuple,
   verifyOperation,
-} from "@reticulum/dacar";
+} from "../../../../dacar/vendor/src/index.js";
 
 /** Prefix of the Dacar object label for remote-execution commands. */
 export const CMD_OBJECT_PREFIX = "rrcp:cmd";

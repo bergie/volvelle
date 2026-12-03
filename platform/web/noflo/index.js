@@ -46,6 +46,9 @@ import { getComponent as msgPackList } from './components/msg/PackList.js'
 // Host-environment components: factories take the env object (fs port).
 import { getComponent as rrcpScanTree } from './components/rrcp/ScanTree.js'
 import { getComponent as rrcpApplyDelta } from './components/rrcp/ApplyDelta.js'
+import { getComponent as rrcpEnqueue } from './components/rrcp/Enqueue.js'
+import { getComponent as rrcpDrain } from './components/rrcp/Drain.js'
+import { getComponent as rrcpReceive } from './components/rrcp/Receive.js'
 import { getComponent as mailboxWatch } from './components/mailbox/Watch.js'
 import { getComponent as mailboxPublish } from './components/mailbox/Publish.js'
 import { getComponent as mailboxReadBlob } from './components/mailbox/ReadBlob.js'
@@ -176,6 +179,9 @@ export function componentsWithEnv(env) {
 		'factotum/Attenuate': /** @type {() => import('./lib/noflo.js').Component} */ (() => factotumAttenuate(env)),
 		'rrcp/ScanTree': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpScanTree(env)),
 		'rrcp/ApplyDelta': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpApplyDelta(env)),
+		'rrcp/Enqueue': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpEnqueue(env)),
+		'rrcp/Drain': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpDrain(env)),
+		'rrcp/Receive': /** @type {() => import('./lib/noflo.js').Component} */ (() => rrcpReceive(env)),
 		'storage/ReadKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageReadKv(env)),
 		'storage/WriteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageWriteKv(env)),
 		'storage/DeleteKV': /** @type {() => import('./lib/noflo.js').Component} */ (() => storageDeleteKv(env)),
