@@ -17,7 +17,7 @@ static const int iconset_sizes[] = {16, 32, 128, 256, 512};
 int
 main(int argc, char **argv)
 {
-	const char *glyph_path = NULL, *theme_path = NULL, *out_dir = "build/iconset";
+	const char *glyph_path = NULL, *theme_path = NULL, *out_dir = "build/iconset", *icns_path = NULL;
 	int i, night = -1, have_glyph = 0;
 	unsigned char glyph[144], theme6[6];
 	const unsigned char *theme = NULL;
@@ -30,10 +30,33 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "--night")) night = 1;
 		else if(!strcmp(argv[i], "--day")) night = 0;
 		else if(!strcmp(argv[i], "--out-dir") && argv[i + 1]) out_dir = argv[++i];
+		else if(!strcmp(argv[i], "--icns") && argv[i + 1]) icns_path = argv[++i];
 		else {
 			fprintf(stderr, "usage: %s [--glyph file] [--theme file] [--night|--day] [--out-dir dir]\n", argv[0]);
 			return 2;
 		}
+	}
+	if(icns_path) {
+		unsigned char glyph[144], theme6[6];
+		const unsigned char *g = NULL, *theme = NULL;
+		if(glyph_path) {
+			FILE *f = fopen(glyph_path, "rb");
+			if(!f || fread(glyph, 1, 144, f) != 144) {
+				fprintf(stderr, "icongen: no glyph in %s\n", glyph_path);
+				if(f) fclose(f);
+				return 2;
+			}
+			fclose(f);
+			g = glyph;
+		}
+		if(theme_path) {
+			if(!icon_theme_file(theme_path, theme6)) {
+				fprintf(stderr, "icongen: no theme in %s\n", theme_path);
+				return 2;
+			}
+			theme = theme6;
+		}
+		return icon_write_icns(icns_path, g, theme, night < 0 ? 0 : night) ? 0 : 1;
 	}
 	if(glyph_path) {
 		FILE *f = fopen(glyph_path, "rb");

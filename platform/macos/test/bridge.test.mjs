@@ -52,7 +52,7 @@ check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/
 	check('icongen generates the iconset', g.status === 0)
 	check('iconset has all Apple sizes', [16, 32, 128, 256, 512].every(s =>
 		existsSync(join(iconDir, `set/icon_${s}x${s}.png`)) && existsSync(join(iconDir, `set/icon_${s}x${s}@2x.png`))))
-	// PNG reader: RGBA8, filter 0-2 (the encoder emits filter 0)
+	// PNG reader: RGBA8, filter 0 (the spec chunk layout: [len][type][data])
 	function pngPx(file, x, y) {
 		const d = readFileSync(join(iconDir, 'set', file))
 		let pos = 8, idat = Buffer.alloc(0), w = 0

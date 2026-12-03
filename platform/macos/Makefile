@@ -205,10 +205,7 @@ $(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Vo
 # from ~/.theme when the user has one, else the HIG built-ins for the
 # current system appearance (icongen resolves the theme itself)
 $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
-	rm -rf $(BUILD)/volvelle.iconset
-	$(ICONGEN) --glyph volvelle.chr --out-dir $(BUILD)/volvelle.iconset
-	iconutil -c icns $(BUILD)/volvelle.iconset -o $@
-	rm -rf $(BUILD)/volvelle.iconset
+	$(ICONGEN) --glyph volvelle.chr --icns $@
 
 check: test
 	node test/core.test.mjs

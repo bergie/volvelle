@@ -39,8 +39,13 @@ void icon_app(const unsigned char *glyph, const unsigned char *theme6, int night
 /* Writes an uncompressed 32-bit BMP (bottom-up rows, BGRA). */
 int icon_write_bmp(const char *path, const uint32_t *pix, int size);
 
-/* Writes an 8-bit RGBA PNG (system libz) — the iconset path, since BMP
-   alpha gets dropped by sips and the squircle needs transparency. */
+/* Writes an 8-bit RGBA PNG (system libz) — the squircle needs
+   transparency. */
 int icon_write_png(const char *path, const uint32_t *pix, int size);
+
+/* Writes a complete .icns: all Apple sizes rendered and packed directly
+   (no iconutil). */
+int icon_write_icns(const char *path, const unsigned char *glyph,
+	const unsigned char *theme6, int night);
 
 #endif

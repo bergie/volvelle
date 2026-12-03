@@ -37,8 +37,6 @@ tr_dbg(const char *fmt, ...)
 	fflush(logf);
 }
 
-static const int iconset_sizes[] = {16, 32, 128, 256, 512};
-
 #define APPS_HOME "Applications/Volvelle"
 #define BIN_HOME ".local/bin"
 #define REGISTRY "state/trampolines"
@@ -173,48 +171,21 @@ trampoline_icns_for(const char *root, const char *id, char *out, size_t cap)
 	return 0;
 }
 
-/* Builds an .icns from a glyph (or a fallback glyph path) by rendering
-   the Apple-guideline tiles and shelling out to iconutil. */
+/* Builds an .icns from a glyph (or a fallback glyph path), rendered and
+   packed directly by icongen — no external tools. */
 static int
 make_icns(const unsigned char *glyph, const char *fallback_glyph_path,
 	const char *theme6_path, const char *icns_path)
 {
-	char tmp[64] = "/tmp/volvelle-iconXXXXXX", cmd[2048];
+	unsigned char fb[144], theme6[6];
 	const unsigned char *g = glyph, *theme = NULL;
-	unsigned char theme6[6], fb[144];
-	uint32_t *pix;
-	int i, ok;
 	if(!g && fallback_glyph_path) {
 		FILE *f = fopen(fallback_glyph_path, "rb");
 		if(f && fread(fb, 1, 144, f) == 144) g = fb;
 		if(f) fclose(f);
 	}
 	if(theme6_path && icon_theme_file(theme6_path, theme6)) theme = theme6;
-	if(!mkdtemp(tmp)) return 0;
-	{
-		char with_ext[1024];
-		snprintf(with_ext, sizeof with_ext, "%s.iconset", tmp);
-		if(rename(tmp, with_ext) != 0) return 0;
-		snprintf(tmp, sizeof tmp, "%s", with_ext);
-	}
-	for(i = 0; i < (int)(sizeof iconset_sizes / sizeof *iconset_sizes); i++) {
-		int s = iconset_sizes[i], z;
-		char path[1200];
-		for(z = 0; z < 2; z++) {
-			int sz = z ? s * 2 : s;
-			pix = malloc((size_t)sz * sz * 4);
-			if(!pix) return 0;
-			icon_app(g, theme, 0, pix, sz);
-			snprintf(path, sizeof path, "%s/icon_%dx%d%s.png", tmp, s, s, z ? "@2x" : "");
-			icon_write_png(path, pix, sz);
-			free(pix);
-		}
-	}
-	snprintf(cmd, sizeof cmd,
-		"iconutil -c icns \"%s\" -o \"%s\" && rm -rf \"%s\"",
-		tmp, icns_path, tmp);
-	ok = system(cmd) == 0;
-	return ok;
+	return icon_write_icns(icns_path, g, theme, 0);
 }
 
 static int

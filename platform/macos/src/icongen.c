@@ -154,6 +154,7 @@ png_chunk(FILE *f, const char *type, const unsigned char *data, unsigned int len
 {
 	unsigned char hdr[8], crc[4];
 	unsigned long c;
+	/* PNG chunk layout: [len][type][data][crc] */
 	hdr[0] = len >> 24 & 0xff, hdr[1] = len >> 16 & 0xff;
 	hdr[2] = len >> 8 & 0xff, hdr[3] = len & 0xff;
 	hdr[4] = type[0], hdr[5] = type[1], hdr[6] = type[2], hdr[7] = type[3];
@@ -167,15 +168,14 @@ png_chunk(FILE *f, const char *type, const unsigned char *data, unsigned int len
 }
 
 int
-icon_write_png(const char *path, const uint32_t *pix, int size)
+icon_png_mem(const uint32_t *pix, int size, unsigned char **out, size_t *out_len)
 {
-	FILE *f = fopen(path, "wb");
 	unsigned char ihdr[13], *raw, *comp;
 	size_t raw_len = (size_t)size * (size * 4 + 1);
 	uLongf comp_out;
 	int x, y;
 	static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
-	if(!f) return 0;
+	*out = NULL, *out_len = 0;
 	ihdr[0] = size >> 24 & 0xff, ihdr[1] = size >> 16 & 0xff;
 	ihdr[2] = size >> 8 & 0xff, ihdr[3] = size & 0xff;
 	ihdr[4] = size >> 24 & 0xff, ihdr[5] = size >> 16 & 0xff;
@@ -183,15 +183,10 @@ icon_write_png(const char *path, const uint32_t *pix, int size)
 	ihdr[8] = 8;  /* bit depth */
 	ihdr[9] = 6;  /* color type RGBA */
 	ihdr[10] = 0, ihdr[11] = 0, ihdr[12] = 0;
-	fwrite(sig, 1, 8, f);
-	png_chunk(f, "IHDR", ihdr, 13);
 	raw = malloc(raw_len);
 	comp = malloc(raw_len + 64);
-	if(!raw || !comp) {
-		fclose(f);
-		free(raw), free(comp);
-		return 0;
-	}
+	*out = malloc(8 + 25 + raw_len + 64 + 12 + 12);
+	if(!raw || !comp || !*out) { free(raw); free(comp); return 0; }
 	for(y = 0; y < size; y++) {
 		raw[(size_t)y * (size * 4 + 1)] = 0; /* filter: none */
 		for(x = 0; x < size; x++) {
@@ -205,9 +200,82 @@ icon_write_png(const char *path, const uint32_t *pix, int size)
 	}
 	comp_out = raw_len + 64;
 	compress2(comp, &comp_out, raw, raw_len, 6);
-	png_chunk(f, "IDAT", comp, (unsigned int)comp_out);
-	png_chunk(f, "IEND", NULL, 0);
-	fclose(f);
+	{
+		FILE *f = open_memstream((char **)out, out_len);
+		if(!f) { free(raw); free(comp); free(*out); *out = NULL; return 0; }
+		fwrite(sig, 1, 8, f);
+		png_chunk(f, "IHDR", ihdr, 13);
+		png_chunk(f, "IDAT", comp, (unsigned int)comp_out);
+		png_chunk(f, "IEND", NULL, 0);
+		fclose(f);
+	}
 	free(raw), free(comp);
 	return 1;
+}
+
+int
+icon_write_png(const char *path, const uint32_t *pix, int size)
+{
+	unsigned char *png;
+	size_t len;
+	FILE *f;
+	int ok;
+	if(!icon_png_mem(pix, size, &png, &len)) return 0;
+	f = fopen(path, "wb");
+	ok = f && fwrite(png, 1, len, f) == len;
+	if(f) fclose(f);
+	free(png);
+	return ok;
+}
+
+/* Apple icns writer: the PNG-based entry types take our PNGs directly,
+   removing the iconutil dependency (whose packing corrupted the tiles).
+   Entry lengths include their 8-byte headers, per the icns spec. */
+int
+icon_write_icns(const char *path, const unsigned char *glyph,
+	const unsigned char *theme6, int night)
+{
+	static const struct { const char *type; int size; } entries[] = {
+		{"icp4", 16}, {"icp5", 32}, {"ic11", 32},
+		{"ic07", 128}, {"ic13", 256},
+		{"ic09", 512}, {"ic10", 1024}, {"ic14", 512},
+	};
+	FILE *f = fopen(path, "wb");
+	unsigned char sig[8] = {'i', 'c', 'n', 's', 0, 0, 0, 0};
+	unsigned char *pngs[8];
+	size_t lens[8];
+	int n = sizeof entries / sizeof entries[0], i;
+	unsigned int total = 8;
+	int ok = 1;
+	if(!f) return 0;
+	for(i = 0; i < n; i++) {
+		pngs[i] = NULL, lens[i] = 0;
+	}
+	for(i = 0; i < n && ok; i++) {
+		uint32_t *pix = malloc((size_t)entries[i].size * entries[i].size * 4);
+		if(!pix) { ok = 0; break; }
+		icon_app(glyph, theme6, night, pix, entries[i].size);
+		ok = icon_png_mem(pix, entries[i].size, &pngs[i], &lens[i]);
+		free(pix);
+		total += 8 + (unsigned int)lens[i];
+	}
+	if(ok) {
+		sig[4] = total >> 24 & 0xff, sig[5] = total >> 16 & 0xff;
+		sig[6] = total >> 8 & 0xff, sig[7] = total & 0xff;
+		fwrite(sig, 1, 8, f);
+		for(i = 0; i < n && ok; i++) {
+			unsigned char hdr[8];
+			hdr[0] = entries[i].type[0], hdr[1] = entries[i].type[1];
+			hdr[2] = entries[i].type[2], hdr[3] = entries[i].type[3];
+			/* the icns entry length INCLUDES its 8-byte header */
+			unsigned int elen = (unsigned int)lens[i] + 8;
+			hdr[4] = elen >> 24 & 0xff, hdr[5] = elen >> 16 & 0xff;
+			hdr[6] = elen >> 8 & 0xff, hdr[7] = elen & 0xff;
+			fwrite(hdr, 1, 8, f);
+			fwrite(pngs[i], 1, lens[i], f);
+		}
+	}
+	for(i = 0; i < n; i++) free(pngs[i]);
+	fclose(f);
+	return ok;
 }
