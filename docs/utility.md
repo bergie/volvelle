@@ -39,6 +39,7 @@ Follow this order. Keep the person's attention on the problem.
 3. **Identify required host capabilities (§8)**: state in one line what capabilities the host must supply (e.g., "Requires local file + IMAP/SMTP + Winlink/Pat adapters on desktop/phone, or RRCP forwarding to a companion from T-Deck; degrades to offline multi-account Maildir reader standalone").
 4. **Ask at most three questions**, all about the problem (inputs, outputs, accounts, edge cases). If the answer can be assumed safely, assume and state it.
 5. **Design before code.** Write down, in the README or a design note:
+   - the ROM's category — information, manipulation, or communication software (HIG §1.3) — and, for information views, the questions the default view must answer with zero interaction: what is relevant, what will the viewer compare, what decision is she making; compose screens per [design-rules.md](design-rules.md);
    - the working directory layout (plain-text files, Maildirs, account subtrees, single-writer rules, and standalone behaviour);
    - the spool contract: every `schema` / `aspect` routed through `spool/out/` and `spool/in/` with its JSON Schema (§7.6);
    - the host graph(s) (`graphs/host.json`, and `graphs/device.json` + `graphs/companion.json` where constrained devices farm out heavy adapters) as nodes with named, typed ports drawn from the platform component set (§7.3);
@@ -177,7 +178,7 @@ my-utility/
 
 The bundle is designed for disassembly: source, assembled ROM and symbols, graphs, schemas, and this README ship together so a user can understand, repair, or extend the utility without its author online — off-grid, there is no tech support.
 
-`README.md` MUST contain: problem statement; capability profile (standalone vs. Factotum vs. host/companion adapters); run instructions (bare `uxnemu`, desktop/mobile, companion pairing); working directory layout; spool table; default per-view Acme command bars and key map; Factotum `needs=` line; Assumptions, Deviations, and Platform requests; target platform degree (`100K`); and vendoring instructions.
+`README.md` MUST contain: problem statement; ROM category (information / manipulation / communication, HIG §1.3); capability profile (standalone vs. Factotum vs. host/companion adapters); run instructions (bare `uxnemu`, desktop/mobile, companion pairing); working directory layout; spool table; default per-view Acme command bars and key map; Factotum `needs=` line; Assumptions, Deviations, and Platform requests; target platform degree (`100K`); and vendoring instructions.
 
 ## 7 Architecture
 

@@ -1,0 +1,82 @@
+# Volvelle Design Rules: Screen Craft Constraints (`100K`)
+
+* **Version:** `100K` (Kelvin versioning, counting down toward `0K`; provisional in place until first release)
+* **License:** CC0-1.0
+* **Applies To:** Composition of every Volvelle ROM screen, all viewport tiers — the craft layer under the HIG's category question (HIG §1.3), written for ROM authors and coding agents as **checkable constraints** (`utility.md` §1 idiom: MUST / DEFAULT), not design theory.
+* **Companions:** [hig.md](hig.md) (`100K`) — the normative HIG: geometry tiers, palette, font metrics, input chords, widgets, metadata; [app.md](app.md) (`100K`) — ROM authoring guidelines.
+
+## 1. Scope and lineage
+
+The HIG decides **what** a ROM is — information, manipulation, or communication software (HIG §1.3) — and owns the platform contracts. This document decides **how** a composed screen reads: the constraint layer that turns the canon — Bret Victor's [Magic Ink](https://worrydream.com/MagicInk/), Tufte, Müller-Brockmann, Gestalt, Butterick, the 1987 Macintosh Human Interface Guidelines, Acme — into deterministic layout judgment an agent can self-audit against (§6). Where a rule elaborates a HIG norm, it cites it; the HIG is the contract, and on any conflict the HIG wins and this document gets fixed.
+
+Chapter mapping: **§2** applies to every category. **§3–§5** are the per-category crafts — most ROMs need one primary chapter plus §2, and communication ROMs (§5) explicitly borrow §3 and §4. **§6** is the audit recipe; **§7** the sources.
+
+## 2. Shared craft (all categories)
+
+* **Grid subdivision, not coordinates** ([Josef Müller-Brockmann](https://en.wikipedia.org/wiki/Josef_M%C3%BCller-Brockmann)). A view MUST be expressible as whole-cell subdivisions of the read-back viewport: panes, columns, gutters, and margins are cell counts, never arbitrary pixel positions, and internal gutters are multiples of `8 px` (HIG §2.2 refresh alignment, §4.2 cell metrics; `app.md` §3.1). DEFAULT: derive a small division tree at reset (`40 × 15` at Compact Standard) and place every element inside it. Asymmetric balance — weighting content over chrome — is allowed; arbitrary placement is not.
+* **One alignment axis** (Robin Williams, CRAP). All left edges in a view share one column; likewise right edges where right-aligned metadata exists. A view MAY carry at most one deliberate alignment exception, and it must mean something (the composer's own turns, §5). If reading a layout makes the eye zigzag across three or more x-positions, the layout is wrong.
+* **Proximity before enclosure** ([Gestalt principles of grouping](https://en.wikipedia.org/wiki/Principles_of_grouping)). Related things sit closer together than unrelated things: groups separate by **≥ 1 blank cell** at the active font step (`8`/`16`/`24 px`). Draw a frame only when the boundary itself carries meaning — a modal separates itself from context (app.md §5.3 `ui-modal`); a list row does not, because selection inversion is the separator (HIG §3, §7.2). DEFAULT: when tempted to draw a box, try whitespace first.
+* **Emphasis budget: one per view** ([Butterick](https://practicaltypography.com/bold-or-italic.html)). Each view spends exactly one emphasis mechanism, drawn from the platform's fixed vocabulary: **video inversion means selection/focus**, **dotted underline means editable**, **dotted border means selector** (HIG §7.2), **bold means header**, **solid fill is reserved for active selection and primary focus** (HIG §2.5). Mechanisms MUST NOT be stacked (inverted *and* bold), and MUST NOT be repurposed — inversion never decorates. If everything is emphasized, nothing is; a view that needs no emphasis spends none.
+* **Two-tone audit** (Susan Kare; [1987 Macintosh Human Interface Guidelines](https://archive.org/details/macintoshhumanin0000unse)). Any composed view MUST remain fully legible with palette indexes `2`/`3` stripped to ink or dropped — the operational form of the 1-bit contrast guarantee (HIG §3, §2.4). Hairlines (index `2`) separate; they never inform.
+* **Paper baseline** (Magic Ink[^paper]). The static frame — drawn once, at zero power — is the deliverable for every category (HIG §1.3): the information view is a useful picture, the tool's resting frame shows the current model (§4), the thread shows the conversation with honest delivery state (§5). If a printed flyer of the frame would embarrass its designer, the screen is not done.
+
+## 3. Information software: the reading craft
+
+Information software is approached **as a graphic design project** (Magic Ink; HIG §1.3): the screen answers the viewer's likely questions without asking her anything.
+
+* **Design from the questions.** Before any layout, the designer writes down, per view: What is relevant information here? What questions will she bring to this screen? What situations will she want to compare? What decision is she trying to make? DEFAULT: the default view answers the most likely question with **zero interaction**; context comes from the environment and history; interaction — which here is nothing but navigation around the data space — is the last resort (HIG §1.3).
+* **Data-ink audit** ([Tufte](https://en.wikipedia.org/wiki/Data-ink_ratio)). Every pixel MUST either encode data or separate groups of data; decorative ink — frames around labels, boxes around rows that inversion already separates, borders under things that whitespace already separates — MUST be removed. Test: delete the element; if no information is lost, it does not come back. Chrome is a cost paid only to answer a question the content cannot (HIG §2.2 is this rule's normative form).
+* **Small multiples** ([Tufte](https://en.wikipedia.org/wiki/Small_multiple)). Repetition and comparison happen through repeated, word-sized graphics, not one big chart: `widget.pbm` telemetry strips in launcher rows (HIG §2.3, `launcher.md` §4), [sparkline](https://en.wikipedia.org/wiki/Sparkline) pills in status zones, mini-bars per forecast day. A comparison MUST NOT require paging: if the viewer's question is comparative, the compared values share one frame.
+* **Macro/micro in one frame** (Tufte, [*Envisioning Information*](https://www.edwardtufte.com/tufte/books_ei)). Overview and detail coexist in the static frame — headline plus the `48 h` table, account list plus unread counts — rather than a dashboard that demands drill-down navigation to answer the top question; navigation is excise[^excise] (HIG §1.3, §1.4).
+* **Measure** ([Butterick](https://practicaltypography.com/line-length.html), adapted to fixed cells[^measure]). Prose wraps at pane width on Compact — the `40`-cell grid is the physical ceiling and the paper baseline demands it be used; on Regular/Large a column of roughly `45–50` cells is the ceiling, beyond which text MUST wrap into columns rather than stretch full-width. Numbers the viewer will compare render tabular (`Atkinson Hyperlegible Mono`, HIG §4.1).
+
+## 4. Manipulation software: the tool craft
+
+Manipulation software mimics working with a physical tool (Magic Ink): the user operates a continuously visible representation of a model. Three rules differ from §3:
+
+* **Three legitimate inks.** The data-ink test widens by exactly two classes: pixels MAY encode **model state**, **affordance** (visible verbs, hit targets — data about the machine), or **feedback** (the visible consequence of an input). Everything else is still removed. A visible `enter open` hint is data; a full-screen redraw where two rows changed is not.
+* **Tight loop.** Every input produces a visible change in one bounded redraw — on e-ink, the dirty-region discipline (`app.md` §6) is the tool's responsiveness budget: a cursor move redraws the old and new row; a toggle redraws its widget. A tool that flashes the whole screen per keystroke feels broken; one that redraws two rows feels instant. No continuous animations fake the loop (HIG §2.2 — progress is step counters).
+* **The resting frame is the model.** At idle, a manipulation view is an information view of the current artifact — §3 applies, including the paper baseline: the editor shows the buffer, not the menu; the calculator shows the tape, not a keypad hero. Chrome appears when summoned (HIG §2.2) and never displaces the model.
+* **Recoverability is a visible affordance.** Zero-modal auto-save (HIG §7.3) means the redraw *is* the feedback — no save dialogs, no spinners. Confirmation exists only for irreversible destruction (HIG §7.3), and the state escape hatch (`app.md` §7.4) MUST be reachable from the command surface in one action: a tool's sense of safety comes from seeing where the exit is.
+
+## 5. Communication software: the shared-model craft
+
+A communication ROM is a hybrid: reading the thread is information software — §3 applies wholesale — and composing is manipulation — §4 applies. What the category adds is the **envelope**: the delivery semantics around the conversation.
+
+* **The envelope is content.** Queue state, age, and failure are first-class data, rendered honestly next to the turn they concern — `[ QUEUED ]`, `12 h`, `[Deferred: 420 KB]` (`utility.md` §7.6; `comms.md` §5.2) — never progress UI implying imminent delivery, never a status sub-screen the user must open. If the viewer's question is *"did it arrive?"*, the frame must answer it.
+* **Thread grouping** (Gestalt). Message turns separate by ≥ 1 blank cell or a hairline rule; sender and time metadata render quieter (index `2`) than body text; unread markers are glyphs, never color (HIG §3).
+* **Parties by axis, not color.** Whose turn it is MUST be readable in two-tone: alignment, sender glyphs, or inversion — never palette index (HIG §3 Never-Hue-Alone). On the `40`-column grid the DEFAULT is a single left axis with sender glyphs; right-axis mirroring is a view's one deliberate alignment exception (§2) and lives on Regular/Large.
+* **Compose is a tool.** The composer is a manipulation surface (§4): the draft is the always-visible model; send is a verb whose consequence is an honest envelope state — the paper-baseline frame shows the thread with the queued turn already in place, marked as queued.
+
+## 6. Layout audit recipe
+
+Run against every composed screen, in order; a failed MUST blocks the HIG conformance claim (`app.md` §9):
+
+- [ ] Every element is placeable in a whole-cell subdivision of the read-back viewport; gutters are `8 px` multiples (§2)
+- [ ] Left edges share one axis; at most one deliberate exception, and it means something (§2)
+- [ ] Groups separate by ≥ 1 blank cell; every frame drawn carries meaning; delete-and-test leaves no information loss (§2, §3)
+- [ ] One emphasis mechanism per view, from the fixed vocabulary; no stacking (§2)
+- [ ] The view passes the two-tone audit with indexes `2`/`3` stripped (§2)
+- [ ] (information) The default frame answers the design note's top question with zero interaction; comparisons share one frame (§3)
+- [ ] (manipulation) The idle frame shows the model; the last keystroke changed bounded regions only (§4)
+- [ ] (communication) Every visible turn carries honest delivery state; parties are readable in two-tone (§5)
+- [ ] The power-off frame is a useful picture — print it on paper; if the paper version would embarrass a printed flyer, the screen is not done (§2)
+
+## 7. Sources
+
+The ideas are restated above in original phrasing as checkable constraints; the sources are prose for humans and are deliberately **not** vendored (Tufte, Müller-Brockmann, and Williams are copyrighted books — only the ideas, which are free, travel):
+
+- Bret Victor, [Magic Ink: Information Software and the Graphical Interface](https://worrydream.com/MagicInk/) (2006) — the category question (HIG §1.3), environment/history before interaction, the paper baseline, tool feel.
+- Edward Tufte, [*The Visual Display of Quantitative Information*](https://www.edwardtufte.com/tufte/books_vdqi) (2001); [*Envisioning Information*](https://www.edwardtufte.com/tufte/books_ei) (1990) — [data-ink](https://en.wikipedia.org/wiki/Data-ink_ratio), [small multiples](https://en.wikipedia.org/wiki/Small_multiple), macro/micro readings.
+- [Josef Müller-Brockmann](https://en.wikipedia.org/wiki/Josef_M%C3%BCller-Brockmann), *Grid Systems in Graphic Design* (Niggli) — subdivision, rhythmic structure, asymmetric balance.
+- Robin Williams, *The Non-Designer's Design Book* — CRAP: contrast, repetition, alignment, proximity.
+- [Gestalt principles of grouping](https://en.wikipedia.org/wiki/Principles_of_grouping) — proximity, similarity, enclosure, figure-ground: grouping without boxes.
+- Matthew Butterick, [Practical Typography](https://practicaltypography.com/) — [measure](https://practicaltypography.com/line-length.html), spacing, the ban on [competing emphasis](https://practicaltypography.com/bold-or-italic.html); adapted here to fixed bitmap cells.
+- *Apple Human Interface Guidelines: The Apple Desktop Interface* (1987) — the 1-bit iconography canon ([scanned](https://archive.org/details/macintoshhumanin0000unse)); the stories behind it are told by the original Mac team at [Folklore.org](https://www.folklore.org/) — Susan Kare's [World Class Icons](https://www.folklore.org/StoryView.py?story=World_Class_Icons.txt) especially.
+- Rob Pike, *Acme: A User Interface for Programmers* (USENIX Summer 1994 Technical Conference) — text-driven surfaces, no decorative chrome; the [Acme manual](https://9p.io/magic/man2html/1/acme) is the operational form (HIG §1, tradition 3).
+
+[^paper]: Magic Ink: "If information software can't present its data at least as well as a piece of paper, how have we progressed?"
+
+[^excise]: Alan Cooper, *About Face* (2003), quoted in Magic Ink's "Interactivity considered harmful": "navigation through software does not meet user goals, needs, or desires… it represents pure excise."
+
+[^measure]: Butterick's rule is a 45–90 character measure. Compact's `40`-cell grid is physically below that range, so the screen sets the measure there; wherever columns are possible (Regular/Large tiers), the rule applies normally.
