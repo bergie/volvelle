@@ -235,10 +235,11 @@ int
 icon_write_icns(const char *path, const unsigned char *glyph,
 	const unsigned char *theme6, int night)
 {
+	/* the large PNG entries only: the small icp/ic11/ic14 entries broke
+	   some readers' parse of the whole file, and macOS scales the small
+	   sizes from the largest available representation anyway */
 	static const struct { const char *type; int size; } entries[] = {
-		{"icp4", 16}, {"icp5", 32}, {"ic11", 32},
-		{"ic07", 128}, {"ic13", 256},
-		{"ic09", 512}, {"ic10", 1024}, {"ic14", 512},
+		{"ic07", 128}, {"ic08", 256}, {"ic09", 512}, {"ic10", 1024},
 	};
 	FILE *f = fopen(path, "wb");
 	unsigned char sig[8] = {'i', 'c', 'n', 's', 0, 0, 0, 0};
