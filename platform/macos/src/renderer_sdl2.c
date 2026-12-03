@@ -17,6 +17,8 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static int zoom, cur_w, cur_h;
 
+static void r_resize(int w, int h, int z);
+
 static int
 r_init(int w, int h, int z, int hidden)
 {
@@ -43,6 +45,13 @@ r_init(int w, int h, int z, int hidden)
 	SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
 	SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 	SDL_RaiseWindow(window);
+	/* the ROM may have resized its Screen during the boot eval, before the
+	   window existed: size the texture from the VM's CURRENT dimensions or
+	   the first resize (and every present after it) lands on a NULL texture */
+	if(screen_width > 0 && screen_height > 0)
+		r_resize(screen_width, screen_height, z);
+	else
+		r_resize(w, h, z);
 	cur_w = w, cur_h = h, zoom = z;
 	return 1;
 }

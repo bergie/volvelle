@@ -567,10 +567,17 @@ app_redraw(void)
 	app_dirty = 1;
 }
 
+/* The pane is host-owned (W × H-16 with the strip, per launcher.md §1.1):
+   a ROM's size request is clamped back to it and the ROM re-reads the
+   size ("request, then trust what we read back", app.md §3.2). */
 static void
 app_resize(int width, int height)
 {
-	(void)width, (void)height;
+	int pw = shell_w, ph = app_viewport_height();
+	if(width != pw || height != ph) {
+		screen_width = screen_height = 0;
+		screen_resize(pw, ph);
+	}
 	app_dirty = 1;
 }
 
@@ -970,6 +977,9 @@ main(int argc, char **argv)
 	}
 	g_argc = argc, g_argv = argv;
 
+	/* frame callbacks wire BEFORE any VM boots, so a ROM's boot-time size
+	   request is clamped to the pane (app.md §3.2) */
+	core_set_frame_cb(app_redraw, app_resize);
 	/* VM #1: status chrome */
 	if(status_path && strcmp(status_path, "none")) {
 		if(svm_boot(status_path)) {
@@ -1025,7 +1035,6 @@ main(int argc, char **argv)
 #ifndef VOLVELLE_NO_AUDIO
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
-	core_set_frame_cb(app_redraw, app_resize);
 	dump_file = dump_path ? fopen(dump_path, "wb") : NULL;
 	/* the getURL Apple-event handler must register before any runloop
 	   pumping so launch-time deep links are caught too */
