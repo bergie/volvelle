@@ -390,6 +390,12 @@ apply_icon(void)
 /* First-launch seeding: bundled app ROMs (Contents/Resources/apps/) are
    copied into the data root's app tree (docs layout apps/<id>/<id>.rom)
    when absent, so a fresh install opens onto a working launcher. */
+static int
+reconcile_night(void)
+{
+	return cur_appearance[0] && !strcmp(cur_appearance, "night");
+}
+
 static void
 seed_apps(void)
 {
@@ -484,7 +490,7 @@ pump_opens(void)
 						if(in) fclose(in);
 						if(out) fclose(out);
 						write_app_index();
-						trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL);
+						trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL, reconcile_night());
 					}
 				}
 			}
@@ -1033,7 +1039,7 @@ main(int argc, char **argv)
 	if(shell_mode) {
 		seed_apps();
 		write_app_index();
-		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL);
+		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL, reconcile_night());
 		/* a positional ROM boots straight into the app (status bar above) */
 		if(argstart < argc) {
 			char id[64];

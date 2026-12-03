@@ -26,7 +26,7 @@ const char *trampoline_host_app(void);
    theme6_path: a .theme file for icon colors (NULL = HIG built-ins)
    Returns the number of bundles created or updated. */
 int trampoline_reconcile(const char *root, const char *apps_dir,
-	const char *fallback_glyph_path, const char *theme6_path);
+	const char *fallback_glyph_path, const char *theme6_path, int night);
 
 /* Finds the reconciled trampoline bundle's .icns for an app id into out
    (returns 0 when none exists yet). */

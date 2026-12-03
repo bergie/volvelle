@@ -173,19 +173,27 @@ trampoline_icns_for(const char *root, const char *id, char *out, size_t cap)
 
 /* Builds an .icns from a glyph (or a fallback glyph path), rendered and
    packed directly by icongen — no external tools. */
+/* Theme resolution mirrors the host: the user's ~/.theme when present,
+   else the HIG Day/Night built-ins for the system appearance. */
 static int
 make_icns(const unsigned char *glyph, const char *fallback_glyph_path,
-	const char *theme6_path, const char *icns_path)
+	const char *theme6_path, int night, const char *icns_path)
 {
-	unsigned char fb[144], theme6[6];
+	unsigned char fb[144], theme6[6], home_theme[6];
 	const unsigned char *g = glyph, *theme = NULL;
 	if(!g && fallback_glyph_path) {
 		FILE *f = fopen(fallback_glyph_path, "rb");
 		if(f && fread(fb, 1, 144, f) == 144) g = fb;
 		if(f) fclose(f);
 	}
-	if(theme6_path && icon_theme_file(theme6_path, theme6)) theme = theme6;
-	return icon_write_icns(icns_path, g, theme, 0);
+	if(theme6_path && icon_theme_file(theme6_path, theme6))
+		theme = theme6;
+	else if(getenv("HOME")) {
+		char home_path[1024];
+		snprintf(home_path, sizeof home_path, "%s/.theme", getenv("HOME"));
+		if(icon_theme_file(home_path, home_theme)) theme = home_theme;
+	}
+	return icon_write_icns(icns_path, g, theme, night);
 }
 
 static int
@@ -246,7 +254,7 @@ write_shim(const char *path, const char *cli_rom_path)
 
 int
 trampoline_reconcile(const char *root, const char *apps_dir,
-	const char *fallback_glyph_path, const char *theme6_path)
+	const char *fallback_glyph_path, const char *theme6_path, int night)
 {
 	DIR *d;
 	struct dirent *de;
@@ -335,7 +343,7 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 				{
 					unsigned char glyph[144];
 					int have = glyph_from_rom(rom, glyph);
-					make_icns(have ? glyph : NULL, have ? NULL : fallback_glyph_path, theme6_path, icns);
+					make_icns(have ? glyph : NULL, have ? NULL : fallback_glyph_path, theme6_path, night, icns);
 				}
 				changed++;
 				tr_dbg("generated %s -> %s (plist=%d stub=%d)", id, bundle, access(plist, F_OK) == 0, access(stub, F_OK) == 0);
