@@ -10,3 +10,4 @@ platform/web/roms/
 platform/web/apps/
 platform/web/test/manifest-fixture.rom
 platform/web/test/manifest-fixture.rom.sym
+platform/macos/build/

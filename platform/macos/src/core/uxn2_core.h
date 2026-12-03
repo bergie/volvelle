@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * Volvelle portable core — public surface over the vendored uxn2 VM + devices.
+ *
+ * uxn2_core.c is a derived copy of the uxn2 emulator (upstream:
+ * git.sr.ht/~rabbits/uxn2, vendored from the Volvelle fork at
+ * rns://…/public/uxn2, commit b1ca4a1) with the SDL application layer
+ * removed. All retained VM/device code stays byte-identical to upstream
+ * where possible; divergences are listed at the top of uxn2_core.c.
+ *
+ * This header is the seam every Volvelle host (volvelle-cli, volvelle-host,
+ * and later the Linux/Android/T-Deck builds) compiles against.
+ */
+#ifndef VOLVELLE_UXN2_CORE_H
+#define VOLVELLE_UXN2_CORE_H
+
+#include <stdint.h>
+
+typedef uint8_t Uint8;
+typedef uint16_t Uint16;
+typedef uint32_t Uint32;
+typedef int8_t Sint8;
+typedef int16_t Sint16;
+typedef int32_t Sint32;
+
+/* Device page and main memory (single allocation, BANKS_CAP bytes). */
+extern Uint8 *ram, dev[0x100];
+
+/* Screen framebuffer state: hosts poll screen_reqdraw and read
+   screen_pixels[screen_width * screen_height] after screen_update(). */
+extern int screen_reqdraw, screen_width, screen_height;
+extern int *screen_pixels;
+
+/* ROM lifecycle. has_args mirrors dev[0x17] (Console/args semantics). */
+unsigned int system_boot(char *rom_path, const unsigned int has_args);
+unsigned int system_reboot(const unsigned int soft);
+void system_meta_parse(void);
+
+/* Console input delivery (Varvara Console device). */
+unsigned int console_input(int c, unsigned int type);
+
+enum { CONSOLE_STD = 0x1, CONSOLE_ARG = 0x2, CONSOLE_EOA = 0x3, CONSOLE_END = 0x4 };
+
+/* VM entry point: evaluate from a vector until BRK. */
+unsigned int uxn_eval(Uint16 vector);
+
+/* Host input delivery (Controller 0x80 / Mouse 0x90): each call pokes the
+   device page and fires the vector. */
+void controller_down(Uint8 mask);
+void controller_up(Uint8 mask);
+void controller_key(Uint8 key);
+void mouse_down(Uint8 mask);
+void mouse_up(Uint8 mask);
+void mouse_pos(Uint16 x, Uint16 y);
+void mouse_scroll(Uint16 x, Uint16 y);
+
+/* Screen: hosts resize before boot and drive frames at their own cadence. */
+void screen_resize(int width, int height);
+void screen_update(void);
+
+/* Stack depths (exposed for harness stack-leak checks). */
+Uint8 core_wst(void);
+Uint8 core_rst(void);
+
+/* Host-extension device hook: consulted only when the upstream device
+   tables have no handler (ports 0xd0–0xff and other free pages). This is
+   where the test harness (AgentTest 0xd0) plugs in, and later the Volvelle
+   Console transport request and other platform extensions. */
+void core_set_extensions(Uint8 (*ext_dei)(Uint8 port), void (*ext_deo)(Uint8 port, Uint8 value));
+
+#endif
