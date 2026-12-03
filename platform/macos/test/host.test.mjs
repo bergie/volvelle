@@ -4,7 +4,7 @@
 // frame-callback wiring the renderer vtable depends on.
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -87,6 +87,26 @@ try {
 } catch (e) {
 	check(`composite dump readable (${e.message})`, false)
 }
+
+// full-shell mode: launcher in VM#2, app swap via the launch contract.
+// The test pre-writes `launch` (the launcher itself needs keyboard input,
+// which dummy mode has no path for) and asserts the full cycle:
+// index written, swap executed, app ran and halted, return to launcher.
+const shellDir = join(platformDir, 'build/t/shell-test')
+rmSync(shellDir, { recursive: true, force: true })
+mkdirSync(join(shellDir, 'apps'), { recursive: true })
+writeFileSync(join(shellDir, 'apps/hello.rom'), readFileSync(join(platformDir, 'build/hello.rom')))
+writeFileSync(join(shellDir, 'launch'), 'hello')
+const shell = spawnSync(host, ['--renderer', 'dummy', '--restarts', '1',
+	'--status', statusRom, '--launcher', join(platformDir, 'build/launcher.rom'),
+	'--apps', 'apps', '--shell'], { encoding: 'utf8', cwd: shellDir })
+check('shell host exits cleanly', shell.status === 0)
+check('shell wrote the launcher index', /hello/.test(readFileSync(join(shellDir, 'apps.txt'), 'utf8')))
+check('shell consumed the launch contract', !existsSync(join(shellDir, 'launch')))
+check('shell launched the app (marker file written)', readFileSync(join(shellDir, 'launched.txt'), 'utf8') === 'hello!\n')
+check('shell published the app ctx', readFileSync(join(shellDir, 'status.txt'), 'utf8') === 'ctx:hello\n')
+
+rmSync(scratch, { recursive: true, force: true })
 
 rmSync(scratch, { recursive: true, force: true })
 

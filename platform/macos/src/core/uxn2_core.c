@@ -154,6 +154,16 @@ system_boot(char *rom_path, const unsigned int has_args)
 	return ram && system_load(rom_path);
 }
 
+void
+core_set_boot_path(const char *rom_path)
+{
+	size_t len = strlen(rom_path);
+	char *copy = malloc(len + 1);
+	if(!copy) return;
+	memcpy(copy, rom_path, len + 1);
+	system_boot_path = copy;
+}
+
 unsigned int
 system_reboot(const unsigned int soft)
 {

@@ -23,7 +23,9 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <SDL.h>
+#include <dirent.h>
 #include <poll.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +33,7 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+#include "rom_meta.h"
 
 #include "status_vm.h"
 #include "renderer.h"
@@ -50,6 +53,14 @@ static char **g_argv;
 static const char *status_path;
 static const char *dump_path;
 static FILE *dump_file;
+
+/* full-shell mode: launcher.rom in VM#2, app swaps via the `launch`
+   contract file (M1 web contract, launcher.md §4.2.1) */
+static int shell_mode;
+static const char *launcher_path = "build/launcher.rom";
+static const char *apps_dir = "build/apps";
+static int in_launcher = 1;
+static char ctx_id[16];
 
 /* shell layout */
 static int shell_w = SHELL_W, shell_h = SHELL_H;
@@ -75,26 +86,136 @@ deliver_args(int argstart, int argc, char **argv)
 }
 
 static void
-write_status_txt(void)
+set_ctx(const char *id)
 {
 	/* M1 contract: the host publishes the foreground context for
 	   status.rom's ctx: zone (apps/status/status.tal). */
-	const char *rom = g_argv[argstart];
+	snprintf(ctx_id, sizeof ctx_id, "%s", id);
+	FILE *f = fopen("status.txt", "w");
+	if(!f) return;
+	fprintf(f, "ctx:%s\n", ctx_id);
+	fclose(f);
+}
+
+static void
+set_ctx_from_rom(const char *rom)
+{
 	const char *slash = strrchr(rom, '/');
 	const char *base = slash ? slash + 1 : rom;
 	const char *dot = strrchr(base, '.');
-	FILE *f = fopen("status.txt", "w");
-	if(!f) return;
-	fputs("ctx:", f);
-	fwrite(base, 1, dot && dot > base ? (size_t)(dot - base) : strlen(base), f);
-	fputc('\n', f);
-	fclose(f);
+	size_t n = dot && dot > base ? (size_t)(dot - base) : strlen(base);
+	snprintf(ctx_id, sizeof ctx_id, "%.*s", (int)n, base);
+	set_ctx(ctx_id);
 }
 
 static int
 app_viewport_height(void)
 {
 	return status_alive && status_visible ? APP_H : SHELL_H;
+}
+
+/* --- full-shell mode ---------------------------------------------------- */
+
+/* Writes the M1 launcher index (launcher.md §4.2.1): apps.txt holds one
+   app id per line, apps.meta holds id TAB display name TAB v|w. */
+static void
+write_app_index(void)
+{
+	DIR *d;
+	struct dirent *de;
+	FILE *txt, *meta;
+	char path[1024];
+	d = opendir(apps_dir);
+	if(!d) return;
+	txt = fopen("apps.txt", "w");
+	meta = fopen("apps.meta", "w");
+	if(!txt || !meta) {
+		if(txt) fclose(txt);
+		if(meta) fclose(meta);
+		closedir(d);
+		return;
+	}
+	while((de = readdir(d))) {
+		const char *ext;
+		RomMeta m;
+		size_t base;
+		if(de->d_name[0] == '.') continue;
+		ext = strrchr(de->d_name, '.');
+		if(!ext || strcmp(ext, ".rom")) continue;
+		snprintf(path, sizeof path, "%s/%s", apps_dir, de->d_name);
+		base = (size_t)(ext - de->d_name);
+		if(rom_meta_file(path, &m))
+			fprintf(meta, "%.*s\t%s\t%c\n", (int)base, de->d_name,
+				m.name[0] ? m.name : de->d_name, m.volvelle ? 'v' : 'w');
+		else
+			fprintf(meta, "%.*s\t%s\tw\n", (int)base, de->d_name, de->d_name);
+		fprintf(txt, "%.*s\n", (int)base, de->d_name);
+	}
+	fclose(txt), fclose(meta), closedir(d);
+}
+
+/* Swaps VM #2 to a ROM (in-place replacement, launcher.md §1.1). The
+   first call allocates the VM; later swaps point the boot path at the
+   new ROM and full-reboot (no per-swap reallocation). */
+static int vm2_ram;
+
+static void
+boot_vm2(const char *rom_path, const char *ctx)
+{
+	if(!vm2_ram) {
+		if(!system_boot((char *)rom_path, 0)) {
+			fprintf(stderr, "volvelle-host: could not load %s\n", rom_path);
+			return;
+		}
+		vm2_ram = 1;
+	} else {
+		core_set_boot_path(rom_path);
+		system_reboot(0);
+	}
+	screen_width = screen_height = 0;
+	screen_resize(APP_W, app_viewport_height());
+	uxn_eval(0x100);
+	if(dev[0x0f]) {
+		fprintf(stderr, "volvelle-host: %s halted at boot\n", rom_path);
+		return;
+	}
+	stdin_done = 0;
+	in_launcher = !strcmp(ctx, "launcher");
+	set_ctx(ctx);
+}
+
+static void
+back_to_launcher(void)
+{
+	boot_vm2(launcher_path, "launcher");
+}
+
+/* The launch contract: the launcher writes the app id to the `launch`
+   file; the host swaps VM #2 and removes the file so the same app can be
+   relaunched later. Returns 1 when a swap happened. */
+static int
+poll_launch(void)
+{
+	FILE *f;
+	char id[64], path[1024];
+	size_t n;
+	struct stat st;
+	if(!shell_mode || stat("launch", &st) != 0) return 0;
+	f = fopen("launch", "rb");
+	if(!f) return 0;
+	n = fread(id, 1, sizeof id - 1, f);
+	fclose(f);
+	remove("launch");
+	while(n && (id[n - 1] == '\n' || id[n - 1] == '\r' || id[n - 1] == ' ')) n--;
+	id[n] = 0;
+	if(!n) return 0;
+	snprintf(path, sizeof path, "%s/%s.rom", apps_dir, id);
+	if(stat(path, &st) != 0) {
+		fprintf(stderr, "volvelle-host: launch '%s' not found in %s\n", id, apps_dir);
+		return 0;
+	}
+	boot_vm2(path, id);
+	return 1;
 }
 
 static void
@@ -106,7 +227,8 @@ restart_rom(unsigned int soft)
 	uxn_eval(0x100);
 	stdin_done = 0;
 	deliver_args(argstart, g_argc, g_argv);
-	write_status_txt();
+	if(shell_mode) set_ctx(ctx_id); /* launched app keeps its ctx */
+	else set_ctx_from_rom(g_argv[argstart]);
 }
 
 /* --- compositing -------------------------------------------------------- */
@@ -337,11 +459,12 @@ pump_events(void)
 		} else if(event.type == SDL_KEYDOWN) {
 			SDL_Keymod mods = SDL_GetModState();
 			int key, ksym;
-			/* Volvelle host intercepts: Option+Esc restarts the ROM
-			   (single-ROM relaunch); Alt+Space toggles chrome + focus.
-			   Bare Esc reaches the ROM (HIG §5.2). */
+			/* Volvelle host intercepts: Option+Esc returns to the launcher in
+			   full-shell mode, restarts the ROM in single-ROM mode; Alt+Space
+			   toggles chrome + focus. Bare Esc reaches the ROM (HIG §5.2). */
 			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_ESCAPE) {
-				restart_rom(1);
+				if(shell_mode) back_to_launcher();
+				else restart_rom(1);
 				continue;
 			}
 			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_SPACE) {
@@ -444,11 +567,14 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
 		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
 		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
+		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
+		else if(!strcmp(argv[i], "--launcher") && argv[i + 1]) launcher_path = argv[++i];
+		else if(!strcmp(argv[i], "--apps") && argv[i + 1]) apps_dir = argv[++i];
 		else break;
 	}
 	argstart = i;
-	if(argstart == argc) {
-		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] rom.rom [args...]\n", argv[0]);
+	if(argstart == argc && !shell_mode) {
+		fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
 		return 2;
 	}
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
@@ -477,17 +603,24 @@ main(int argc, char **argv)
 		}
 	}
 
-	/* VM #2: foreground ROM */
-	if(!system_boot(argv[argstart], argc > argstart + 1)) {
-		fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
-		return 2;
+	/* VM #2: foreground ROM (launcher in shell mode) */
+	if(shell_mode) {
+		write_app_index();
+		boot_vm2(launcher_path, "launcher");
+		if(dev[0x0f]) return 2; /* launcher halted at boot */
+	} else {
+		if(!system_boot(argv[argstart], argc > argstart + 1)) {
+			fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
+			return 2;
+		}
+		screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
+		if(uxn_eval(0x100)) deliver_args(argstart, argc, argv);
+		/* a ROM that halts immediately never shows a window (upstream) */
+		if(dev[0x0f]) return dev[0x0f] & 0x7f;
+		system_meta_parse();
+		set_ctx_from_rom(argv[argstart]);
 	}
-	screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
-	if(uxn_eval(0x100)) deliver_args(argstart, argc, argv);
-	/* a ROM that halts immediately never shows a window (upstream) */
-	if(dev[0x0f]) return dev[0x0f] & 0x7f;
-	system_meta_parse();
-	write_status_txt();
+	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
 	if(!ren->init(shell_w, shell_h, zoom)) return 2;
 #ifndef VOLVELLE_NO_AUDIO
@@ -503,6 +636,7 @@ main(int argc, char **argv)
 		pump_stdin();
 		screen_update();
 		if(status_alive) svm_update();
+		poll_launch();
 		if(st_dirty || app_dirty) {
 			compose();
 			present();

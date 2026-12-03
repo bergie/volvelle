@@ -42,6 +42,9 @@ extern int screen_palette[16];
 unsigned int system_boot(char *rom_path, const unsigned int has_args);
 unsigned int system_reboot(const unsigned int soft);
 void system_meta_parse(void);
+/* Point reboot() at a different ROM (shell app swaps: the host changes
+   the path, then full-reboots to load it). Copies the path. */
+void core_set_boot_path(const char *rom_path);
 
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);

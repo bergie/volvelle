@@ -27,6 +27,7 @@
 #define system_boot VOLVELLE_P(system_boot)
 #define system_reboot VOLVELLE_P(system_reboot)
 #define system_meta_parse VOLVELLE_P(system_meta_parse)
+#define core_set_boot_path VOLVELLE_P(core_set_boot_path)
 #define console_input VOLVELLE_P(console_input)
 #define uxn_eval VOLVELLE_P(uxn_eval)
 #define screen_resize VOLVELLE_P(screen_resize)
