@@ -69,9 +69,24 @@ typedef struct VolvelleClock {
 	int (*local)(void *ud, char *out, long cap);
 } VolvelleClock;
 
+/* The RNS transport seam (docs/components.md §5): the host owns the
+ * Reticulum instance and its interfaces (the single transport owner,
+ * docs/platform_macos.md); components only announce and dial through
+ * this vtable. Bound when the host boots with Reticulum enabled; NULL
+ * means the host booted without RNS and rns/* components degrade. */
+typedef struct VolvelleRns {
+	void *ud;
+	/* Announces the host's 'volvelle.<aspect>' destination (SINGLE,
+	 * inbound) with @nodeName as the announce app data. Returns the unix
+	 * seconds of the announce, or negative when Reticulum is unavailable
+	 * (components map that to an error envelope, never a crash). */
+	long long (*announce)(void *ud, const char *aspect, const char *nodeName);
+} VolvelleRns;
+
 typedef struct VolvelleEnv {
 	const VolvelleFs *fs;
 	const VolvelleClock *clock;
+	const VolvelleRns *rns;
 } VolvelleEnv;
 
 /* Binds the process environment before the network starts; passing NULL

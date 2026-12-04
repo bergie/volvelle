@@ -78,7 +78,7 @@ RNS_C := $(shell find $(RNS) -name '*.c')
 CRYPTO_CPP := $(shell find ../../vendor/Crypto -name '*.cpp')
 RNS_LIB := $(BUILD)/libmicroReticulum.a
 CRYPTO_LIB := $(BUILD)/libCrypto.a
-RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto
+RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto -DUSTORE_USE_UNIVERSALFS
 CXX ?= c++
 CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto
 
@@ -307,6 +307,10 @@ STORAGE_NATIVE := $(BIN)/storage-native
 $(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o src/fs_port_posix.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
+RNS_LOOPBACK := $(BIN)/rns-loopback
+$(RNS_LOOPBACK): test/rns-loopback.cpp src/rns_host.cpp src/rns_host.h src/UDPInterface.h src/UDPInterface.cpp $(RNS_LIB) $(CRYPTO_LIB) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -I$(VO) -o $@ test/rns-loopback.cpp src/rns_host.cpp src/UDPInterface.cpp $(RNS_LIB) $(CRYPTO_LIB)
+
 CLOCK_NATIVE := $(BIN)/clock-native
 $(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test/clock-native.cpp $(MF_OBJS)
@@ -315,13 +319,14 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE)
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
 	$(STORAGE_NATIVE) $(BUILD)/t/kvroot
 	$(CLOCK_NATIVE)
 	$(MAILBOX_NATIVE) $(BUILD)/t/mbroot
+	( $(RNS_LOOPBACK) recv 2>/dev/null & p=$$!; sleep 1; $(RNS_LOOPBACK) send 2>/dev/null; wait $$p )
 
 check: test
 	node test/core.test.mjs
