@@ -59,6 +59,39 @@ SDL_LIBS := $(shell pkg-config --libs sdl2)
 HOST := $(BIN)/volvelle-host
 endif
 
+MF := ../../vendor/microflo
+AJ := ../../vendor/ArduinoJson
+# Volvelle-owned platform components (C++/MicroFlo variant; the shared
+# fbp-spec suites live in components/suites)
+VO := ../../components/microflo
+MF_OBJS := \
+	$(BUILD)/mf_component.o \
+	$(BUILD)/mf_packet.o \
+	$(BUILD)/mf_microflo.o \
+	$(BUILD)/mf_components.o \
+	$(BUILD)/mf_register.o \
+	$(BUILD)/mf_env.o
+CXX ?= c++
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc
+
+$(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_components.o: $(MF)/src/components/components.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/volvelle_env.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_env.o: $(VO)/volvelle_env.c $(VO)/volvelle_env.h | $(BUILD)
+	$(CC) $(CFLAGS) -I$(VO) -c -o $@ $<
+
+$(BUILD)/mf_graphloader.o: $(MF)/src/microflo/graphloader.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/fs_port_posix.o: src/fs_port_posix.c src/fs_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
+	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/fs_port_posix.c
+
 .PHONY: all test check app bridge dmg clean
 
 all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN)
@@ -93,8 +126,12 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 # would need -x none gymnastics); icongen is shared by the host and the
 # iconset CLI
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) -lz $(SDL_LIBS)
+HG_O := $(BUILD)/host_graph.o
+$(HG_O): src/host_graph.cpp src/host_graph.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h $(HG_O) $(BUILD)/fs_port_posix.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -158,6 +195,12 @@ test: all
 		echo "PASS host-shell"; \
 	else \
 		echo "FAIL host-shell"; exit 1; \
+	fi; \
+	mkdir -p $(BUILD)/t/graphapp/apps/graphapp/graphs; \
+	if (cd $(BUILD)/t/graphapp && rm -rf apps/graphapp/.kv launch launched.txt && cp ../../hello.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell >/dev/null 2>&1 && test "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph); then \
+		echo "PASS host-graph"; \
+	else \
+		echo "FAIL host-graph"; exit 1; \
 	fi
 
 # Volvelle.app bundle: the shell binary plus bundled system ROMs. The
@@ -212,32 +255,6 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 # standalone; the fbp-spec runner additionally needs ArduinoJson to parse
 # the shared suites. Both are vendored at the repo root so the future
 # ESP32/Android builds reuse the same copies.
-MF := ../../vendor/microflo
-AJ := ../../vendor/ArduinoJson
-# Volvelle-owned platform components (C++/MicroFlo variant; the shared
-# fbp-spec suites live in components/suites)
-VO := ../../components/microflo
-MF_OBJS := \
-	$(BUILD)/mf_component.o \
-	$(BUILD)/mf_packet.o \
-	$(BUILD)/mf_microflo.o \
-	$(BUILD)/mf_components.o \
-	$(BUILD)/mf_register.o \
-	$(BUILD)/mf_env.o
-CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc
-
-$(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/mf_components.o: $(MF)/src/components/components.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/volvelle_env.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/mf_env.o: $(VO)/volvelle_env.c $(VO)/volvelle_env.h | $(BUILD)
-	$(CC) $(CFLAGS) -I$(VO) -c -o $@ $<
 
 # Cross-runtime conformance: MicroFlo's shared fbp-spec runner executes
 # the SAME suite JSON files the web platform's JS runner runs
@@ -256,8 +273,8 @@ $(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) | $(BUILD)
 # (the C++ mirror of platform/web/test/storage.test.mjs; the shared
 # suites stay filesystem-free per components.md §10)
 STORAGE_NATIVE := $(BIN)/storage-native
-$(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) src/fs_port_posix.c src/fs_port_posix.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) src/fs_port_posix.c
+$(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o src/fs_port_posix.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
 cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec

@@ -102,13 +102,44 @@ MicroFlo::Error GraphLoader::load(const char *json, size_t length, Packet &out_e
         GRAPH_FAIL(ErrorCode::ERR_PARSE, parseError.c_str());
     }
 
-    if (!doc["processes"].is<JsonObject>()) {
-        GRAPH_FAIL(ErrorCode::ERR_PARSE, "missing processes map");
+    // Dialect acceptance (vendored patch, volvelle): the shared bundle
+    // graph format is the classic NoFlo .json document — `nodes` array,
+    // `edges` with source/target, `inits` for IIPs — which the web
+    // runtime's @noflo/graph consumes natively. The canonical fbp-graph
+    // form (processes/connections/src/tgt) stays accepted. Both carry the
+    // same model; ids map to network node ids by name.
+    const bool nofloDialect = doc["processes"].isNull();
+    if (doc["processes"].isNull() && !doc["nodes"].is<JsonArray>()) {
+        GRAPH_FAIL(ErrorCode::ERR_PARSE, "missing processes map or nodes list");
     }
 
     NodeNames nodeNames;
 
     // --- nodes -----------------------------------------------------------
+    if (nofloDialect) {
+        for (JsonVariant nodeVar : doc["nodes"].as<JsonArray>()) {
+            JsonObject node = nodeVar.as<JsonObject>();
+            if (!node["id"].is<const char *>()) {
+                GRAPH_FAIL(ErrorCode::ERR_PARSE, "node missing id");
+            }
+            if (!node["component"].is<const char *>()) {
+                GRAPH_FAIL(ErrorCode::ERR_PARSE, "node missing component");
+            }
+            const char *nodeName = node["id"].as<const char *>();
+            const char *componentName = node["component"].as<const char *>();
+
+            MicroFlo::NodeId nodeId = 0;
+            const MicroFlo::Error err = network_.addNode(componentName, &nodeId);
+            if (err == MicroFlo::ErrorUnknownComponent) {
+                GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, componentName);
+            } else if (err != MicroFlo::ErrorOk) {
+                GRAPH_FAIL(ErrorCode::ERR_LIMIT, "node limit exceeded");
+            }
+            if (!nodeNames.add(nodeName, nodeId)) {
+                GRAPH_FAIL(ErrorCode::ERR_LIMIT, "node id invalid or too long");
+            }
+        }
+    } else {
     JsonObject processes = doc["processes"].as<JsonObject>();
     for (JsonPair kv : processes) {
         const char *nodeName = kv.key().c_str();
@@ -129,27 +160,33 @@ MicroFlo::Error GraphLoader::load(const char *json, size_t length, Packet &out_e
             GRAPH_FAIL(ErrorCode::ERR_LIMIT, "process id invalid or too long");
         }
     }
+    }
 
     // --- connections -------------------------------------------------------
     // Edges connect process outports to process inports; IIPs inject
-    // startup data into (latch) inports per the shared contract.
+    // startup data into (latch) inports per the shared contract. Both
+    // dialects normalize onto one endpoint shape here.
     JsonVariant connectionsVar = doc["connections"];
+    if (nofloDialect) {
+        connectionsVar = doc["edges"];
+    }
     if (!connectionsVar.isNull() && connectionsVar.is<JsonArray>()) {
         for (JsonVariant connVar : connectionsVar.as<JsonArray>()) {
             JsonObject conn = connVar.as<JsonObject>();
-            JsonObject src = conn["src"];
-            JsonObject tgt = conn["tgt"];
-            if (tgt.isNull() || !tgt["process"].is<const char *>() || !tgt["port"].is<const char *>()) {
+            JsonObject src = nofloDialect ? conn["source"].as<JsonObject>() : conn["src"].as<JsonObject>();
+            JsonObject tgt = nofloDialect ? conn["target"].as<JsonObject>() : conn["tgt"].as<JsonObject>();
+            const char *tgtProcess = nofloDialect ? tgt["id"] | (const char *)0 : tgt["process"] | (const char *)0;
+            if (tgt.isNull() || !tgtProcess || !tgt["port"].is<const char *>()) {
                 GRAPH_FAIL(ErrorCode::ERR_PARSE, "connection missing target");
             }
 
-            const int tgtIdx = nodeNames.find(tgt["process"].as<const char *>());
+            const int tgtIdx = nodeNames.find(tgtProcess);
             if (tgtIdx < 0) {
                 GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "connection target process unknown");
             }
             const MicroFlo::NodeId tgtNode = nodeNames.ids[tgtIdx];
 
-            if (src.isNull() || !src["process"].is<const char *>()) {
+            if (src.isNull() || !(nofloDialect ? (src["id"] | (const char *)0) : (src["process"] | (const char *)0))) {
                 // --- IIP -----------------------------------------------------
                 JsonVariant data;
                 if (!src.isNull()) {
@@ -182,7 +219,8 @@ MicroFlo::Error GraphLoader::load(const char *json, size_t length, Packet &out_e
                 if (!src["port"].is<const char *>()) {
                     GRAPH_FAIL(ErrorCode::ERR_PARSE, "connection missing source port");
                 }
-                const int srcIdx = nodeNames.find(src["process"].as<const char *>());
+                const char *srcProcess = nofloDialect ? src["id"].as<const char *>() : src["process"].as<const char *>();
+                const int srcIdx = nodeNames.find(srcProcess);
                 if (srcIdx < 0) {
                     GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "connection source process unknown");
                 }
@@ -204,16 +242,87 @@ MicroFlo::Error GraphLoader::load(const char *json, size_t length, Packet &out_e
         }
     }
 
+    // --- NoFlo-dialect IIPs (inits) ------------------------------------------
+    // `{ data, target: { id, port } }` — same latch-target and value-model
+    // rules as the canonical inline form.
+    JsonVariant initsVar = doc["inits"];
+    if (!initsVar.isNull() && initsVar.is<JsonArray>()) {
+        for (JsonVariant iipVar : initsVar.as<JsonArray>()) {
+            JsonObject iip = iipVar.as<JsonObject>();
+            JsonObject tgt = iip["target"].as<JsonObject>();
+            if (tgt.isNull() || !tgt["id"].is<const char *>() || !tgt["port"].is<const char *>()) {
+                GRAPH_FAIL(ErrorCode::ERR_PARSE, "IIP missing target");
+            }
+            const int tgtIdx = nodeNames.find(tgt["id"].as<const char *>());
+            if (tgtIdx < 0) {
+                GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "IIP target node unknown");
+            }
+            const MicroFlo::NodeId tgtNode = nodeNames.ids[tgtIdx];
+            const MicroFlo::PortId port = network_.inPortIndex(tgtNode, tgt["port"].as<const char *>());
+            if (port < 0) {
+                GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "IIP target port unknown");
+            }
+            // NoFlo semantics: an IIP into a trigger inport fires the
+            // component with that packet at network start; the canonical
+            // dialect keeps upstream's latch-only restriction.
+            if (!nofloDialect && !network_.isLatchInport(tgtNode, port)) {
+                GRAPH_FAIL(ErrorCode::ERR_BAD_INPUT, "IIP target must be a latch inport");
+            }
+            if (iip["data"].isUnbound()) {
+                GRAPH_FAIL(ErrorCode::ERR_PARSE, "IIP missing data");
+            }
+            if (iip["data"].is<const char *>() && strlen(iip["data"].as<const char *>()) > MICROFLO_MAX_STR_BYTES) {
+                GRAPH_FAIL(ErrorCode::ERR_LIMIT, "IIP string too long");
+            }
+            Packet pkt;
+            if (!jsonToPacket(iip["data"], pkt)) {
+                GRAPH_FAIL(ErrorCode::ERR_BAD_INPUT, "IIP payload outside the value model");
+            }
+            const MicroFlo::Error err = network_.sendMessageTo(tgtNode, port, pkt);
+            if (err != MicroFlo::ErrorOk) {
+                GRAPH_FAIL(ErrorCode::ERR_LIMIT, "message queue full");
+            }
+        }
+    }
+
     // --- exported ports ------------------------------------------------------
+    // Canonical: { inports: { name: { process, port } } }. NoFlo dialect:
+    // arrays of { name, process, port }. Both register identically.
     for (const char *direction : { "inports", "outports" }) {
         JsonVariant exportsVar = doc[direction];
         if (exportsVar.isNull()) {
             continue;
         }
+        const bool isOutport = (strcmp(direction, "outports") == 0);
+        if (exportsVar.is<JsonArray>()) {
+            if (!nofloDialect) {
+                GRAPH_FAIL(ErrorCode::ERR_PARSE, "exports must be a map");
+            }
+            for (JsonVariant expVar : exportsVar.as<JsonArray>()) {
+                JsonObject portDef = expVar.as<JsonObject>();
+                if (!portDef["name"].is<const char *>() || !portDef["process"].is<const char *>() || !portDef["port"].is<const char *>()) {
+                    GRAPH_FAIL(ErrorCode::ERR_PARSE, "export missing name, process or port");
+                }
+                const int nodeIdx = nodeNames.find(portDef["process"].as<const char *>());
+                if (nodeIdx < 0) {
+                    GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "export process unknown");
+                }
+                const MicroFlo::NodeId node = nodeNames.ids[nodeIdx];
+                const MicroFlo::PortId port = isOutport
+                    ? network_.outPortIndex(node, portDef["port"].as<const char *>())
+                    : network_.inPortIndex(node, portDef["port"].as<const char *>());
+                if (port < 0) {
+                    GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "export port unknown");
+                }
+                if (network_.addExport(portDef["name"].as<const char *>(), node, port, isOutport) != MicroFlo::ErrorOk) {
+                    GRAPH_FAIL(ErrorCode::ERR_LIMIT, "export limit exceeded or duplicate name");
+                }
+            }
+            continue;
+        }
         if (!exportsVar.is<JsonObject>()) {
             GRAPH_FAIL(ErrorCode::ERR_PARSE, "exports must be a map");
         }
-        const bool isOutport = (strcmp(direction, "outports") == 0);
         for (JsonPair kv : exportsVar.as<JsonObject>()) {
             const char *exportName = kv.key().c_str();
             JsonObject portDef = kv.value();

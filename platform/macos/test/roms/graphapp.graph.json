@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "name": "graphapp-host",
+    "description": "Test fixture: the host graph side of an app bundle — writes a durable marker at boot through the storage components"
+  },
+  "nodes": [
+    {
+      "id": "kv",
+      "component": "storage/WriteKV",
+      "metadata": { "label": "boot marker" }
+    }
+  ],
+  "edges": [],
+  "inits": [
+    { "data": "boot", "target": { "id": "kv", "port": "ns" } },
+    { "data": "graph", "target": { "id": "kv", "port": "key" } },
+    { "data": "hello-from-the-graph", "target": { "id": "kv", "port": "value" } }
+  ]
+}

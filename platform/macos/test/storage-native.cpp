@@ -1,4 +1,4 @@
-/* Runner-specific conformance test for the volvelle storage/* group
+/* Runner-specific conformance test for the volvelle storage group
  * (C++/MicroFlo variant) over a real POSIX working root.
  * SPDX-License-Identifier: EUPL-1.2
  *

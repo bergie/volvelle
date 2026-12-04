@@ -39,6 +39,7 @@
 #include "renderer.h"
 #include "icongen.h"
 #include "trampoline.h"
+#include "host_graph.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -228,6 +229,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		mkdir("apps", 0755);
 		mkdir(approot, 0755);
 		core_set_file_root(approot);
+		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
 	}
 	screen_width = screen_height = 0;
 	screen_resize(APP_W, app_viewport_height());
@@ -1135,6 +1137,7 @@ main(int argc, char **argv)
 		screen_update();
 		if(status_alive) svm_update();
 		poll_launch();
+		host_graph_tick();
 		/* bridge work happens after the ROM's frame and before halt
 		   handling, so a draw-and-halt frame still syncs */
 		if(ren == &volvelle_renderer_sdl2) {
