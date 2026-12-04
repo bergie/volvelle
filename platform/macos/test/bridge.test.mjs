@@ -128,8 +128,10 @@ try {
 	rmSync(root, { recursive: true, force: true })
 	mkdirSync(join(root, 'apps'), { recursive: true })
 	copyFileSync(join(platformDir, 'build/hello.rom'), join(root, 'apps/hello.rom'))
-	// launch the bundle: a real window appears briefly in this GUI session
-	const launch = spawnSync('open', ['-n', '-a', app, '--args',
+	// launch the bundle: stays hidden and in the background (accessory
+	// activation policy + open -g, so no window ever comes forward in the
+	// GUI session)
+	const launch = spawnSync('open', ['-g', '-n', '-a', app, '--args',
 		'--renderer', 'sdl', '--hidden', '--shell', '--data-root', root], { encoding: 'utf8' })
 	check('bundle launched via open', launch.status === 0)
 	// wait for the host process to be up

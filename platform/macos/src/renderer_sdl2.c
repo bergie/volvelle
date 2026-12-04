@@ -22,7 +22,7 @@ static void r_resize(int w, int h, int z);
 static int
 r_init(int w, int h, int z, int hidden)
 {
-	Uint32 flags = hidden ? 0 : SDL_WINDOW_SHOWN;
+	Uint32 flags = hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
 	flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) < 0) {
 		fprintf(stderr, "sdl: %s\n", SDL_GetError());

@@ -191,6 +191,18 @@ cocoa_reinstall_url_handler(void)
 		andEventID:kAEGetURL];
 }
 
+static int hiddenMode;
+
+static void
+hideWindows(void)
+{
+	for (NSWindow *w in [NSApp windows]) {
+		if (w.isVisible) {
+			[w orderOut:NSApp];
+		}
+	}
+}
+
 void
 cocoa_pump_apple_events(void)
 {
@@ -198,6 +210,11 @@ cocoa_pump_apple_events(void)
 	   events through NSAppleEventManager; SDL3's event pump doesn't */
 	[[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
 		beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+	/* Launch Services activation (open volvelle://... in tests) orders
+	   windows front even for accessory apps — put them back away */
+	if (hiddenMode) {
+		hideWindows();
+	}
 }
 
 void
@@ -205,8 +222,12 @@ cocoa_set_hidden(int hidden)
 {
 	if(!hidden) return;
 	/* stay out of the user's way: no Dock icon, no focus grab, and the
-	   hidden window never appears */
+	   hidden window never appears — accessory policy alone still lets
+	   Launch Services activation order windows front, so also order
+	   them out and keep them out on every pump */
+	hiddenMode = 1;
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+	hideWindows();
 }
 
 /* --- appearance -> HIG theme ---------------------------------------------- */
