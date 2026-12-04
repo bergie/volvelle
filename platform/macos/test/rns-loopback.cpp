@@ -47,7 +47,7 @@ int main(int argc, char **argv)
 	const int localPort = sender ? 42661 : 42660;
 	const int remotePort = sender ? 42660 : 42661;
 
-	if (volvelle_rns_host_start(localPort, remotePort) != 0) {
+	if (volvelle_rns_host_start(localPort, remotePort, 0) != 0) {
 		printf("rns-loopback: FAIL (RNS start failed)\n");
 		return 1;
 	}

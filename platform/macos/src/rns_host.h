@@ -11,14 +11,19 @@
 #ifndef VOLVELLE_RNS_HOST_H
 #define VOLVELLE_RNS_HOST_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* Boots the Reticulum instance with a UDP interface pair
  * (localPort <-> remotePort on 127.0.0.1 — the loopback wiring the
- * smoke test uses). Returns 0 on success. */
-int volvelle_rns_host_start(int localPort, int remotePort);
+ * smoke test uses). @storageRoot is where the transport identity, path
+ * tables and known destinations persist (macOS: <data root>/sys/rns —
+ * host-owned, never mounted into ROM working roots); pass NULL for an
+ * ephemeral instance in a /tmp directory (tests). Returns 0 on success. */
+int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot);
 
 /* Announces the host's 'volvelle.<aspect>' destination. Returns unix
  * seconds, or -1 when Reticulum is not running. */
@@ -27,8 +32,14 @@ long long volvelle_rns_host_announce(const char *aspect, const char *nodeName);
 /* Adds a second UDP leg (for the loopback wiring: the return hop). */
 int volvelle_rns_host_add_peer(int localPort, int remotePort);
 
+/* The node identity's hash, hex-encoded (diagnostics + the status bar's
+ * peer zone). NUL-terminates; returns 0 on success. */
+int volvelle_rns_host_identity_hash(char *out, size_t cap);
+
 /* Pumps the Reticulum instance (interface I/O, transport jobs). */
 void volvelle_rns_host_loop(void);
+
+#include <stddef.h>
 
 #ifdef __cplusplus
 }

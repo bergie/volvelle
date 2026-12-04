@@ -10,13 +10,17 @@
 #include "microReticulum/Transport.h"
 #include "UDPInterface.h"
 #include "microStore/FileSystem.h"
+#include "microStore/Adapters/PosixFileSystem.h"
 #include "microStore/Adapters/UniversalFileSystem.h"
 
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <cerrno>
+#include <sys/stat.h>
 #include <sys/time.h>
+#include <unistd.h>
 
 namespace {
 
@@ -53,20 +57,72 @@ static void addUdpLeg(int localPort, int remotePort)
 
 } // namespace
 
-extern "C" int volvelle_rns_host_start(int localPort, int remotePort)
+extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot)
 {
 	if (hostRns.running) {
 		return 0;
 	}
 	try {
-		// Reticulum::start() requires a registered filesystem (microStore)
-		microStore::FileSystem filesystem{microStore::Adapters::UniversalFileSystem()};
+		char storageBuf[512];
+		char tmpBuf[128];
+		if (storageRoot && *storageRoot) {
+			// host-owned storage: <data root>/sys/rns — private, never
+			// mounted into ROM working roots (docs/platform_macos.md)
+			if (mkdir(storageRoot, 0700) != 0 && errno != EEXIST) {
+				fprintf(stderr, "[rns] cannot create storage root %s\n", storageRoot);
+				return -1;
+			}
+		} else {
+			// ephemeral: a throwaway /tmp directory, cleaned on exit
+			snprintf(tmpBuf, sizeof tmpBuf, "/tmp/volvelle-rns-%ld", (long)getpid());
+			storageRoot = tmpBuf;
+			mkdir(storageRoot, 0700);
+		}
+		snprintf(storageBuf, sizeof storageBuf, "%s", storageRoot);
+
+		// microReticulum's persistence lands wherever its storagepath
+		// points (the default is ~/.reticulum in the user's home — never
+		// acceptable for the host: identities and path tables belong in
+		// the app's own data root)
+		RNS::Reticulum::storagepath(storageBuf);
+
+		// the OS filesystem layer (microStore) serves the same root
+		microStore::FileSystem filesystem{microStore::Adapters::PosixFileSystem(storageBuf)};
 		RNS::Utilities::OS::register_filesystem(filesystem);
 		addUdpLeg(localPort, remotePort);
 		hostRns.reticulum = RNS::Reticulum();
 		hostRns.reticulum.transport_enabled(false);
 		hostRns.reticulum.start();
 		hostRns.identity = RNS::Identity();
+		// Identity persistence is volvelle-owned: the host saves the node
+		// identity as a plain 64-byte Ed25519 private key under its data
+		// root (0600) and reloads it on the next boot — the key-material
+		// ownership model the Factotum layer builds on. (Upstream's
+		// RNS_USE_FS persistence is work-in-progress upstream; not used.)
+		if (storageRoot && *storageRoot) {
+			char idPath[512];
+			snprintf(idPath, sizeof idPath, "%s/identity.key", storageBuf);
+			uint8_t keyBytes[64];
+			FILE *kf = fopen(idPath, "rb");
+			if (kf && fread(keyBytes, 1, sizeof keyBytes, kf) == sizeof keyBytes) {
+				fclose(kf);
+				hostRns.identity.load_private_key(RNS::Bytes(keyBytes, sizeof keyBytes));
+			} else {
+				if (kf) {
+					fclose(kf);
+				}
+				const RNS::Bytes priv = hostRns.identity.get_private_key();
+				if (priv.size() == sizeof keyBytes) {
+					kf = fopen(idPath, "wb");
+					if (kf) {
+						chmod(idPath, 0600);
+						fwrite(priv.data(), 1, priv.size(), kf);
+						fclose(kf);
+						chmod(idPath, 0600);
+					}
+				}
+			}
+		}
 		hostRns.destination = RNS::Destination(hostRns.identity,
 		    RNS::Type::Destination::IN, RNS::Type::Destination::SINGLE,
 		    "volvelle", "fbp.runtime");
@@ -111,6 +167,16 @@ extern "C" long long volvelle_rns_host_announce(const char *aspect, const char *
 		fprintf(stderr, "[rns] announce failed: %s\n", e.what());
 		return -1;
 	}
+}
+
+extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)
+{
+	if (!hostRns.running || !hostRns.identity || (size_t)hostRns.identity.hash().toHex().length() + 1 > cap) {
+		return -1;
+	}
+	const std::string hex = hostRns.identity.hash().toHex();
+	memcpy(out, hex.c_str(), hex.length() + 1);
+	return 0;
 }
 
 extern "C" void volvelle_rns_host_loop(void)
