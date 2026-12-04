@@ -283,12 +283,17 @@ CLOCK_NATIVE := $(BIN)/clock-native
 $(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test/clock-native.cpp $(MF_OBJS)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE)
+MAILBOX_NATIVE := $(BIN)/mailbox-native
+$(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o | $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
+
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
-	rm -rf $(BUILD)/t/kvroot && mkdir -p $(BUILD)/t/kvroot
+	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
 	$(STORAGE_NATIVE) $(BUILD)/t/kvroot
 	$(CLOCK_NATIVE)
+	$(MAILBOX_NATIVE) $(BUILD)/t/mbroot
 
 check: test
 	node test/core.test.mjs

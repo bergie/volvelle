@@ -10,6 +10,7 @@
 #include "microflo/component.hpp"
 #include "storage.hpp"
 #include "clock.hpp"
+#include "mailbox.hpp"
 
 #include "components/components.hpp"
 
@@ -32,6 +33,12 @@ bool registerVolvelleComponents(ComponentRegistry &registry)
 	           })
 	    && registry.add(&Volvelle::Components::ReadTimeMeta, []() -> Component * {
 		           return new Volvelle::Components::ReadTime();
+	           })
+    && registry.add(&Volvelle::Components::WatchMeta, []() -> Component * {
+		           return new Volvelle::Components::Watch();
+	           })
+    && registry.add(&Volvelle::Components::PublishMeta, []() -> Component * {
+		           return new Volvelle::Components::Publish();
 	           });
 	return ok;
 }
