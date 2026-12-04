@@ -71,8 +71,16 @@ MF_OBJS := \
 	$(BUILD)/mf_components.o \
 	$(BUILD)/mf_register.o \
 	$(BUILD)/mf_env.o
+RNS := ../../vendor/microReticulum
+RNS_INC := ../../vendor/MsgPack ../../vendor/ArxContainer ../../vendor/ArxTypeTraits ../../vendor/DebugLog ../../vendor/microStore/include
+RNS_CPP := $(shell find $(RNS) -name '*.cpp')
+RNS_C := $(shell find $(RNS) -name '*.c')
+CRYPTO_CPP := $(shell find ../../vendor/Crypto -name '*.cpp')
+RNS_LIB := $(BUILD)/libmicroReticulum.a
+CRYPTO_LIB := $(BUILD)/libCrypto.a
+RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto
 CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto
 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
@@ -91,6 +99,26 @@ $(BUILD)/mf_graphloader.o: $(MF)/src/microflo/graphloader.cpp | $(BUILD)
 
 $(BUILD)/fs_port_posix.o: src/fs_port_posix.c src/fs_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/fs_port_posix.c
+
+# Vendored microReticulum + Crypto: static archives (the transport layer
+# shared with the future T-Deck build; see vendor/*/VENDOR.md). The C
+# sources (heatshrink, tlsf) compile with cc; everything else is C++.
+$(CRYPTO_LIB): $(CRYPTO_CPP) | $(BUILD)
+	@rm -rf $(BUILD)/crypto-objs && mkdir -p $(BUILD)/crypto-objs
+	@for f in $(CRYPTO_CPP); do \
+		$(CXX) $(RNS_CFLAGS) -c -o $(BUILD)/crypto-objs/$$(basename $$f .cpp).o $$f || exit 1; \
+	done
+	ar rcs $@ $(BUILD)/crypto-objs/*.o
+
+$(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
+	@rm -rf $(BUILD)/rns-objs && mkdir -p $(BUILD)/rns-objs
+	@for f in $(RNS_C); do \
+		$(CC) $(CFLAGS) -I$(RNS) -c -o $(BUILD)/rns-objs/c_$$(basename $$f .c).o $$f || exit 1; \
+	done
+	@for f in $(RNS_CPP); do \
+		$(CXX) $(RNS_CFLAGS) -c -o $(BUILD)/rns-objs/$$(basename $$f .cpp).o $$f || exit 1; \
+	done
+	ar rcs $@ $(BUILD)/rns-objs/*.o
 
 .PHONY: all test check app bridge dmg clean
 
@@ -133,8 +161,8 @@ $(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_
 $(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h $(HG_O) $(BUILD)/fs_port_posix.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h $(HG_O) $(BUILD)/fs_port_posix.o $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
