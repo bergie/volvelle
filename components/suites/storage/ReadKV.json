@@ -1,0 +1,22 @@
+{
+  "name": "storage/ReadKV",
+  "topic": "component",
+  "component": "storage/ReadKV",
+  "cases": [
+    {
+      "name": "rejects an empty key",
+      "inputs": { "ns": "prefs", "key": "" },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "value": [], "missing": [] }
+    },
+    {
+      "name": "rejects a namespace with a separator",
+      "inputs": { "ns": "a/b", "key": "volume" },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "value": [], "missing": [] }
+    },
+    {
+      "name": "rejects a dot-prefixed key",
+      "inputs": { "ns": "prefs", "key": ".x" },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "value": [], "missing": [] }
+    }
+  ]
+}

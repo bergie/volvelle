@@ -1,0 +1,42 @@
+{
+  "name": "storage/WriteKV",
+  "topic": "component",
+  "component": "storage/WriteKV",
+  "cases": [
+    {
+      "name": "rejects an empty namespace",
+      "inputs": { "ns": "", "key": "volume", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects a namespace with a separator",
+      "inputs": { "ns": "a/b", "key": "volume", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects a dot-prefixed namespace",
+      "inputs": { "ns": ".hidden", "key": "volume", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects the parent-directory namespace",
+      "inputs": { "ns": "..", "key": "volume", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects an empty key",
+      "inputs": { "ns": "prefs", "key": "", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects a key with a separator",
+      "inputs": { "ns": "prefs", "key": "a/b", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    },
+    {
+      "name": "rejects a dot-prefixed key",
+      "inputs": { "ns": "prefs", "key": ".x", "value": 7 },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "written": [] }
+    }
+  ]
+}

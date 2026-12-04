@@ -214,19 +214,30 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 # ESP32/Android builds reuse the same copies.
 MF := ../../vendor/microflo
 AJ := ../../vendor/ArduinoJson
+# Volvelle-owned platform components (C++/MicroFlo variant; the shared
+# fbp-spec suites live in components/suites)
+VO := ../../components/microflo
 MF_OBJS := \
 	$(BUILD)/mf_component.o \
 	$(BUILD)/mf_packet.o \
 	$(BUILD)/mf_microflo.o \
-	$(BUILD)/mf_components.o
+	$(BUILD)/mf_components.o \
+	$(BUILD)/mf_register.o \
+	$(BUILD)/mf_env.o
 CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(AJ)/src
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc
 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/mf_components.o: $(MF)/src/components/components.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/volvelle_env.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_env.o: $(VO)/volvelle_env.c $(VO)/volvelle_env.h | $(BUILD)
+	$(CC) $(CFLAGS) -I$(VO) -c -o $@ $<
 
 # Cross-runtime conformance: MicroFlo's shared fbp-spec runner executes
 # the SAME suite JSON files the web platform's JS runner runs
@@ -236,8 +247,23 @@ FBPSPEC := $(BIN)/fbpspec-cross
 $(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS)
 
-cross: $(FBPSPEC)
+# The volvelle-owned component groups: same suite dialect, volvelle suites
+FBPSPEC_VOLVELLE := $(BIN)/fbpspec-volvelle
+$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test/fbpspec-volvelle.cpp $(MF_OBJS)
+
+# Runner-specific storage/* conformance over a real POSIX working root
+# (the C++ mirror of platform/web/test/storage.test.mjs; the shared
+# suites stay filesystem-free per components.md §10)
+STORAGE_NATIVE := $(BIN)/storage-native
+$(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) src/fs_port_posix.c src/fs_port_posix.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) src/fs_port_posix.c
+
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
+	$(FBPSPEC_VOLVELLE) ../../components/suites
+	rm -rf $(BUILD)/t/kvroot && mkdir -p $(BUILD)/t/kvroot
+	$(STORAGE_NATIVE) $(BUILD)/t/kvroot
 
 check: test
 	node test/core.test.mjs

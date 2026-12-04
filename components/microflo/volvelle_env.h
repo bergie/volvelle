@@ -1,0 +1,71 @@
+/* Volvelle platform components — host environment seam.
+ * SPDX-License-Identifier: EUPL-1.2
+ *
+ * The volvelle-owned component groups (storage, clock, mailbox, and
+ * later rns) never touch the platform directly: they reach file storage,
+ * the clock and (later) the Reticulum transport through this C-compatible
+ * vtable, bound once at network boot — the same "the registry binds an
+ * adapter at boot" contract as the NoFlo variant's FsPort
+ * (platform/web/noflo/lib/fs-port.js, docs/components.md §1, §7).
+ *
+ * The vtable is deliberately plain C so the same header serves the C++
+ * MicroFlo components on desktop and the C-heavy ESP-IDF firmware later;
+ * only the adapter implementation is per-platform (POSIX files today,
+ * LittleFS/NVS on the T-Deck Max).
+ *
+ * All paths are relative to the working root; adapters reject escapes.
+ * Bounded, synchronous, no allocation inside the vtable: callers own the
+ * buffers, adapters never allocate on behalf of a component.
+ */
+#ifndef VOLVELLE_ENV_H
+#define VOLVELLE_ENV_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* One directory entry from list(). Sorted by name, dotfiles skipped,
+ * mirroring FsPort.listEntries. */
+typedef struct VolvelleFsEntry {
+	char name[64];
+	int dir; /* 1 when the entry is a directory */
+} VolvelleFsEntry;
+
+typedef struct VolvelleFs {
+	void *ud;
+	/* Fills out[0..cap) with the children of path; returns the entry
+	 * count, or -1 when the directory does not exist. */
+	long (*list)(void *ud, const char *path, VolvelleFsEntry *out, long cap);
+	/* Reads up to cap bytes; returns the byte count read, or -1 when
+	 * the file does not exist. */
+	long (*read)(void *ud, const char *path, uint8_t *out, long cap);
+	/* Writes the bytes, creating parent directories. Returns 0 on
+	 * success, non-zero on failure. */
+	int (*write)(void *ud, const char *path, const uint8_t *data, long len);
+	/* Removes a file (and then empty parent .kv directories when the
+	 * adapter supports it). Returns 0 on success, non-zero on failure. */
+	int (*remove)(void *ud, const char *path);
+	/* 1 when the path exists, 0 otherwise. */
+	int (*exists)(void *ud, const char *path);
+} VolvelleFs;
+
+/* The environment bound at network boot. Extensible: clock, entropy and
+ * transport vtables join here rather than becoming new seams. */
+typedef struct VolvelleEnv {
+	const VolvelleFs *fs;
+} VolvelleEnv;
+
+/* Binds the process environment before the network starts; passing NULL
+ * restores the unbound state (components must then degrade per
+ * docs/app.md §7.5 rather than crash). */
+void volvelle_set_env(const VolvelleEnv *env);
+const VolvelleEnv *volvelle_env(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* VOLVELLE_ENV_H */

@@ -1,0 +1,22 @@
+{
+  "name": "storage/DeleteKV",
+  "topic": "component",
+  "component": "storage/DeleteKV",
+  "cases": [
+    {
+      "name": "rejects an empty key",
+      "inputs": { "ns": "prefs", "key": "" },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "deleted": [] }
+    },
+    {
+      "name": "rejects a key with a separator",
+      "inputs": { "ns": "prefs", "key": "a/b" },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "deleted": [] }
+    },
+    {
+      "name": "rejects the parent-directory key",
+      "inputs": { "ns": "prefs", "key": ".." },
+      "expect": { "error": { "envelope": { "code": 2, "source": "storage" } }, "deleted": [] }
+    }
+  ]
+}

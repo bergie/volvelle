@@ -1,0 +1,30 @@
+/* Volvelle platform components — registration for the MicroFlo variant.
+ * SPDX-License-Identifier: EUPL-1.2
+ *
+ * Registers the volvelle-owned groups into a component registry, on top of
+ * the upstream pure set (MicroFlo's registerPureComponents: flow, logic,
+ * math, msg, format). Component ids and port contracts match the NoFlo
+ * variant (platform/web/noflo/components) per docs/components.md §1; both
+ * variants are pinned by the shared fbp-spec suites.
+ */
+#include "microflo/component.hpp"
+#include "storage.hpp"
+
+#include "components/components.hpp"
+
+bool registerVolvelleComponents(ComponentRegistry &registry)
+{
+	if (!registerPureComponents(registry)) {
+		return false;
+	}
+	const bool ok = registry.add(&Volvelle::Components::WriteKVMeta, []() -> Component * {
+		                       return new Volvelle::Components::WriteKV();
+	                       })
+	    && registry.add(&Volvelle::Components::ReadKVMeta, []() -> Component * {
+		           return new Volvelle::Components::ReadKV();
+	           })
+	    && registry.add(&Volvelle::Components::DeleteKVMeta, []() -> Component * {
+		           return new Volvelle::Components::DeleteKV();
+	           });
+	return ok;
+}
