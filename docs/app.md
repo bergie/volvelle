@@ -166,7 +166,7 @@ Utilities assemble their UI from small, zero-allocation Uxntal primitives using 
 
 ### 7.1 Metadata
 
-The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https://wiki.xxiivv.com/site/metadata.html), [manifest table](https://wiki.xxiivv.com/site/manifest.html)); register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes. The four strings are Title, Author, Date (`YYYY-MM-DD`), and Summary — this is the exact shape `../calculator` and `platform/web/js/rom-meta.js` consume. Bundle Kelvin degrees are declared in the bundle's signed manifest (`version=<degree>K`, `utility.md` §7.14), never inside these strings; the ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`:
+The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https://wiki.xxiivv.com/site/metadata.html), [manifest table](https://wiki.xxiivv.com/site/manifest.html)); register it as the **very first instruction** at `|0100` (`;meta #06 DEO2`, assembling to `a0 hb lb 80 06 37`), keeping the block under 256 bytes. The four strings are Title, Author, Date (`YYYY-MM-DD`), and Summary — this is the exact shape `../calculator` and `platform/web/js/rom-meta.js` consume. The ROM metadata carries three Kelvin degrees: the platform-compatibility degrees in fields `56`/`57`, and the utility's own bundle degree in field `58` (a `u16` Kelvin value, e.g. `0080` = `128K`; stock hosts ignore unknown tags). The signed manifest's `version=<degree>K` line (`utility.md` §7.14) is derived from field `58` of the assembled ROM, never maintained separately: the release tool decrements field `58` in `rom/main.tal`, reassembles, and reads the degree back out of the ROM — one source of truth, inside the signed artifact (§7.9):
 
 ```uxntal
 |0100
@@ -181,9 +181,10 @@ The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https
 	"bergie 00
 	"2026-11-29 00
 	"Multi-account 20 "Maildir 20 "& 20 "Winlink 00
-	03
+	04
 	56 0050  ( Varvara 80K )
 	57 0064  ( Volvelle platform 100K )
+	58 0080  ( utility bundle degree, 128K )
 	83 =appicon ( 24x24 2-tone icon )
 ```
 
@@ -260,13 +261,22 @@ Some applications have a natural terminal form — the text-centric managers esp
 * **Input:** bytes arrive via the Console vector with type `0x1` (raw mode is a host-wrapper concern, non-normative), argv via §7.6; escape sequences require a small decoder state machine. Terminal resize is a re-probe chord, never assumed.
 * **Shared contracts:** both front-ends read/write the same state files, `.snarf`, spool jobs, plumb targets, and deep-link keys; exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — the `$VISUAL` blocking-session path. Host-service absence degrades per §7.5 exactly as in the graphical front-end.
 
+### 7.9 Bundles, signing, and distribution
+
+* **The ROM file is pure bytecode, always.** Nothing is ever appended to a `.rom` — no host graph, no metadata block, no signature. A ROM ends at its last assembled byte. Loaders load the whole file into RAM at `0x0100` (boot loaders, the JS runtime, and `File`-device loaders inside ROMs such as desktop-environment launchers all read to end-of-file), so appended bytes would occupy RAM that the Varvara spec guarantees zero-initialized, and any in-file trailer would put untrusted-input parsing on every host's firmware. A stock emulator and a Volvelle host see exactly the same program bytes; the bundle's other files (graph, schemas, manifest) live beside the ROM, never inside it.
+* **Authenticity is external and algorithm-agnostic.** Releases carry a signed rngit release manifest — `author=`, `sig=`, `sig-algo=` ([factotum-like.md](factotum-like.md) §2.2) — covering `rom_sha256`, `graphs_sha256`, and `schemas_sha256` (`utility.md` §7.14). Verification is two plain-text checks: the manifest's signature (algorithm read from `sig-algo=`), then the payload hashes. Crypto never freezes into the ROM; post-quantum migration touches only hosts ([factotum-like.md](factotum-like.md) §1).
+* **Single-file transport envelope.** When a bundle must travel as one file — web download, USB sneakernet, mail attachment, rngit release artifact — it is a **deterministic ustar tar** of the bundle directory: sorted entries, zeroed mtime/uid/gid, no compression, no pax extensions. Identical bundles produce byte-identical archives; any tar extracts them; constrained hosts read them with a small ustar-subset reader. Over RRCP the payloads may equally travel individually, hash-addressed and bound by the same manifest. Extraction always yields the plain bundle layout, and the installed ROM is byte-identical to the released one.
+* **Display data is in-ROM.** Name, author, date, and description (metadata strings), the 24×24 icon (tag `83`), the platform degrees (`56`/`57`), and the menu manifest are ROM-owned (§7.1). Platform shells derive their non-Varvara assets — PWA icons, macOS iconsets — from the ROM's icon and the user theme at packaging time; icon files are never bundle inputs, so no derived copy can drift from the signed ROM.
+
 ## 8. Authoring and tooling discipline
 
 - **Keep `.tal` modules under ~200 lines**, separating `screens/`, `lib/`, and model logic via `~include`.
 - **Budget the `64 KB` address space.** Plan static allocations before adding atlases and buffers: a full 256-glyph `8x16` atlas costs ~`4 KB` (the shipped ones stay far below it: dense ASCII plus the Nordic section is `~1.9 KB` at `8x16`, `~1 KB` at `8x8`, `~5.4 KB` at `16x24`), the `.snarf` buffer is `4096` bytes, and every bounded text/list buffer should stay ≤ `2 KB`. Keep total static buffers under ~`12 KB` beyond code so ROMs remain small and auditably static (HIG §7.5).
 - **Declare Forth-style stack signatures** `( before -- after )` on every routine.
+- **Assemble with [Drifblim](https://wiki.xxiivv.com/site/drifblim.html)**, the 100r assembler ROM — vendored as data in the repository's `vendor/`, never built from source (the 100r archive is the provenance source; see `proposals.md` P5). Being a Varvara ROM itself, the same assembler runs identically on every host — desktop, CI, and on the device — so a ROM's build needs nothing but a VM, anywhere. Where Drifblim's `~include` handling differs from `uxnasm`'s, resolve the include tree through a deterministic flatten step in the build script (the `edit` repository's `scripts/drif-flatten.mjs` is the reference pattern). CI may cross-check assembled bytes against the reference `uxnasm.c` to catch assembler drift.
 - **Generate `.uf1` fonts and `.icn` sprites externally** via deterministic scripts in `scripts/`.
 - **Verify non-UI logic headless via TAP** (`ok` / `not ok` to Console `0x18`, exit via `0x0f`) under `uxncli`.
+- **Follow the canonical source tree** (`utility.md` §6.5): sources under `rom/` (`main.tal`, `screens/`, `lib/`), with `graphs/`, `schemas/`, `test/`, and `vendor/` at the repository root. Keep the entry point and its whole `~include` tree under one `rom/` root so include resolution is identical across assemblers (divergent layouts have forced include-tree flattening in practice). A utility's own repository commits the assembled `<utility-id>.rom` + `.sym` beside the sources (`utility.md` §6.5, verified by a build-reproducibility test); apps developed inside the Volvelle platform repository (`apps/<slug>/`) use the same `rom/` source shape, but their assembled ROMs are untracked build artifacts — the platform repository tracks no ROM copies, it assembles from source or fetches signed releases through the central app registry, whose `source` field names the entry `.tal` path.
 
 ## 9. Testing checklist
 
@@ -279,7 +289,8 @@ Some applications have a natural terminal form — the text-centric managers esp
 - [ ] `Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next` (proportional width-table wrap), and `Ceva` banners render without clipping
 - [ ] Nordic letters render from the shared atlases (e.g. a list row showing `Lille ø`), and unsupported Latin-1 falls back to `?`
 - [ ] Standalone boot in bare `uxnemu` / `uxncli` with no `spool/ctl` or `factotum/` present, every capability-gated feature visibly unavailable (badges, disabled verbs) rather than breaking, and capability loss while running transitioning cleanly per §7.5
-- [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`) — the bundle Kelvin degree lives in the signed manifest, not the metadata strings
+- [ ] Metadata block at `|0100` includes Varvara `80K` (`56`), Volvelle `100K` (`57`), the utility bundle degree (`58`), the four identity strings, and 24x24 icon (`83`) — the signed manifest's `version=` line matches field `58` of the assembled ROM (§7.1)
+- [ ] The `.rom` contains only assembled bytecode — no appended graph, metadata, or signature bytes (§7.9); metadata and icon are discoverable by a stock host per §7.1
 - [ ] (direct-networking apps only) Console transport request: connect/close via `addr`/`mode`/`exec`, `type` byte ignored, `[ OFFLINE ]` on dead status bytes, standalone fallback when the extension is absent, request string built from user configuration only
 - [ ] Suspend/kill-and-relaunch restores view, selection, scroll, zoom, and entered fields; absent, corrupt, or stale-format state files fall back to defaults without wedging the boot
 - [ ] Escape hatch (`New` / `Home` / `Clear`-style) returns UI state to first-launch defaults in one action, resets state only, and never deletes user data

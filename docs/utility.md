@@ -10,11 +10,11 @@ A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI),
 Specifications, the Volvelle platform component set, and utility bundles use **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything deliberately starts — and stays — at a somewhat high temperature: degrees are provisional while unreleased, specifications change in place at their current temperature, and only a released, battle-tested degree is immutable.
 - **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is released, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
 - **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
-- **Utilities:** Start at `128K` and count down in integer Kelvin degrees, declared in the signed manifest's `version=<degree>K` line (ROM metadata carries only the platform-compatibility degrees in fields `56`/`57`), staying strictly warmer than the current Volvelle platform degree until both reach `0K` together.
+- **Utilities:** Start at `128K` and count down in integer Kelvin degrees, carried in ROM metadata field `58` (a `u16` Kelvin value, `app.md` §7.1) and mirrored in the signed manifest's `version=<degree>K` line, which is derived from field `58` of the assembled ROM; staying strictly warmer than the current Volvelle platform degree (`57`) until both reach `0K` together.
 
 Related context documents, to load alongside this one:
 
-- `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme command bars; the host-level `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `83`, `a0`); plain-text storage rules; and its testing checklist.
+- `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme command bars; the host-level `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `58`, `83`, `a0`); plain-text storage rules; and its testing checklist.
 - `varvara.md`: Varvara device reference (`80K`) in the Volvelle agent context library (`~/.pi/agent/context/`), synthesized from the wiki spec for offline use (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)).
 - `factotum-like.md`: The Factotum Spec — Varvara Factotum & Multi-Principal Capability Specification (`100K` / A35).
 - `components.md`: The Platform Component Set & RRCP Spool Specification (`100K`): audited platform component set, exact MicroFlo/NoFlo port types, RRCP spool components, Factotum components, and Reticulum verb components.
@@ -53,7 +53,7 @@ Follow this order. Keep the person's attention on the problem.
 ## 4 Glossary
 
 - **Utility**: one app, one repository. Ships as a bundle.
-- **Bundle**: the installable unit: ROM (`.tal` source and assembled `.rom`), graph JSON, schemas, manifest, README. Pure data: installs without a reflash or build on the target.
+- **Bundle**: the installable unit: ROM (`.tal` source and assembled `.rom`), graph JSON, schemas, manifest, README, CHANGELOG. Pure data: installs without a reflash or build on the target; when transported as a single file, a deterministic ustar tar (`app.md` §7.9).
 - **ROM**: the Uxn/Varvara program that is the UI: screen, keyboard, UI state, per-view Acme command bars, `.snarf` clipboard, and direct plain-text file / Maildir I/O. No network or heavy transformation logic.
 - **Working directory (app root)**: the ROM's Varvara File device root. Holds app-owned plain-text files/Maildirs, `spool/`, `blobs/`, optional `factotum/`, and `.snarf`; hosts also surface the user's single home `.theme` here so ROMs load it by its literal name (`app.md` §5.2, `lib/theme.tal`).
 - **Spool (`spool/`)**: the RRCP-backed asynchronous job and notice queue (`spool/out/`, `spool/in/`, and read-only `spool/ctl`) bridging the ROM to local host graphs and remote companions (§7.6).
@@ -130,6 +130,7 @@ Both `.tal` source and assembled `.rom` are committed (A21), verified by a build
 my-utility/
 ├── README.md              # problem, capability profile, standalone vs hosted behaviour,
 │                          # directory layout, spool table, Acme tag defaults & key map
+├── CHANGELOG.md           # Keep a Changelog: `## [Unreleased]` and `## [<degree>K] - <date>` sections
 ├── AGENTS.md              # tells LLM agents to follow pinned specs (100K)
 ├── SPEC_VERSION           # "100K"
 ├── LICENSE                # EUPL-1.2 (A8)
@@ -178,7 +179,7 @@ my-utility/
 
 ### 6.8 README and AGENTS requirements
 
-The bundle is designed for disassembly: source, assembled ROM and symbols, graphs, schemas, and this README ship together so a user can understand, repair, or extend the utility without its author online — off-grid, there is no tech support.
+The bundle is designed for disassembly: source, assembled ROM and symbols, graphs, schemas, the CHANGELOG, and this README ship together so a user can understand, repair, or extend the utility without its author online — off-grid, there is no tech support.
 
 `README.md` MUST contain: problem statement; ROM category (information / manipulation / communication, HIG §1.3); capability profile (standalone vs. Factotum vs. host/companion adapters); run instructions (bare `uxnemu`, desktop/mobile, companion pairing); working directory layout; spool table; default per-view Acme command bars and key map; Factotum `needs=` line; Assumptions, Deviations, and Platform requests; target platform degree (`100K`); and vendoring instructions.
 
@@ -394,7 +395,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 - [ ] `npm run check` passes with no `any` outside vendored boundaries.
 - [ ] `npm test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
-- [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), the four identity strings, and 24x24 icon (`83`); the bundle Kelvin degree is declared in the signed manifest's `version=` line.
+- [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), the utility bundle degree (`58`), the four identity strings, and 24x24 icon (`83`); the signed manifest's `version=` line matches field `58` of the assembled ROM.
 - [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, no persistent app chrome), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
