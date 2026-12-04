@@ -152,7 +152,7 @@ try {
 		// form routes through the LS default handler (claimed at first launch)
 		let logged = false, launched = false
 		for (let attempt = 0; attempt < 4; attempt++) {
-			spawnSync('open', ['volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
+			spawnSync('open', ['-g', 'volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
 			for (let i = 0; i < 60 && !(logged && launched); i++) {
 				try {
 					logged ||= existsSync(join(root, 'apps/hello/open.log')) && readFileSync(join(root, 'apps/hello/open.log'), 'utf8') === 'path: notes/todo.md\n'

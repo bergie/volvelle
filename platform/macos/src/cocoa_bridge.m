@@ -210,10 +210,14 @@ cocoa_pump_apple_events(void)
 	   events through NSAppleEventManager; SDL3's event pump doesn't */
 	[[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
 		beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
-	/* Launch Services activation (open volvelle://... in tests) orders
-	   windows front even for accessory apps — put them back away */
+	/* Launch Services activation (open volvelle://... in tests) makes the
+	   accessory app active — which steals the user's keyboard focus — and
+	   orders windows front. Give focus back and put windows away. */
 	if (hiddenMode) {
 		hideWindows();
+		if ([NSApp isActive]) {
+			[NSApp hide:NSApp];
+		}
 	}
 }
 
