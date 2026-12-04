@@ -153,22 +153,22 @@ try {
 			spawnSync('open', ['volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
 			for (let i = 0; i < 60 && !(logged && launched); i++) {
 				try {
-					logged ||= readFileSync(join(root, 'open.log'), 'utf8') === 'path: notes/todo.md\n'
-					launched ||= existsSync(join(root, 'launched.txt'))
+					logged ||= existsSync(join(root, 'apps/hello/open.log')) && readFileSync(join(root, 'apps/hello/open.log'), 'utf8') === 'path: notes/todo.md\n'
+					launched ||= existsSync(join(root, 'apps/hello/launched.txt'))
 				} catch { /* not yet */ }
 				if (!(logged && launched)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
 			}
 			if (logged && launched) break
 		}
 		check('deep link translated into the open request', logged)
-		check('deep link target booted (app ran)', launched)
+		check('deep link target booted (app ran, marker in its root)', launched)
 		check('ctx published for the app', readFileSync(join(root, 'status.txt'), 'utf8') === 'ctx:hello\n')
 		// .rom document open through Launch Services
-		rmSync(join(root, 'launched.txt'), { force: true })
+		rmSync(join(root, 'apps/hello/launched.txt'), { force: true })
 		spawnSync('open', ['-a', app, join(root, 'apps/hello.rom')], { encoding: 'utf8' })
 		let docOpen = false
 		for (let i = 0; i < 40 && !docOpen; i++) {
-			docOpen = existsSync(join(root, 'launched.txt'))
+			docOpen = existsSync(join(root, 'apps/hello/launched.txt'))
 			if (!docOpen) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
 		}
 		check('.rom document open launches the ROM', docOpen)
@@ -181,7 +181,7 @@ try {
 		const extDir = join(root, 'ext')
 		mkdirSync(extDir, { recursive: true })
 		copyFileSync(join(platformDir, 'build/hello.rom'), join(extDir, 'world.rom'))
-		rmSync(join(root, 'launched.txt'), { force: true })
+		rmSync(join(root, 'apps/hello/launched.txt'), { force: true })
 		rmSync(join(root, 'status.txt'), { force: true }) /* fresh readiness signal */
 		rmSync(join(root, 'volvelle-debug.log'), { force: true })
 		const relaunch = spawnSync('open', ['-n', '-a', app, '--args',
@@ -208,7 +208,7 @@ try {
 				'--data-root', root], { encoding: 'utf8' })
 			for (let j = 0; j < 60 && !(installed && worldRan); j++) {
 				installed ||= existsSync(join(root, 'apps/world/world.rom'))
-				worldRan ||= existsSync(join(root, 'launched.txt'))
+				worldRan ||= existsSync(join(root, 'apps/world/launched.txt'))
 				if (!(installed && worldRan)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
 			}
 			check('external ROM installed into the app tree', installed)

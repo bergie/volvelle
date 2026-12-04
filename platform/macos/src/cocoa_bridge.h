@@ -23,6 +23,14 @@ int cocoa_init(void);
 /* Chains the open-handling delegate onto SDL's; call after SDL_Init. */
 void cocoa_install_delegate(void);
 
+/* Re-registers the kAEGetURL handler after SDL3AppDelegate's lazy
+   registration replaces ours — call from the first pump_events. */
+void cocoa_reinstall_url_handler(void);
+
+/* Drains the Apple event queue through the NSApplication run loop —
+   SDL3's event pump doesn't dispatch Apple events. */
+void cocoa_pump_apple_events(void);
+
 /* Test-mode: with the window hidden, also keep the app out of the
    foreground (no Dock icon steal, no focus grab). Real launches stay
    foregrounded. Call right after cocoa_init. */

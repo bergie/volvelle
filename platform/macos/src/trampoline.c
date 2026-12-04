@@ -260,6 +260,8 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 	struct dirent *de;
 	char regpath[1100], apps_home[1100], bin_home[1100];
 	char oldreg[64][1100];
+	char seen[128][64];
+	int nseen = 0;
 	int nold = 0, changed = 0;
 	FILE *reg;
 	const char *h = getenv("HOME") ? getenv("HOME") : "/tmp";
@@ -354,6 +356,14 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 				char shim[1200];
 				snprintf(shim, sizeof shim, "%s/%s", bin_home, id);
 				write_shim(shim, cli);
+			}
+			/* skip if the id was already indexed this pass */
+			{
+				int dup = 0, si;
+				for(si = 0; si < nseen; si++)
+					if(!strcmp(seen[si], id)) { dup = 1; break; }
+				if(dup) continue;
+				if(nseen < 128) snprintf(seen[nseen++], 64, "%s", id);
 			}
 			fprintf(reg, "%s %ld %ld\n", id, (long)st.st_mtime, (long)st.st_size);
 		}

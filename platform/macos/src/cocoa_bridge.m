@@ -156,23 +156,48 @@ void
 cocoa_install_delegate(void)
 {
 	static int installed;
-	if(installed || !NSApp || !NSApp.delegate) return;
+	if(installed || !NSApp) return;
 	installed = 1;
 	/* SDL registers kAEOpenDocuments itself (surfaced as SDL_DROPFILE);
 	   nobody claims kAEGetURL, and registering before SDL_Init gets
 	   clobbered when NSApp installs its own internal Apple-event
 	   handlers — so claim it here, after SDL_Init but before the runloop
-	   pumps (launch-time deep links are caught too). */
+	   pumps (launch-time deep links are caught too). This does NOT need
+	   the app delegate — NSAppleEventManager is independent. */
 	[[NSAppleEventManager sharedAppleEventManager]
 		setEventHandler:OCURLHandler.sharedHandler
 		andSelector:@selector(getURL:withReplyEvent:)
 		forEventClass:kInternetEventClass
 		andEventID:kAEGetURL];
+	/* forward openFile/openURLs delegate callbacks too — only if SDL
+	   set a delegate for us to chain onto */
 	{
-		VolvelleForwardDelegate *d = [VolvelleForwardDelegate new];
-		d.previous = NSApp.delegate;
-		[NSApp setDelegate:(id<NSApplicationDelegate>)d];
+		id prev = NSApp.delegate;
+		if(prev) {
+			VolvelleForwardDelegate *d = [VolvelleForwardDelegate new];
+			d.previous = prev;
+			[NSApp setDelegate:(id<NSApplicationDelegate>)d];
+		}
 	}
+}
+
+void
+cocoa_reinstall_url_handler(void)
+{
+	[[NSAppleEventManager sharedAppleEventManager]
+		setEventHandler:OCURLHandler.sharedHandler
+		andSelector:@selector(getURL:withReplyEvent:)
+		forEventClass:kInternetEventClass
+		andEventID:kAEGetURL];
+}
+
+void
+cocoa_pump_apple_events(void)
+{
+	/* drain the Apple event queue: the run loop dispatches queued Apple
+	   events through NSAppleEventManager; SDL3's event pump doesn't */
+	[[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+		beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
 }
 
 void

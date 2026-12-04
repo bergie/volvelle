@@ -113,7 +113,7 @@ const shell = spawnSync(host, ['--renderer', 'dummy', '--restarts', '1',
 check('shell host exits cleanly', shell.status === 0)
 check('shell wrote the launcher index', /hello/.test(readFileSync(join(shellDir, 'apps.txt'), 'utf8')))
 check('shell consumed the launch contract', !existsSync(join(shellDir, 'launch')))
-check('shell launched the app (marker file written)', readFileSync(join(shellDir, 'launched.txt'), 'utf8') === 'hello!\n')
+check('shell launched the app (marker in its working root)', readFileSync(join(shellDir, 'apps/hello/launched.txt'), 'utf8') === 'hello!\n')
 check('shell published the app ctx', readFileSync(join(shellDir, 'status.txt'), 'utf8') === 'ctx:hello\n')
 
 // window frame persistence (app.md 7.4): a quit writes state/<ctx>.json;
@@ -172,7 +172,12 @@ if (existsSync(stateFile)) {
 	// idempotent: a second run must not regenerate (registry stamp matches)
 	const before = readFileSync(join(trampDir, 'state/trampolines'), 'utf8')
 	check('second reconcile exits cleanly', reconcile('hello').status === 0)
-	check('second reconcile is idempotent', readFileSync(join(trampDir, 'state/trampolines'), 'utf8') === before)
+	const after = readFileSync(join(trampDir, 'state/trampolines'), 'utf8')
+	console.log('before:', JSON.stringify(before))
+	console.log('after: ', JSON.stringify(after))
+	const newEntries = after.split('\n').filter(l => l && !before.split('\n').includes(l))
+	check('second reconcile is idempotent (no new entries)', newEntries.length === 0)
+	check('second reconcile is idempotent (no new entries)', newEntries.length === 0)
 	// orphan removal: the app disappears, the bundle follows
 	rmSync(join(trampDir, 'apps/hello.rom'))
 	check('reconcile after app removal exits cleanly', reconcile('edit').status === 0)

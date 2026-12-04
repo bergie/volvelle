@@ -74,6 +74,7 @@ static int install_auto;
 static int debug_log;
 static void dbglog(const char *fmt, ...);
 static void apply_icon(void);
+static void pump_theme_into(const char *dir);
 
 /* shell layout */
 static int shell_w = SHELL_W, shell_h = SHELL_H;
@@ -216,6 +217,18 @@ boot_vm2(const char *rom_path, const char *ctx)
 			return;
 		}
 	}
+	/* per-app working root (app.md §5.1): the launcher stays at the data
+	   root (it holds the M1 index contract); installed apps get their own
+	   apps/<id>/ root so their state never collides */
+	if(!strcmp(ctx, "launcher"))
+		core_set_file_root(NULL);
+	else {
+		char approot[1100];
+		snprintf(approot, sizeof approot, "apps/%s", ctx);
+		mkdir("apps", 0755);
+		mkdir(approot, 0755);
+		core_set_file_root(approot);
+	}
 	screen_width = screen_height = 0;
 	screen_resize(APP_W, app_viewport_height());
 	uxn_eval(0x100);
@@ -226,6 +239,11 @@ boot_vm2(const char *rom_path, const char *ctx)
 	stdin_done = 0;
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
+	{
+		char root[1100];
+		snprintf(root, sizeof root, "apps/%s", ctx);
+		pump_theme_into(root);
+	}
 	dbglog("boot_vm2 rom=%s ctx=%s halt=%d", rom_path, ctx, dev[0x0f]);
 	apply_icon();
 	if(bundle_mode) {
@@ -439,24 +457,31 @@ seed_apps(void)
    working directory); without one, the HIG Day/Night fallback follows
    the system appearance. */
 static void
-pump_theme(void)
+pump_theme_into(const char *dir)
 {
-	char home[1100];
+	char home[1100], dst[1100];
 	FILE *in, *out;
 	unsigned char b[6];
 	struct stat st;
 	if(!getenv("HOME")) return;
 	snprintf(home, sizeof home, "%s/.theme", getenv("HOME"));
 	if(stat(home, &st) != 0 || st.st_size != 6) return;
+	snprintf(dst, sizeof dst, "%s/.theme", dir);
 	in = fopen(home, "rb");
 	if(!in) return;
-	out = fopen(".theme", "wb");
+	out = fopen(dst, "wb");
 	if(out && fread(b, 1, 6, in) == 6) {
 		fwrite(b, 1, 6, out);
 		owns_theme = 0; /* the user owns the theme now */
 	}
 	if(out) fclose(out);
 	fclose(in);
+}
+
+static void
+pump_theme(void)
+{
+	pump_theme_into(".");
 }
 
 static void
@@ -510,7 +535,9 @@ pump_opens(void)
 			slash2 = strchr(slash + 6, '/');
 			snprintf(query, sizeof query, "%s", slash + 6);
 			if(slash2) query[slash2 - slash - 6] = 0;
-			tmp = fopen("open.tmp", "w");
+			char openpath[1100];
+			snprintf(openpath, sizeof openpath, "apps/%s/open.tmp", slug);
+			tmp = fopen(openpath, "w");
 			if(!tmp) continue;
 			{
 				char *tok, *q = query, *save = NULL;
@@ -534,8 +561,12 @@ pump_opens(void)
 				}
 			}
 			fclose(tmp);
-			if(rename("open.tmp", "open") != 0)
-				fprintf(stderr, "volvelle-host: could not publish open request\n");
+			{
+				char finalpath[1100];
+				snprintf(finalpath, sizeof finalpath, "apps/%s/open", slug);
+				if(rename(openpath, finalpath) != 0)
+					fprintf(stderr, "volvelle-host: could not publish open request\n");
+			}
 			{
 				char path[1024];
 				if(resolve_app(slug, path, sizeof path))
@@ -761,6 +792,15 @@ layout_vm(int width, int height)
 static int
 pump_events(void)
 {
+	static int url_handler_registered;
+	if(!url_handler_registered) {
+		url_handler_registered = 1;
+		/* SDL3AppDelegate registers its own kAEGetURL handler lazily during
+		   the first event pump, replacing our registration from
+		   cocoa_install_delegate — re-register AFTER SDL3's to win */
+		cocoa_reinstall_url_handler();
+	}
+	cocoa_pump_apple_events();
 	SDL_Event event;
 	while(SDL_PollEvent(&event)) {
 		if(event.type == SDL_QUIT) return 0;
@@ -772,6 +812,13 @@ pump_events(void)
 			char dropped[1024];
 			snprintf(dropped, sizeof dropped, "%s", event.drop.file);
 			SDL_free(event.drop.file);
+			cocoa_queue_rom(dropped);
+		}
+		else if(event.type == SDL_DROPTEXT && event.drop.file) {
+			char dropped[1024];
+			snprintf(dropped, sizeof dropped, "%s", event.drop.file);
+			SDL_free(event.drop.file);
+			fprintf(stderr, "[sdl3] DROPTEXT received: %s\n", dropped);
 			cocoa_queue_rom(dropped);
 		}
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {

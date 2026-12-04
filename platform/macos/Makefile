@@ -154,7 +154,7 @@ test: all
 		echo "FAIL host-marker"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/shell/apps; \
-	if (cd $(BUILD)/t/shell && rm -f launched.txt launch && cp ../../hello.rom apps/hello.rom && printf hello > launch && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell && [ "`cat launched.txt`" = hello! ] && [ ! -f launch ] && grep -q hello apps.txt ); then \
+	if (cd $(BUILD)/t/shell && rm -f launched.txt launch && cp ../../hello.rom apps/hello.rom && printf hello > launch && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell && [ "`cat apps/hello/launched.txt`" = hello! ] && [ ! -f launch ] && grep -q hello apps.txt ); then \
 		echo "PASS host-shell"; \
 	else \
 		echo "FAIL host-shell"; exit 1; \

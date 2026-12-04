@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 500
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 
 #ifndef VOLVELLE_NO_AUDIO
@@ -819,6 +820,7 @@ typedef struct {
 		DIR *dir;
 	} h;
 	char *filepath;
+	char *alloc; /* heap path composed with the instance root */
 	enum { IDLE,
 		FILE_READ,
 		FILE_WRITE,
@@ -827,6 +829,24 @@ typedef struct {
 } UxnFile;
 
 static UxnFile ufs[2];
+static char *file_root; /* this instance's working root (NULL = the cwd) */
+
+/* Per-instance File device root (app.md §5.1: every ROM sees only its own
+   working root). Relative paths resolve against it; absolute paths pass
+   through. Call before the ROM boots. */
+void
+core_set_file_root(const char *root)
+{
+	char *copy;
+	if(!root) {
+		file_root = NULL;
+		return;
+	}
+	copy = malloc(strlen(root) + 1);
+	if(!copy) return;
+	strcpy(copy, root);
+	file_root = copy;
+}
 
 static inline unsigned int
 put_text(Uint8 *dest, unsigned int *length, const char *text)
@@ -960,6 +980,9 @@ file_reset(unsigned int id)
 	case DIR_READ: closedir(ufs[id].h.dir); break;
 	default: break;
 	}
+	/* the alloc is freed by the next file_init — file_reset may run
+	   between the name write and the fopen, and the filepath still
+	   points at the composed path */
 	ufs[id].state = IDLE;
 }
 
@@ -975,8 +998,12 @@ file_open(unsigned int id, unsigned int want_write, Uint8 flags)
 		file_write_dir(u->filepath);
 		if(is_dir_path(u->filepath)) {
 			u->state = is_dir_real(u->filepath) ? DIR_WRITE : IDLE;
-		} else if((u->h.f = fopen(u->filepath, (flags & 0x01) ? "ab" : "wb"))) {
-			u->state = FILE_WRITE;
+		} else {
+			u->h.f = fopen(u->filepath, (flags & 0x01) ? "ab" : "wb");
+			if(getenv("VOLVELLE_DEBUG"))
+				fprintf(stderr, "[file_open] fopen(%s) = %p\n", u->filepath, (void *)u->h.f);
+			if(u->h.f)
+				u->state = FILE_WRITE;
 		}
 	} else {
 		if(u->state == FILE_READ || u->state == DIR_READ)
@@ -996,7 +1023,23 @@ static unsigned int
 file_init(unsigned int id, Uint16 addr)
 {
 	file_reset(id);
-	ufs[id].filepath = (char *)&ram[addr];
+	/* relative paths resolve against the instance root (app.md §5.1) */
+	if(ufs[id].alloc) {
+		free(ufs[id].alloc);
+		ufs[id].alloc = NULL;
+	}
+	if(file_root && ram[addr] != '/') {
+		size_t rl = strlen(file_root), nl = strlen((char *)&ram[addr]);
+		ufs[id].alloc = malloc(rl + 1 + nl + 1);
+		if(ufs[id].alloc) {
+			memcpy(ufs[id].alloc, file_root, rl);
+			ufs[id].alloc[rl] = '/';
+			memcpy(ufs[id].alloc + rl + 1, &ram[addr], nl + 1);
+			ufs[id].filepath = ufs[id].alloc;
+		} else
+			ufs[id].filepath = (char *)&ram[addr];
+	} else
+		ufs[id].filepath = (char *)&ram[addr];
 	return 0;
 }
 

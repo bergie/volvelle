@@ -46,6 +46,10 @@ void system_meta_parse(void);
    the path, then full-reboots to load it). Copies the path. */
 void core_set_boot_path(const char *rom_path);
 
+/* Per-instance File device working root (app.md §5.1): relative paths
+   resolve against it. Call before the ROM boots; NULL restores the cwd. */
+void core_set_file_root(const char *root);
+
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);
 
