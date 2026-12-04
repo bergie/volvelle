@@ -87,3 +87,125 @@ Scope, when adopted:
 * **Reticulum dependency:** RNS link cryptography is upstream's to evolve; Volvelle binds to whatever suites Reticulum ships via new registry protos, never by redefining `lxmf-paper` or `dacar`.
 
 Nothing here is buildable yet: concrete parameter sets, proto names, and hybrid verification ordering land when Reticulum's post-quantum direction and the CNSA 2.0 selections stabilize. The day-one guarantee — algorithm IDs in every crypto-bearing format, agility host-side — is already in the specifications.
+
+## P5 — Host tools as ROMs: `drifblim.rom`, `meta.rom`, device conformance corpus
+
+*Owning specifications: `platform_web.md` (assembly, PWA generation), `platform_macos.md` (metadata & trampolines), `launcher.md` §4.2.1 (M1 web-host contract), `app.md` §7.6 (argv). Status: proposed, unimplemented — nothing depends on this text yet.*
+
+Motivation: the platform's cross-platform guarantees are currently paid for in per-platform code duplication:
+
+* **Metadata parsing exists in three copies** — `platform/web/js/rom-meta.js` (header check, four-string block, `56`/`57`/`83` fields, manifest-table decode, consumed by the shell, the PWA generator, and tests), the planned `rom_meta.c` on macOS (`platform_macos.md`: tag `83` → `.icns`, trampoline generation), and the launcher's M1 delegation (`launcher.md` §4.2.1: the host extracts `apps.meta` because the ROM cannot yet parse sibling ROMs). Every future platform — the T-Deck launcher, the eventual app-installer ROM, Android — adds another.
+* **uxnasm is vendored twice** — `platform/web/vendor/uxnasm/uxnasm.c` (compiled to WASM through an emscripten step for `tools/assemble.mjs`) and `platform/macos/vendor/uxnasm/uxnasm.c` (needs `-fno-strict-aliasing`, per the macOS Makefile comment). Two build paths, one known UB, zero shared tests.
+* **Device semantics are tested per platform** — `file-device.js`'s semantics (directory listing format, right-aligned hex stat, append, sandbox escape rules) live in JS tests today; macOS must re-test the same behavior in C once its File device exists.
+
+The principle behind this proposal is the one Volvelle already stands on: a Volvelle host is a Varvara VM plus storage plus transports (`utility.md` §7.1) — so anything expressible as a ROM runs identically on every host. The pi-uxn precedent proves the pattern in practice: its assembler frontend is a wrapper around a vendored `drifblim.rom`, not a ported `uxnasm`. Three host tools follow from it:
+
+### 5.1 In-ROM metadata library (`lib/meta.tal`)
+
+A shared uxntal library that parses ROM metadata *bytes* (the header signature `a0 hb lb 80 06 37` is the first instruction at `|0100`; the block is version byte, four NUL-terminated strings, tagged short fields), exposing:
+
+* metadata lookup: name/author/date/summary strings (including the Hundred-Rabbits single-string packing the JS copy already handles), degree fields `56`/`57`, icon field `83`;
+* a 24×24 `.chr` icon render routine into a screen or off-screen buffer (the same pixels `generate-pwa.mjs` and `rom_meta.c` decode today);
+* optionally, manifest-table iteration (the `[mod][key][routine][label]` layout pinned in `hig.md` §8.1) for binding listings.
+
+Consumers: the launcher ROM (which then reads `sys/app/<slug>/<slug>.rom` directly instead of the M1 host-fed `apps.meta`, retiring `launcher.md` §4.2.1 when the system-tree host lands — `apps/launcher/lib/meta.tal` currently parses only the host-written TSV), the future app-installer ROM (shows name/summary/icon for an arriving ROM before install), and any ROM that lists or inspects other ROMs. The library is exactly the duplication-proof core: the host tool in 5.2 and every ROM consumer share one parsing implementation.
+
+### 5.2 `meta.rom` — metadata → ndb on Console, icon → PBM
+
+A headless tool ROM (pi-uxn-style: Console-driven, no Screen) that wraps 5.1 for hosts and build scripts. Proposed argv grammar (`app.md` §7.6):
+
+```
+meta.rom info <rom>...      ( print ndb metadata lines to Console )
+meta.rom icon <rom> <out>   ( render the tag-83 icon to <out> as Netpbm P4 PBM )
+```
+
+Output shape for `info` (ndb, mirroring the signed-manifest vocabulary):
+
+```
+name=Calculator
+author=bergie
+date=2025-11-28
+summary=Thermal tape calculator
+varvara=80K volvelle=100K
+binding=main alt+e app/edit Edit
+```
+
+Contracts and consumers:
+
+* `platform/web/tools/generate-pwa.mjs` runs `meta.rom info`/`icon` on the vendored headless uxn5 VM in Node (the same way `tools/assemble.mjs` already runs vendored uxnasm) and renders the returned PBM into its two SVGs. The SVG/Maskable *container wrapping* stays native — only the pixel-level decode/render becomes shared.
+* `platform/macos`'s `rom_meta.c` replacement runs `meta.rom` on `volvelle-cli`-class headless VMs and wraps the PBM into multi-resolution `.icns`; the macOS tag-83 pixel-parity test becomes PBM parity against one ROM.
+* The launcher and any future installer/spool-browser ROMs use the library directly (5.1) — no subprocess, no Console round-tray.
+
+### 5.3 `drifblim.rom` — the assembler, vendored as data
+
+Replace both vendored `uxnasm` copies with the upstream 100r [Drifblim](https://wiki.xxiivv.com/site/drifblim.html) ROM, vendored exactly as pi-uxn does it: checked into the repository as plain data, refreshed by a script that downloads from the 100r prebuilt archive and validates the Varvara metadata header before atomically replacing the vendored copy. Consequences:
+
+* `tools/assemble.mjs` loses its emscripten/WASM build step (it runs the ROM on the vendored VM); the macOS Makefile drops its uxnasm target and its `-fno-strict-aliasing` workaround.
+* One assembler binary (a ROM) serves every present and future platform; assembling is by definition available wherever a Volvelle host runs.
+* Known tradeoffs, accepted: error reporting is weaker than `uxnasm.c`'s (Console text vs. structured exits — build scripts keep assembling until first error), and the ROM itself is bootstrap data that must be vendored, never built (the 100r archive is the provenance source; a CI cross-check of assembled bytes against the reference `uxnasm.c` catches drift).
+
+### 5.4 `devices.test.rom` — device conformance corpus
+
+A shared test ROM corpus (assembled from `lib/` sources with `tap.tal` assertions over the AgentTest device `0xd0`) exercising the semantics every host must match: the File device behaviors pinned in `file-device.js` (directory listing format, right-aligned hex stat, append-on-write, path sandboxing, `mkdir -p`, remove), Controller key/button/modifier bits, Console transport status bytes (`0x15`/`0x16`), and the `app.md` §7.5 degradation ladder (missing `spool/ctl`, `factotum/`, `sys/` — features visibly unavailable, never broken). Each platform's own test suite shrinks to *running the corpus* (`volvelle-run` headlessly on macOS, `browser.test.mjs` on the web, the firmware VM on T-Deck) instead of re-implementing the assertions per language.
+
+### Caveats
+
+* **Bootstrap and trust:** tool ROMs are vendored as data, never built from source; their provenance is the 100r archive (drifblim) and this repository (meta.rom, the corpus). They are ordinary files under the same no-gatekeeper rules as apps.
+* **Corpus portability:** every corpus ROM must run on bare `uxnemu` (tap.tal already falls back to plain TAP on Console when the AgentTest device is absent), so the corpus doubles as an upstream-compatibility check.
+* **ROM-level icon rendering** costs a few hundred bytes in the library; acceptable under the `app.md` §7.6 static-buffer discipline (the 144-byte `.chr` input and a 72-byte 1-bit PBM row buffer are trivial against the ~12 KB budget).
+
+## P6 — Graph-maintained `spool/ctl` (`mailbox/Advertise`)
+
+*Owning specifications: `components.md` §4 (mailbox/* components), `utility.md` §7.5 (adapters), §7.6 (spool conventions). Status: proposed, unimplemented — `platform/web/js/host-graph.js` currently hardcodes the behavior in JS.*
+
+Motivation: `utility.md` §7.5 defines `rrcp-spool` as a named adapter — watch `spool/out/`, deliver to `spool/in/`, maintain `spool/ctl` — with three per-platform implementations (Node `fs`, firmware FS/RAM overlay, browser VFS). The web shell already implements the ctl-maintenance half in JS (`host-graph.js`: `collectRoutes`, `writeSpoolCtl`, `removeSpoolCtl`), and macOS would re-implement it in C. But the logic needs only the `FsPort` a host graph already has: it is graph-shaped, and belongs in the graph layer so that booting `graphs/host.json` (or `device.json` on MicroFlo) serves `spool/ctl` on every platform by construction.
+
+Proposed component (additions to the `components.md` §4 audited set):
+
+| Component | (latch) Inports | (trigger) Inports | Outports | Action |
+|---|---|---|---|---|
+| mailbox/Advertise | status (Str, def "local"), states (Bytes MsgPack map route→state, def {}) | scan (Bang) | ctl (Bytes — the rendered file content), error (Bytes) | Walks the `spool/out/**` route tree via the component environment's `FsPort`, collects routes holding at least one `.msg`, renders `status=<status>` plus one `route=<route> state=<state-or-local>` line per route, writes `spool/ctl` atomically (`.tmp` staging, `sys/fs/mv` rename where the host provides it, direct rewrite otherwise), and emits the content. |
+
+Normative conventions:
+
+* **Composition:** the default `state=local` reflects immediate local fulfillment; richer states (`state=mesh-queued`, `link=`, `peers=` per the `utility.md` §7.6 example) arrive as graph wiring — e.g. `rrcp/Drain`'s `demand` output and `rns/ListenAnnounces`' peer count feed `msg/SetField`-style latches into `states`/`status`, and `clock/Tick` re-triggers `scan` on an interval. The component stays filesystem-only and dumb; connectivity stays with `rns/*`.
+* **Host-maintained, ROM-readable:** unchanged from the single-writer rules — `spool/ctl` remains host-written and read-only to the ROM; a graph *is* host-side, so no ROM-visible contract changes.
+* **Removal on shutdown:** when the host graph stops serving an app, `spool/ctl` is removed so the ROM reverts to `[ STANDALONE ]`. This is a runner duty (the one line of host code that remains per platform — the web `stopAppHostGraph` already does exactly this), spec'd here so every host implements the same teardown.
+* **MicroFlo notes:** route-tree walking needs directory listing in the firmware FS overlay — the same primitive `mailbox/Watch` already implies; the component's bounded walk (≤ 32 pending files per route is already the platform cap) keeps it inside the cooperative runTick budget.
+
+Migrating the web shell folds `host-graph.js`'s three functions into the booted graph (a `mailbox/Advertise` node with a `clock/Tick` edge); macOS and T-Deck gain ctl maintenance for free by booting the same graph instead of writing native code. The only native remainder is the environment adapter (`FsPort` implementations), which every platform already ships for `mailbox/*`.
+
+## P7 — `Open As …`: content-kind fallback for unresolvable plumbs
+
+*Owning specification: `launcher.md` §2.8 (`sys/plumb` & the `open` request), with `comms.md` §6.1 (routing table) and `hig.md` §8.1 (metadata) as dependencies. Status: proposed, unimplemented — nothing depends on this text yet.*
+
+Motivation: `launcher.md` §2.8 currently specifies that a plumb message whose destination cannot be resolved (no slug match, no scheme in the host's routing table) "is dropped with a host-side log line, never surfaced as an error to the plumbing ROM." That is the right behavior for machine-generated dispatch, but it leaves no path for the case that matters once the platform gains content-bearing apps: **a ROM receives content it cannot itself render** — an attachment in a mail message, an image in an LXMF chat, a `.rom` arriving over an RRCP spool — and needs to hand it to *some* other ROM, when it does not know (or care) which one. Potato's `Open As …` menu (`open-as-text`/`pict`/`font`/`sound`) solves this by routing a file through an explicit handler category; Volvelle's equivalent is the plumb mechanism, which needs a fallback lane instead of a dead end.
+
+The design keeps one mechanism: every dispatch is still a plumb, and the fallback is a resolution step the host already owns.
+
+* **`to:` becomes optional when `path:` is present.** A plumb message with a `path:` and no resolvable destination (`to:` absent, or unresolvable after §2.8's slug/scheme passes) is not dropped: the host queues it as a **pending dispatch** (a flat `key: value` file under `sys/plumb/pending/`, same shape as the message itself, host-write-only) and notifies through the existing notification surface (`notifications.md`) rather than with an error to the plumbing ROM.
+* **Resolution by content kind.** Candidate handlers come from installed ROMs' metadata, read statically the way `launcher.rom` already walks manifest tables (§8.1): a ROM's `open` contract keys (`app.md` §7.6) and a proposed `Handles: <ext|mime>` routing-hint line (an extension of proposals.md P2's `Plumb:` hint) declare what file types it opens. Extension match is the floor — every installed ROM is itself a candidate handler for `*.rom` — and `Handles:` refines it. Matching is by kind, never by content inspection: a `path:` pointing at unreadable bytes lists only ROMs whose declared kind covers the extension.
+* **The chooser is an ordinary view, not a modal.** Resolving a pending dispatch from the launcher renders a plain list view — content kind as the header, candidate ROMs as rows (icon, title, §8 identity strings), the pending message's `path:` editable Acme-style so the user can redirect to a different file. Tapping (or `enter` on) a row rewrites the plumb with `to: <chosen-slug>` and the normal §2.8 contract takes over: host writes the target's `open` file and execs/wakes. `Esc` dismisses without dispatch; the pending entry survives until consumed or explicitly cleared.
+* **No gatekeeping, no auto-exec.** This is a user-visible convenience over the same no-sideloading stance as the rest of the platform: the chooser never runs anything automatically, upstream ROMs with no `Handles:` hint still appear as *Open raw* (`exec` with the path as argv, `app.md` §7.6), and the feature is pure host-side routing — no ROM-visible contract changes beyond messages that previously died in the log line now surviving to a decision the user makes.
+
+What this deliberately does *not* do: no MIME-sniffing, no default-application registry (a `Handles:` overlap is simply shown in list order), no background resumption of pending dispatches beyond the existing notification — the user's chooser click is the only executor.
+
+## P8 — Derived binding labels in the menu bar & hint bar
+
+*Owning specification: `hig.md` §7.6 (hint bar) and §7.8 (menu bar), `lib/menubar.tal`. Status: proposed, unimplemented.*
+
+Motivation: the menu bar and hint bar currently hand-carry binding text (§7.8's Psion-style `cAll` capitals; §7.6's static hint string), duplicating information the manifest table (§8.1) already stores as `(modifier, key)` pairs. Potato derives the rendered binding from the table bytes at draw time (`get-modkey-str`: button bitmask → `A+`/`B+` prefix, named specials `ent`/`esc`/`tab`), so a label can never drift from its binding, and the same table renders correctly across input contexts (hint bar, menu bar, and the launcher's manifest listing, which needs *plain-key* names, not pixel-rendered ones).
+
+Proposed normative change: binding glyphs are **rendered from the manifest entry's `(mod, key)` bytes by a shared `lib/manifest.tal` routine**, not stored as text. The routine maps the modifier nibble (Volvelle's normalized `Alt`/softkey modifiers per §5) to a `+`-joined prefix and keys `0x08 0x09 0x0d 0x20 0x1b 0x7f` to `bsp`/`tab`/`ent`/`spc`/`esc`/`del`; printable keys render as themselves. Consumers: `lib/menubar.tal`'s Psion-style capital rendering, §7.6 hint strings (which become *declared verb lists* with bindings derived, keeping the hint bar's frequency discipline from §1.4), and P5's `meta.rom` `binding=` output lines, which today reconstruct bindings by hand.
+
+Note on scope: this proposal only covers the *label-derivation* half of Potato's menu. Its d-pad-flavored half — declaring raw Controller button bits as manifest entries — is intentionally not adopted: no planned Volvelle hardware carries a D-pad, and §5's HAL already normalizes directional navigation to arrow-key events that `Alt`-style mnemonics cover.
+
+## P9 — Clock-zone tap on `status.rom` opens today's calendar
+
+*Owning specification: `hig.md` §6.1 (status strip zones), `pim.md` §4 (calendars). Status: proposed, unimplemented — depends on a calendar viewer ROM existing under the `pim.md` file contract (a `cal` ROM is not yet specced or built).*
+
+Motivation: Potato's menu-bar clock is itself an affordance — tapping it opens the calendar, the cheapest possible path (§1.4's one-tap discipline) to the most common question a status strip exists to serve: *what is on today?* The Volvelle status strip already draws the clock in a fixed zone (`HH:MM`, cols `0..4`, §6.1) but treats it as pure instrumentation.
+
+Proposed behavior: a pointer tap (or focused-pager activation) inside the `HH:MM` zone plumbs **today's date to the calendar viewer ROM**, expressed as an ordinary plumb message with a `date:` key (`to: cal`, `date: YYYY-MM-DD` in RFC 5545 terms, per the `pim.md` §4 file contract). No new device, no new routing table entry — the tap is just the launcher's §5.3 `#f1`-class dispatch, and the ROM-side contract is exactly `launcher.md` §2.8's `open` file with one more declared key. Until a calendar viewer exists the zone stays inert; adoption of this proposal is coupled to speccing `cal` there.
+
+Scope guard: the *contents* of the status strip stay non-interactive (§6.1's calm-instrumentation rule) — this proposal activates exactly one zone and says nothing about the `NET`/`SPL`/`BAT` zones becoming tap targets.
