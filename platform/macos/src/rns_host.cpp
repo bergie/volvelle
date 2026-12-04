@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 #include "rns_host.h"
+#include "volvelle_env.h"
 
 #include "microReticulum.h"
 #include "microReticulum/Destination.h"
@@ -62,12 +63,27 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 	if (hostRns.running) {
 		return 0;
 	}
+	if (getenv("VOLVELLE_RNS_DEBUG")) {
+		fprintf(stderr, "[rns] start: port=%d root=%s\n", localPort, storageRoot ? storageRoot : "(ephemeral)");
+	}
 	try {
 		char storageBuf[512];
 		char tmpBuf[128];
 		if (storageRoot && *storageRoot) {
 			// host-owned storage: <data root>/sys/rns — private, never
 			// mounted into ROM working roots (docs/platform_macos.md)
+			// create the path with parents (a fresh data root has no sys/)
+			{
+				char tmp[512];
+				snprintf(tmp, sizeof tmp, "%s", storageRoot);
+				for (char *p = tmp + 1; *p; p++) {
+					if (*p == '/') {
+						*p = '\0';
+						mkdir(tmp, 0700);
+						*p = '/';
+					}
+				}
+			}
 			if (mkdir(storageRoot, 0700) != 0 && errno != EEXIST) {
 				fprintf(stderr, "[rns] cannot create storage root %s\n", storageRoot);
 				return -1;
@@ -149,8 +165,19 @@ extern "C" int volvelle_rns_host_add_peer(int localPort, int remotePort)
 	}
 }
 
+static long long announceCalls;
+
+extern "C" long long volvelle_rns_host_announces(void)
+{
+	return announceCalls;
+}
+
 extern "C" long long volvelle_rns_host_announce(const char *aspect, const char *nodeName)
 {
+	announceCalls++;
+	if (getenv("VOLVELLE_RNS_DEBUG")) {
+		fprintf(stderr, "[rns] announce: aspect=%s node=%s\n", aspect ? aspect : "", nodeName ? nodeName : "");
+	}
 	if (!hostRns.running || !hostRns.destination) {
 		return -1;
 	}
@@ -167,6 +194,21 @@ extern "C" long long volvelle_rns_host_announce(const char *aspect, const char *
 		fprintf(stderr, "[rns] announce failed: %s\n", e.what());
 		return -1;
 	}
+}
+
+// The seam the host binds into the component environment: rns/*
+// components announce through here (volvelle_env.h VolvelleRns).
+static long long seamAnnounce(void *ud, const char *aspect, const char *nodeName)
+{
+	(void)ud;
+	return volvelle_rns_host_announce(aspect, nodeName);
+}
+
+static const VolvelleRns seamRns = { 0, seamAnnounce };
+
+extern "C" const VolvelleRns *volvelle_rns_seam(void)
+{
+	return hostRns.running ? &seamRns : 0;
 }
 
 extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)

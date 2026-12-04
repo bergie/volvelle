@@ -44,8 +44,11 @@ public:
 int main(int argc, char **argv)
 {
 	const bool sender = argc > 1 && strcmp(argv[1], "send") == 0;
-	const int localPort = sender ? 42661 : 42660;
-	const int remotePort = sender ? 42660 : 42661;
+	// default pair 42660<->42661; explicit local/remote override — a peer
+	// listening on an already-running host's remote port wires the two
+	// transports together (the host binds base -> base+1)
+	const int localPort = argc > 2 ? atoi(argv[2]) : (sender ? 42661 : 42660);
+	const int remotePort = argc > 3 ? atoi(argv[3]) : (sender ? 42660 : 42661);
 
 	if (volvelle_rns_host_start(localPort, remotePort, 0) != 0) {
 		printf("rns-loopback: FAIL (RNS start failed)\n");

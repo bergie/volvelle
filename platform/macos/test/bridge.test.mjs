@@ -89,14 +89,14 @@ writeFileSync(prevPbFile, execSync('pbpaste', { encoding: 'utf8' }))
 try {
 	writeFileSync(join(scratch, '.pb'), '')
 	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
-	const push = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
+	const push = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
 		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
 	check('snarf push host exits cleanly', push.status === 0)
 	check('.snarf bridged to the pasteboard', execSync('pbpaste', { encoding: 'utf8' }) === 'pb push test\n')
 
 	writeFileSync(join(scratch, '.pb'), 'pb pull test')
 	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
-	const pull = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', join(platformDir, 'build/snarf-read.rom')],
+	const pull = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-read.rom')],
 		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
 	check('snarf pull host exits cleanly', pull.status === 0)
 	check('pasteboard bridged into .snarf for the ROM', existsSync(join(scratch, 'snarf-echo.txt')) &&
@@ -112,7 +112,7 @@ try {
 	rmSync(scratch, { recursive: true, force: true })
 	mkdirSync(scratch, { recursive: true })
 	const rom = join(platformDir, 'build/rebooter.rom')
-	const r = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--restarts', '0', '--status', 'none', rom],
+	const r = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', '--status', 'none', rom],
 		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, HOME: scratch } })
 	check('appearance host exits cleanly', r.status === 0)
 	let style = ''
@@ -132,7 +132,7 @@ try {
 	// activation policy + open -g, so no window ever comes forward in the
 	// GUI session)
 	const launch = spawnSync('open', ['-g', '-n', '-a', app, '--args',
-		'--renderer', 'sdl', '--hidden', '--shell', '--data-root', root], { encoding: 'utf8' })
+		'--renderer', 'sdl', '--hidden', '--no-rns', '--shell', '--data-root', root], { encoding: 'utf8' })
 	check('bundle launched via open', launch.status === 0)
 	// wait for the host process to be up
 	let up = false

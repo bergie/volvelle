@@ -49,6 +49,8 @@ CLI_ROMS := echo dualmode
 # host fixtures: restart-on-halt logging, dual-VM compositing marker,
 # full-shell hello app, clipboard bridge push/pull
 HOST_ROMS := rebooter marker hello snarf-write snarf-read
+# the graph-fixture app (stays alive so its host graph runs)
+GRAPH_ROM := graphapp
 
 # SDL2 availability gates the GUI host build; without it the portable
 # core, runner and CLI still build and test
@@ -155,14 +157,22 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 # iconset CLI
 
 HG_O := $(BUILD)/host_graph.o
+RNSH_O := $(BUILD)/rns_host.o
+UDPI_O := $(BUILD)/udpinterface.o
+$(RNSH_O): src/rns_host.cpp src/rns_host.h src/UDPInterface.h $(VO)/volvelle_env.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ src/rns_host.cpp
+
+$(UDPI_O): src/UDPInterface.cpp src/UDPInterface.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ src/UDPInterface.cpp
+
 $(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_posix.h $(VO)/volvelle_env.h $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h $(HG_O) $(BUILD)/fs_port_posix.o $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -204,34 +214,40 @@ test: all
 	a=`./build/bin/volvelle-cli build/args.rom alpha beta`; \
 	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac; \
 	mkdir -p $(BUILD)/t/rebooter; \
-	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
+	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
 		echo "PASS host-restarts"; \
 	else \
 		echo "FAIL host-restarts"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/rebooter-sdl; \
-	if (cd $(BUILD)/t/rebooter-sdl && rm -f restarts.txt && SDL_VIDEODRIVER=dummy ../../bin/volvelle-host --renderer sdl --restarts 1 --status ../../status.rom ../../rebooter.rom >/dev/null 2>&1 && [ `wc -c < restarts.txt | tr -d ' '` -eq 2 ]); then \
+	if (cd $(BUILD)/t/rebooter-sdl && rm -f restarts.txt && SDL_VIDEODRIVER=dummy ../../bin/volvelle-host --renderer sdl --no-rns --restarts 1 --status ../../status.rom ../../rebooter.rom >/dev/null 2>&1 && [ `wc -c < restarts.txt | tr -d ' '` -eq 2 ]); then \
 		echo "PASS host-sdl-restarts"; \
 	else \
 		echo "FAIL host-sdl-restarts"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/marker; \
-	if (cd $(BUILD)/t/marker && rm -f comp.rgba && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --dump comp.rgba ../../marker.rom); then \
+	if (cd $(BUILD)/t/marker && rm -f comp.rgba && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 1 --status ../../status.rom --dump comp.rgba ../../marker.rom); then \
 		echo "PASS host-marker"; \
 	else \
 		echo "FAIL host-marker"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/shell/apps; \
-	if (cd $(BUILD)/t/shell && rm -f launched.txt launch && cp ../../hello.rom apps/hello.rom && printf hello > launch && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell && [ "`cat apps/hello/launched.txt`" = hello! ] && [ ! -f launch ] && grep -q hello apps.txt ); then \
+	if (cd $(BUILD)/t/shell && rm -f launched.txt launch && cp ../../hello.rom apps/hello.rom && printf hello > launch && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell && [ "`cat apps/hello/launched.txt`" = hello! ] && [ ! -f launch ] && grep -q hello apps.txt ); then \
 		echo "PASS host-shell"; \
 	else \
 		echo "FAIL host-shell"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/graphapp/apps/graphapp/graphs; \
-	if (cd $(BUILD)/t/graphapp && rm -rf apps/graphapp/.kv launch launched.txt && cp ../../hello.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && ../../bin/volvelle-host --renderer dummy --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell >/dev/null 2>&1 && test "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph); then \
+	if (cd $(BUILD)/t/graphapp && rm -rf apps/graphapp/.kv launch launched.txt && cp ../../hello.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 1 --status ../../status.rom --launcher ../../launcher.rom --apps apps --shell >/dev/null 2>&1 && test "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph); then \
 		echo "PASS host-graph"; \
 	else \
 		echo "FAIL host-graph"; exit 1; \
+	fi; \
+	mkdir -p $(BUILD)/t/rnshost/apps/graphapp/graphs; \
+	if (cd $(BUILD)/t/rnshost && rm -rf apps/graphapp/.kv sys launch && cp ../../graphapp.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && (../../bin/rns-loopback recv 42621 42620 >/dev/null 2>&1 & p=$$!; sleep 1; timeout 12 ../../bin/volvelle-host --renderer dummy --restarts -1 --status none --launcher launcher.rom --apps apps --shell >/dev/null 2>&1; sleep 1; kill $$p 2>/dev/null; wait $$p; echo $$? > peer.rc) && [ "`cat peer.rc`" = 0 ] && [ "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph ]); then \
+		echo "PASS host-rns"; \
+	else \
+		echo "FAIL host-rns"; exit 1; \
 	fi
 
 # Volvelle.app bundle: the shell binary plus bundled system ROMs. The

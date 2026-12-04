@@ -1,0 +1,15 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Graph-fixture app: stays alive with a no-op frame vector so its host )
+( graph keeps running — clock/Tick pulses, rns/Announce fires, the )
+( storage marker persists. The ROM itself is inert by design. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+
+|0100
+@on-reset ( -> )
+	;on-frame .Screen/vector DEO2
+	BRK
+
+@on-frame ( -> )
+	BRK

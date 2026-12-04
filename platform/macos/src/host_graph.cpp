@@ -10,6 +10,9 @@
 #include "volvelle_env.h"
 #include "fs_port_posix.h"
 #include "clock_port_posix.h"
+#include "rns_host.h"
+
+#include <sys/time.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +21,17 @@ extern bool registerVolvelleComponents(ComponentRegistry &registry);
 
 
 namespace {
+
+// Real-time clock for graph generators (clock/Tick paces on
+// IO::TimerCurrentMs — NullIO's virtual clock never advances).
+class HostIO : public NullIO {
+public:
+	long TimerCurrentMs() {
+		struct timeval tv;
+		gettimeofday(&tv, 0);
+		return (long)(tv.tv_sec * 1000 + tv.tv_usec / 1000);
+	}
+};
 
 struct HostGraphState {
 	bool booted;
@@ -64,10 +78,11 @@ int host_graph_boot(const char *appRoot)
 	}
 	env.fs = fs_port_posix(rootBuf);
 	env.clock = clock_port_posix();
+	env.rns = (const VolvelleRns *)volvelle_rns_seam();
 	volvelle_set_env(&env);
 
 	state_.queue = new FixedMessageQueue();
-	state_.network = new Network(new NullIO(), state_.queue, &registry);
+	state_.network = new Network(new HostIO(), state_.queue, &registry);
 	GraphLoader loader(*state_.network);
 	Packet err;
 	const MicroFlo::Error loadErr = loader.load(json, len, err);

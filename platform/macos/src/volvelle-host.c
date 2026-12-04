@@ -40,6 +40,7 @@
 #include "icongen.h"
 #include "trampoline.h"
 #include "host_graph.h"
+#include "rns_host.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -71,6 +72,8 @@ static int bundle_mode, owns_theme;
 static char cur_appearance[8];
 static char snarf_path[1024] = ".snarf";
 static const char *data_root_override;
+static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
+static int rns_alive;
 static int install_auto;
 static int debug_log;
 static void dbglog(const char *fmt, ...);
@@ -1037,6 +1040,8 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
 		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
 		else if(!strcmp(argv[i], "--data-root") && argv[i + 1]) data_root_override = argv[++i];
+	else if(!strcmp(argv[i], "--rns-port") && argv[i + 1]) rns_port = atoi(argv[++i]);
+	else if(!strcmp(argv[i], "--no-rns")) rns_port = 0;
 		else if(!strcmp(argv[i], "--launcher") && argv[i + 1]) launcher_path = argv[++i];
 		else if(!strcmp(argv[i], "--apps") && argv[i + 1]) apps_dir = argv[++i];
 		else break;
@@ -1063,6 +1068,14 @@ main(int argc, char **argv)
 	cocoa_init();
 	pump_theme();
 	pump_appearance();
+	/* the transport (single owner per data root, docs/platform_macos.md):
+	   boots with the node identity under sys/rns; failure degrades to a
+	   standalone host (the ROM-side feature ladder, docs/app.md 7.5) */
+	if(rns_port > 0 && volvelle_rns_host_start(rns_port, rns_port + 1, "sys/rns") == 0) {
+		rns_alive = 1;
+	} else {
+		rns_alive = 0;
+	}
 	/* frame callbacks wire BEFORE any VM boots, so a ROM's boot-time size
 	   request is clamped to the pane (app.md §3.2) */
 	core_set_frame_cb(app_redraw, app_resize);
@@ -1138,6 +1151,7 @@ main(int argc, char **argv)
 		if(status_alive) svm_update();
 		poll_launch();
 		host_graph_tick();
+		if(rns_alive) volvelle_rns_host_loop();
 		/* bridge work happens after the ROM's frame and before halt
 		   handling, so a draw-and-halt frame still syncs */
 		if(ren == &volvelle_renderer_sdl2) {

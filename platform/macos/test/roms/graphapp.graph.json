@@ -1,17 +1,33 @@
 {
   "properties": {
     "name": "graphapp-host",
-    "description": "Test fixture: the host graph side of an app bundle — writes a durable marker at boot through the storage components"
+    "description": "Test fixture: the host graph side of an app bundle — clocks the transport and announces the node, plus a durable boot marker through storage"
   },
   "nodes": [
+    {
+      "id": "tick",
+      "component": "clock/Tick",
+      "metadata": { "label": "one-second timer" }
+    },
+    {
+      "id": "announce",
+      "component": "rns/Announce",
+      "metadata": { "label": "announce the node" }
+    },
     {
       "id": "kv",
       "component": "storage/WriteKV",
       "metadata": { "label": "boot marker" }
     }
   ],
-  "edges": [],
+  "edges": [
+    { "source": { "id": "tick", "port": "pulse" }, "target": { "id": "announce", "port": "trigger" } }
+  ],
   "inits": [
+    { "data": 1000, "target": { "id": "tick", "port": "intervalMs" } },
+    { "data": true, "target": { "id": "tick", "port": "enable" } },
+    { "data": "volvelle-test-node", "target": { "id": "announce", "port": "nodeName" } },
+    { "data": 2, "target": { "id": "announce", "port": "interval" } },
     { "data": "boot", "target": { "id": "kv", "port": "ns" } },
     { "data": "graph", "target": { "id": "kv", "port": "key" } },
     { "data": "hello-from-the-graph", "target": { "id": "kv", "port": "value" } }

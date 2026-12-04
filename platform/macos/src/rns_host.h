@@ -29,6 +29,11 @@ int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRo
  * seconds, or -1 when Reticulum is not running. */
 long long volvelle_rns_host_announce(const char *aspect, const char *nodeName);
 
+/* The component-environment seam (VolvelleRns), bound while the
+ * transport runs; NULL when the host booted without RNS. */
+struct VolvelleRns;
+const struct VolvelleRns *volvelle_rns_seam(void);
+
 /* Adds a second UDP leg (for the loopback wiring: the return hop). */
 int volvelle_rns_host_add_peer(int localPort, int remotePort);
 
