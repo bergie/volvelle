@@ -78,9 +78,9 @@ RNS_C := $(shell find $(RNS) -name '*.c')
 CRYPTO_CPP := $(shell find ../../vendor/Crypto -name '*.cpp')
 RNS_LIB := $(BUILD)/libmicroReticulum.a
 CRYPTO_LIB := $(BUILD)/libCrypto.a
-RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
+RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto 
 CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
