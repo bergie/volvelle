@@ -207,9 +207,42 @@ $(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Vo
 $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 	$(ICONGEN) --glyph volvelle.chr --icns $@
 
+# Vendored MicroFlo: the shared C++ FBP runtime (see vendor/microflo/VENDOR.md).
+# The pure component layer (component/packet/registry/components) compiles
+# standalone; the fbp-spec runner additionally needs ArduinoJson to parse
+# the shared suites. Both are vendored at the repo root so the future
+# ESP32/Android builds reuse the same copies.
+MF := ../../vendor/microflo
+AJ := ../../vendor/ArduinoJson
+MF_OBJS := \
+	$(BUILD)/mf_component.o \
+	$(BUILD)/mf_packet.o \
+	$(BUILD)/mf_microflo.o \
+	$(BUILD)/mf_components.o
+CXX ?= c++
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(AJ)/src
+
+$(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/mf_components.o: $(MF)/src/components/components.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+# Cross-runtime conformance: MicroFlo's shared fbp-spec runner executes
+# the SAME suite JSON files the web platform's JS runner runs
+# (platform/web/noflo/spec, components.md §10). A component contract
+# change must keep both runners green.
+FBPSPEC := $(BIN)/fbpspec-cross
+$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS)
+
+cross: $(FBPSPEC)
+	$(FBPSPEC) ../../platform/web/noflo/spec
+
 check: test
 	node test/core.test.mjs
 	if [ -n "$(HOST)" ]; then node test/host.test.mjs; fi
+	$(MAKE) cross
 
 # bridge tests open real windows in the GUI session and touch the
 # general pasteboard (saved/restored); run deliberately, not in CI
