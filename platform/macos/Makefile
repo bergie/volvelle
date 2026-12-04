@@ -127,11 +127,14 @@ $(ST_O): src/core/uxn2_core.c src/core/uxn2_core.h src/core/instance.h | $(BIN)
 # iconset CLI
 
 HG_O := $(BUILD)/host_graph.o
-$(HG_O): src/host_graph.cpp src/host_graph.h | $(BUILD)
+$(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_posix.h $(VO)/volvelle_env.h $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
+$(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
+	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
+
 $(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h $(HG_O) $(BUILD)/fs_port_posix.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) -lc++ -lz $(SDL_LIBS)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -276,11 +279,16 @@ STORAGE_NATIVE := $(BIN)/storage-native
 $(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o src/fs_port_posix.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE)
+CLOCK_NATIVE := $(BIN)/clock-native
+$(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test/clock-native.cpp $(MF_OBJS)
+
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot && mkdir -p $(BUILD)/t/kvroot
 	$(STORAGE_NATIVE) $(BUILD)/t/kvroot
+	$(CLOCK_NATIVE)
 
 check: test
 	node test/core.test.mjs

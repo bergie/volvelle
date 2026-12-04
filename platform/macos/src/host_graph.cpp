@@ -9,6 +9,7 @@
 #include "microflo/io.hpp"
 #include "volvelle_env.h"
 #include "fs_port_posix.h"
+#include "clock_port_posix.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -62,6 +63,7 @@ int host_graph_boot(const char *appRoot)
 		return -1;
 	}
 	env.fs = fs_port_posix(rootBuf);
+	env.clock = clock_port_posix();
 	volvelle_set_env(&env);
 
 	state_.queue = new FixedMessageQueue();

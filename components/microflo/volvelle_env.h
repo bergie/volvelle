@@ -52,10 +52,26 @@ typedef struct VolvelleFs {
 	int (*exists)(void *ud, const char *path);
 } VolvelleFs;
 
-/* The environment bound at network boot. Extensible: clock, entropy and
+/* The environment bound at network boot. Extensible: entropy and
  * transport vtables join here rather than becoming new seams. */
+typedef struct VolvelleClock {
+	void *ud;
+	/* Wall-clock milliseconds since the Unix epoch; negative when the
+	 * host has no valid time source (clock/ReadTime then fails with
+	 * CLOCK_UNSET per docs/components.md §7). */
+	long long (*unixMs)(void *ud);
+	/* Formatted wall time, UTC and local. Buffers are caller-owned;
+	 * both NUL-terminate and return 0 on success. isoUtc is
+	 * "YYYY-MM-DDTHH:MM:SSZ"; local is "YYYY-MM-DD HH:MM" with no zone
+	 * specifier (ship time). Adapters own the zone knowledge — the
+	 * component stays arithmetic-free. */
+	int (*isoUtc)(void *ud, char *out, long cap);
+	int (*local)(void *ud, char *out, long cap);
+} VolvelleClock;
+
 typedef struct VolvelleEnv {
 	const VolvelleFs *fs;
+	const VolvelleClock *clock;
 } VolvelleEnv;
 
 /* Binds the process environment before the network starts; passing NULL

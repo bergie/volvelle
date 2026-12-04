@@ -9,6 +9,7 @@
  */
 #include "microflo/component.hpp"
 #include "storage.hpp"
+#include "clock.hpp"
 
 #include "components/components.hpp"
 
@@ -25,6 +26,12 @@ bool registerVolvelleComponents(ComponentRegistry &registry)
 	           })
 	    && registry.add(&Volvelle::Components::DeleteKVMeta, []() -> Component * {
 		           return new Volvelle::Components::DeleteKV();
+	           })
+	    && registry.add(&Volvelle::Components::TickMeta, []() -> Component * {
+		           return new Volvelle::Components::Tick();
+	           })
+	    && registry.add(&Volvelle::Components::ReadTimeMeta, []() -> Component * {
+		           return new Volvelle::Components::ReadTime();
 	           });
 	return ok;
 }
