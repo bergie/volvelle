@@ -79,6 +79,18 @@ bool jsonToPacket(JsonVariant v, Packet &out)
         out = Packet::makeInt((int32_t)v.as<long>());
         return true;
     }
+    if (v.is<JsonObject>() || v.is<JsonArray>()) {
+        // Objects/arrays encode as MsgPack in a Bytes packet — the cross-
+        // variant record form (volvelle components.md §1: Bytes packets
+        // carry decoded MsgPack values on NoFlo, raw bytes on MicroFlo).
+        uint8_t buf[MICROFLO_MAX_PACKET_BYTES];
+        const size_t n = serializeMsgPack(v, buf, sizeof buf);
+        if (n == 0) {
+            return false;
+        }
+        out = Packet::makeBytes(buf, n);
+        return true;
+    }
     if (v.is<double>()) {
         const double d = v.as<double>();
         if (d != (double)((int32_t)d)) {
