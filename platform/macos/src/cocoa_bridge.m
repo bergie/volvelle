@@ -548,7 +548,7 @@ static MenuEntry *menuEntry(unsigned int routine, unsigned char mod, unsigned ch
 static int menuPending;
 static unsigned char menuRomCache[262144];
 static size_t menuRomLen;
-
+static NSMenu *builtBar; /* the menu we built — kept alive across steals */
 void
 cocoa_menu_check(void)
 {
@@ -561,12 +561,19 @@ cocoa_menu_check(void)
 	static int checks;
 	if(getenv("VOLVELLE_MENU_DEBUG") && (checks++ % 240) == 0) {
 		NSArray<NSMenuItem *> *items = [NSApp mainMenu].itemArray;
-		fprintf(stderr, "[menu] check #%d items=%lu ours=%d\n", checks,
-		    (unsigned long)items.count, ({
-		        int found = 0;
-		        for(NSMenuItem *it in items) if(it.tag == 0xCAFE) found = 1;
-		        found;
-		    }));
+		int found = 0;
+		for(NSMenuItem *it in items) if(it.tag == 0xCAFE) found = 1;
+		fprintf(stderr, "[menu] check #%d items=%lu ours=%d auto=%d delegate=%p\n", checks,
+		    (unsigned long)items.count, found, (int)[NSApp mainMenu].autoenablesItems,
+		    (void *)(__bridge void *)[NSApp mainMenu].delegate);
+		for(NSMenuItem *ci in items) {
+			if(ci.submenu && ci.tag != 0xCAFE) {
+				NSMenuItem *first = ci.submenu.itemArray.firstObject;
+				if(first) fprintf(stderr, "[menu] live %s: '%s' enabled=%d target=%p\n",
+				    ci.title.UTF8String, first.title.UTF8String,
+				    (int)first.isEnabled, (void *)(__bridge void *)first.target);
+			}
+		}
 	}
 	if(!menuPending) return;
 	cocoa_menu_load(menuRomCache, menuRomLen, menuInvoke, menuInvokeCtx);
@@ -632,5 +639,9 @@ cocoa_menu_load(const unsigned char *rom, size_t len,
 		menuVersion = [NSString stringWithFormat:@"Varvara %uK", meta.varvara_degree / 2];
 	menuTarget = menuTarget ?: [VolvelleMenuTarget new];
 
-	cocoa_menu_build(meta.name[0] ? meta.name : "Volvelle", &meta, cats, catOrder);
+	builtBar = cocoa_menu_build(meta.name[0] ? meta.name : "Volvelle", &meta, cats, catOrder);
+	if(!builtBar) {
+		builtBar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+		[NSApp setMenu:builtBar];
+	}
 }
