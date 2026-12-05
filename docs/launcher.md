@@ -105,6 +105,8 @@ rssi:-91
 * `sys/rns/state` (read-only): the local RNS node's effective view — written by the host from `sys/config/rns.conf` (`system-apps.md` §3.1):
 ```text
 identity:3b7a1c9d0e2f4a6b8c0d2e4f6a8b0c2d
+announce:stamping
+announce_eta:412
 ifaces:3
 iface=auto type=AutoInterface state=up peers=2
 iface=rnode1 type=RNode state=up bitrate=13629
@@ -112,6 +114,7 @@ iface=boat type=TCPClient state=down
 
 ```
 `state`: `up | down | radio-down | absent` — `radio-down` means the interface's transport radio is currently powered off (`sys/radio/ctl`).
+* **Announce stamping (`announce` / `announce_eta`):** RNS 1.6.2 proof-of-reach stamps are enforced on the wire: an announce carries a proof-of-work stamp the receiving transport verifies, so the node's destination cannot announce until a stamp of the required cost has been mined — **independent of radio state**. `announce`: `ready | stamping`; while `stamping`, `announce_eta` estimates seconds to a mined stamp (absent or `0` when `ready`). Interfaces may all read `up` while the node is still undiscoverable: `stamping` is a cryptographic ledger, not a connectivity fault, and must never be rendered as an error (HIG §7.9). Mining is bounded work on the host stack (µRNS budgets it off the main loop) and typically completes in minutes on the Max — worst case ~10 minutes on a fresh flash, because mined stamps persist across restarts and are revalidated on load; only a changed stamp cost or invalidated store re-triggers the full wait. After firmware update the host should keep the previous stamp store where the destination material is unchanged, so the post-flash stamping window stays the exception, not the routine.
 
 ### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
@@ -221,7 +224,7 @@ cursor: 1037
 * **NET extension:** on Large-tier viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
 * **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
 * **BAT extension:** `<pct>+` when charging.
-* **Graphic-first rendering (HIG §2.3, §6.1):** zones render as glyphs wherever a graphic carries the state faster than words — the radio set (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular bars, airplane), a mesh dot with peer count for RNS, spool arrows, and the segmented battery pill. The text tokens are the defined minimum footprint; glyphs come from the shared pictograph atlas.
+* **Graphic-first rendering (HIG §2.3, §6.1):** zones render as glyphs wherever a graphic carries the state faster than words — the radio set (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular bars, airplane), a mesh dot with peer count for RNS, spool arrows, and the segmented battery pill. The mesh dot renders hollow with a sweeping arc while `announce:stamping` (`sys/rns/state`) — the radios are up but the node cannot yet announce, so a filled dot would promise reachability the stack cannot honor. The text tokens are the defined minimum footprint; glyphs come from the shared pictograph atlas.
 * **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
 

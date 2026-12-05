@@ -272,6 +272,7 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 * **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
 * **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
 * **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint — the wireframe's text tokens define the minimum information, not the pixels (§2.3). Preferred renderings: `NET` draws one glyph per radio — Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular signal bars, and the airplane glyph whenever `airplane:on` — plus a filled mesh dot with peer count for RNS; `SPL` draws the up/down arrows or an inverted unread pill; `BAT` draws a segmented battery pill (inverted under `15%`). Single-letter identifiers (`L`, `W`, `u`, `d`) are the floor, never the goal; glyphs come from the shared pictograph atlas (§2.3) and obey two-tone legibility (§3). The strip reads as calm instrumentation (§2.5) — direction, level, rhythm; inverted alerts only where the alert level warrants them (`notifications.md` §4).
+* **Announce stamping:** the mesh dot is filled **only when the node is actually discoverable** — while the RNS node is mining its announce proof-of-reach stamp (`announce:stamping` in `sys/rns/state`, `launcher.md` §2.2), it renders hollow with a sweeping arc: the radios are up, but announces are withheld and peers cannot see the node. Text fallback appends `S` to the NET token (`L+WS`); the state is informational, never an alert color or inversion (§2.5).
 
 ### 6.2 `launcher.rom` (Niagara-Style Homescreen)
 
@@ -336,16 +337,17 @@ Activated on idle timeout, `Softkey 3` (hold), or `sys/ctl` `sleep`, before e-in
         SUN 29 NOV 2026
 ----------------------------------------
   RADIO   LoRa:ON  WiFi:OFF  Cell:STBY
+  ANN     stamping ~6m
   SPOOL   2 queued   4 unread
   POWER   84% (3.98V)
 ----------------------------------------
-
   [ passphrase or align rings ]
 
 ```
 
 * **Refresh & Power Discipline:**
 * `lock.rom` updates **only** on minute boundaries (while awake) or when a hardware interrupt (`GPIO7` call/SMS, LoRa packet RX, USB power attach) updates spool/radio counters.
+* **Announce stamping (`ANN` row):** while the RNS node is mining its announce proof-of-reach stamp (`announce:stamping` in `sys/rns/state`, `launcher.md` §2.2), the telemetry block gains an `ANN` row — `stamping ~Nm` (minutes to a mined stamp, from `announce_eta`) — between RADIO and SPOOL, and the row is omitted entirely when `announce:ready`. This is the first surface a returning user sees after a fresh flash — the block must say why the device is invisible to peers (`comms.md` §2.3) even though every radio reads `ON`. The token reverts on the next minute-boundary repaint when stamping ends; it is informational, never inverted or alarmed (§2.5).
 * On T-Deck Max, once `lock.rom` paints the static frame to the `GDEQ031T10` e-ink panel, the ESP32-S3 enters light/deep sleep with `0 mA` display draw.
 
 ---

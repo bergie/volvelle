@@ -61,6 +61,17 @@ uid	fn	alert	proto	label	addr	pref
 
 * **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.vcf` or append the route (`IMPP`, `TEL`, `X-WINLINK`) to an existing contact.
 
+### 2.3 Identity availability & announce stamps
+
+RNS 1.6.2 enforces proof-of-reach stamps: an announce must carry a proof-of-work stamp before stamp-enforcing transports (MicroReticulum, reticulum-js 0.11+) will believe it, so the handheld's Factotum destination cannot make itself visible to the network until a stamp of the required cost has been mined — a CPU-bound computation taking **minutes, up to ~10 on the T-Deck Max after a fresh flash** (mined stamps persist and are reused across restarts, so this is a once-per-flash cost, not a once-per-boot one).
+
+During that window every radio can read `on` in `net.rom` and the status strip can show a full signal set, yet the device is **not discoverable**: peers' chat apps see no announce, inbound LXMF cannot be routed to the handheld, and `Share my address` hands out a hash nothing can deliver to yet. This is the single most confusing state a new user can hit — first boot, radios green, nobody can find them — and the UX must answer *why* at every point the user can notice it:
+
+* **Empty views answer the real question** (`utility.md` §7.12, `design-rules.md`): while `announce:stamping` (`sys/rns/state`, `launcher.md` §2.2), the `chat.rom` thread list and the `mail.rom` inbox render their empty state as `[ NOT YET DISCOVERABLE — announcing in ~6 min ]`, not as an offline or error framing — the radios are fine; only the announce is pending.
+* **Identity surfaces show reachability, not just the hash:** the Factotum identity / share views gate the `Copy address` confirmation with the stamping state, so a user who copies their hash and reads it to a peer learns immediately why the peer's `Ping` fails.
+* **Outbound is not blocked:** sending on a known path works during the window — only being *found* waits. Compose views must not disable or warn on this account; conflating it with an outage teaches the wrong model.
+* **It completes silently and once:** when the stamped announce finally hits the wire the empty-state frame reverts to the normal (empty) inbox wording — no completion toast for a state the user may never have noticed on later boots.
+
 ---
 
 ## 3. Formal Correspondence: `mail.rom` & Per-Account Maildirs
