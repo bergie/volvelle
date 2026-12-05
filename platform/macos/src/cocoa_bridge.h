@@ -80,4 +80,8 @@ typedef void (*cocoa_menu_invoke_fn)(void *ctx, unsigned int routine);
 void cocoa_menu_load(const unsigned char *rom, size_t len,
                      cocoa_menu_invoke_fn invoke, void *ctx);
 
+/* Rebuilds the menu from the cached ROM when SDL3 has replaced it;
+   call every pump (cheap). */
+void cocoa_menu_check(void);
+
 #endif

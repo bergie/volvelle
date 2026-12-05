@@ -234,19 +234,14 @@ load_menu(const char *rom_path)
 	if(!rf) return;
 	menulen = fread(menurom, 1, sizeof menurom, rf);
 	fclose(rf);
-	menuPending = 1;
-	menuPumps = 0;
+	cocoa_menu_load(menurom, menulen, menu_invoke, 0);
 }
 
 static void
 pump_menu(void)
 {
-	if(!menuPending || menuPumps >= 8) {
-		menuPending = 0;
-		return;
-	}
-	cocoa_menu_load(menurom, menulen, menu_invoke, 0);
-	menuPumps++;
+	/* self-healing: re-assert whenever SDL3 has taken the menu bar back */
+	cocoa_menu_check();
 }
 
 static void

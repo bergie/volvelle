@@ -445,11 +445,17 @@ cocoa_menu_build(const char *title, const void *metap,
 	RomMeta meta;
 	memcpy(&meta, metap, sizeof meta);
 	NSMenu *bar = [NSApp mainMenu];
-	if(!bar) return 0;
+	if(!bar) {
+		/* SDL3 (under sdl2-compat) may never install a main menu — the
+		   host owns the menu bar then */
+		bar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+		[NSApp setMenu:bar];
+	}
 	[bar removeAllItems];
 
 	NSString *nsTitle = [NSString stringWithUTF8String:title];
 	NSMenuItem *appItem = [[NSMenuItem alloc] initWithTitle:nsTitle action:nil keyEquivalent:@""];
+	appItem.tag = 0xCAFE; /* the ownership marker cocoa_menu_check() looks for */
 	NSMenu *appMenu = [[NSMenu alloc] initWithTitle:nsTitle];
 	NSString *aboutTitle = [NSString stringWithFormat:@"About %@", nsTitle];
 	NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:aboutTitle
@@ -497,6 +503,11 @@ cocoa_menu_build(const char *title, const void *metap,
 	[windowMenu addItem:mini];
 	windowItem.submenu = windowMenu;
 	[bar addItem:windowItem];
+	if(getenv("VOLVELLE_MENU_DEBUG")) {
+		fprintf(stderr, "[menu] built: bar=%lu items=%lu mainMenu=%lu match=%d\n",
+		    (unsigned long)(uintptr_t)bar, (unsigned long)bar.itemArray.count, (unsigned long)(uintptr_t)[NSApp mainMenu],
+		    bar == [NSApp mainMenu]);
+	}
 	return bar;
 }
 
@@ -509,6 +520,38 @@ static MenuEntry *menuEntry(unsigned int routine, unsigned char mod, unsigned ch
 	e->key = key;
 	e->label = [NSString stringWithUTF8String:label];
 	return e;
+}
+
+/* SDL3 (under sdl2-compat) installs its own menu bar when the window
+   activates — possibly long after our build. Re-assert whenever the
+   ownership marker is gone; cheap (one item scan per pump). The ROM
+   bytes and invoke callback persist in the load() statics. */
+static int menuPending;
+static unsigned char menuRomCache[262144];
+static size_t menuRomLen;
+
+void
+cocoa_menu_check(void)
+{
+	if(!menuPending && menuInvoke) {
+		NSArray<NSMenuItem *> *items = [NSApp mainMenu].itemArray;
+		int ours = 0;
+		for(NSMenuItem *it in items) if(it.tag == 0xCAFE) { ours = 1; break; }
+		if(!ours) menuPending = 1;
+	}
+	static int checks;
+	if(getenv("VOLVELLE_MENU_DEBUG") && (checks++ % 240) == 0) {
+		NSArray<NSMenuItem *> *items = [NSApp mainMenu].itemArray;
+		fprintf(stderr, "[menu] check #%d items=%lu ours=%d\n", checks,
+		    (unsigned long)items.count, ({
+		        int found = 0;
+		        for(NSMenuItem *it in items) if(it.tag == 0xCAFE) found = 1;
+		        found;
+		    }));
+	}
+	if(!menuPending) return;
+	cocoa_menu_load(menuRomCache, menuRomLen, menuInvoke, menuInvokeCtx);
+	menuPending = 0;
 }
 
 static void
@@ -535,6 +578,10 @@ cocoa_menu_load(const unsigned char *rom, size_t len,
 {
 	menuInvoke = invoke;
 	menuInvokeCtx = ctx;
+	if(rom && len <= sizeof menuRomCache) {
+		memcpy(menuRomCache, rom, len);
+		menuRomLen = len;
+	}
 	RomMeta meta;
 	if(!rom_meta_parse(rom, len, &meta)) return;
 	NSString *title = [NSString stringWithUTF8String:meta.name[0] ? meta.name : "Volvelle"];
