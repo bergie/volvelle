@@ -110,7 +110,7 @@ Follow this order. Keep the person's attention on the problem.
 MUST NOT use: bundlers, transpilers, minifiers, template compilers, or code generators that must run before the bundle works.
 
 A bundle is not a JavaScript project. The build needs nothing but POSIX `make`, POSIX tools, and a stock Varvara VM — no Node.js, no npm, no package manager. Orchestration is a `Makefile` at the repository root (plain POSIX make; no Node-based task runner, no npm scripts) with:
-- `make rom`: assembles `src/main.tal` into `rom/<utility-id>.rom` and `rom/<utility-id>.rom.sym` with vendored Drifblim under a stock Varvara VM (`uxncli`), running the deterministic include-tree flatten filter first where Drifblim's `~include` handling needs it (`app.md` §8).
+- `make rom`: assembles `src/main.tal` into `rom/<utility-id>.rom` and `rom/<utility-id>.rom.sym` with vendored Drifblim under a stock Varvara VM (`uxncli`); the vendored assembler resolves the whole `~include` tree in-stream (`app.md` §8).
 - `make vendor`: refreshes `vendor/` with POSIX tools — fetch, detached-signature and `sha256sum` verification (§6.6).
 - `make check`: validates `schemas/` and `graphs/` with the platform's vendored validators (JSON well-formedness, schema conformance, graph port contracts).
 - `make test`: runs the fixture and conformance suite (§7.11) — graph fixtures over the platform's test runtime, ROM behaviour headless under `uxncli`.
@@ -156,8 +156,7 @@ my-utility/
 │       ├── workdir/       # sample working directory files & Maildirs
 │       └── spool/         # sample spool/out and spool/in messages, valid and invalid
 ├── scripts/
-│   ├── vendor.sh          # POSIX vendor refresh (make vendor)
-│   └── drif-flatten.awk   # deterministic include-tree flatten (make rom, when needed)
+│   └── vendor.sh          # POSIX vendor refresh (make vendor)
 ├── vendor/
 │   ├── vendor.json        # manifest of every vendored package & font
 │   └── <package>/...      # vendored sources, fonts (.uf1), and libraries, unmodified
@@ -168,6 +167,7 @@ my-utility/
 
 - First-party packages (`@reticulum/*`, `dacar`, NoFlo, `signalk-*`) are distributed as signed rngit releases over Reticulum (npm as mirror).
 - `make vendor` (`scripts/vendor.sh`, POSIX shell: fetch, `sha256sum`, detached-signature verification) copies pinned artifacts into `vendor/<name>/` and updates `vendor/vendor.json` with `name`, pinned `version` (Kelvin degree for Volvelle packages, exact version for upstream), SPDX `license`, `source`, `sha256`, and `justification`.
+- The vendored copies are the verifiable unit: an audit hashes every pinned file against the manifest and fails on a missing copy or hash mismatch — no audit step may require reaching the upstream. The `source` field is provenance (an upstream URL, an `rns://` mesh URI, or a sibling checkout) and may be unreachable from a given network; where it resolves locally, the audit hashes it too and flags drift, since re-vendoring is an intentional act.
 - Shared Uxntal libraries (`ui.tal`, `menubar.tal`, `manifest.tal`, and the planned `snarf.tal`, `spool.tal`, `factotum.tal`) live under `lib/` in the Volvelle repository and are vendored into each utility's `src/lib/`; the font atlases (`atkinson-*.tal`, `ceva-16x16.tal`) and the canonical `.uf1`/`.uf2`/`.uf3` companions (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`) live under `fonts/` and are included from `src/`.
 - The platform (FBP runtime + firmware Varvara VM at `100K`) is not vendored; `README.md` names the platform Kelvin degree (`100K`).
 
