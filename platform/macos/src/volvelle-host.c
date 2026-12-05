@@ -1108,10 +1108,10 @@ rename_for_rom(int argc, char **argv)
 	}
 	if(_NSGetExecutablePath(path, &plen) != 0) return;
 	setenv("VOLVELLE_RENAMED", "1", 1);
-	nargv = calloc((size_t)argc + 2, sizeof(char *));
+	nargv = calloc((size_t)argc + 1, sizeof(char *));
 	if(!nargv) return;
 	nargv[0] = (char *)title;
-	for(i = 0; i < argc; i++) nargv[i + 1] = argv[i];
+	for(i = 1; i < argc; i++) nargv[i] = argv[i];
 	execv(path, nargv);
 	/* exec failed: fall through with the original name */
 }
