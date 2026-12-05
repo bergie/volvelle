@@ -1,5 +1,6 @@
-Vendored from https://github.com/attermann/microReticulum
-Commit: 22432d3e9c40e9b10eeaa3cbf08988200ebb6b41 (0.5.1 line)
+Vendored from https://github.com/bergie/microReticulum
+Branch: integration/volvelle
+Commit: a58f4cd (stamps #117 + PKCS7 #112 + local shared-instance #119 + Resource::get_link #118)
 License: see LICENSE (upstream)
 
 The C++ Reticulum stack: the transport layer the volvelle host and the
@@ -16,10 +17,5 @@ Library-level changes follow the PR flow — patch branch off upstream
 master, PR opened against upstream, then merged into the fork's
 integration/volvelle branch; volvelle re-vendors from that integration
 branch once the PRs land. Existing upstream PRs: stamps (#117), PKCS7
-padding (#112, superseding our #114), Resource::get_link
-(feature/resource-link-accessor).
-- Vendored patch: Resource gains a get_link() accessor (Python
-  Resource.link) — the link a received resource is transferring over, so
-  resource-concluded callbacks can attribute the sender (mirrors the
-  existing ResourceAdvertisement::get_link; defined in Resource.cpp to
-  keep ResourceData incomplete in the header).
+padding (#112, superseding our #114), Resource::get_link (#118), local
+shared-instance interfaces (#119).

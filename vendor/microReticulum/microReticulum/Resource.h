@@ -17,7 +17,6 @@
 #include "Destination.h"
 #include "Link.h"
 #include "Type.h"
-
 #include "Bytes.h"
 
 #include <memory>

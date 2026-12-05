@@ -1,6 +1,5 @@
 /*
  * Copyright (c) 2023 Chad Attermann
- * Copyright (c) 2026 Henri Bergius <henri.bergius@iki.fi>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -46,12 +45,10 @@ namespace RNS { namespace Cryptography {
 			//DEBUGF("PKCS7::pad: len: %lu", len);
 			size_t padlen = bs - (len % bs);
 			//DEBUGF("PKCS7::pad: pad len: %lu", padlen);
+			// every padding byte is the padding length
 			//p v = bytes([padlen])
-			//uint8_t pad[padlen] = {0};
 			uint8_t pad[padlen];
-			// standard PKCS7: every padding byte carries the pad length
-			// (matches the Python reference bytes([padlen]) * padlen)
-			memset(pad, padlen, padlen);
+			memset(pad, (int)padlen, padlen);
 			// concatenate data with padding
 			//p return data+v*padlen
 			data.append(pad, padlen);
