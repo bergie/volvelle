@@ -549,6 +549,10 @@ static int menuPending;
 static unsigned char menuRomCache[262144];
 static size_t menuRomLen;
 static NSMenu *builtBar; /* the menu we built — kept alive across steals */
+/* NSMenuItem.target is assign, not retained: the MenuEntry objects must
+   outlive the menu bar or AppKit's dangling-target guard greys every
+   item out. Held here; replaced (old ones released) on ROM swap. */
+static NSDictionary<NSString *, NSArray<MenuEntry *> *> *liveEntries;
 void
 cocoa_menu_check(void)
 {
@@ -639,6 +643,7 @@ cocoa_menu_load(const unsigned char *rom, size_t len,
 		menuVersion = [NSString stringWithFormat:@"Varvara %uK", meta.varvara_degree / 2];
 	menuTarget = menuTarget ?: [VolvelleMenuTarget new];
 
+	liveEntries = cats; /* keeps the targets alive as long as the bar */
 	builtBar = cocoa_menu_build(meta.name[0] ? meta.name : "Volvelle", &meta, cats, catOrder);
 	if(!builtBar) {
 		builtBar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
