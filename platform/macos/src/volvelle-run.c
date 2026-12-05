@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+#include "factotum.h"
 
 #define WIDTH  (64 * 8)
 #define HEIGHT (40 * 8)
@@ -31,6 +32,7 @@
 static int quiet, vanilla, planned, count, fails, done;
 static Sint8 marked_wst;
 static Uint8 marked_rst;
+static void *factotum;
 
 static void
 on_alarm(int sig)
@@ -108,6 +110,10 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: %s [-q] rom.rom [console-args...]\n", argv[0]);
 		return 2;
 	}
+	/* the Factotum synthetic VFS (factotum-like.md): a Volvelle host
+	   service — bare foreign emulators degrade standalone-first */
+	factotum = factotum_new(".");
+	core_set_synthetic_fs(factotum_vtable());
 	if(!system_boot(argv[i], argc > i + 1)) {
 		fprintf(stderr, "volvelle-run: could not load %s\n", argv[i]);
 		return 2;

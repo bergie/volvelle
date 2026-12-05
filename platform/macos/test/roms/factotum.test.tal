@@ -1,0 +1,160 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Factotum VFS conformance fixture: the factotum-like.md §6 reference )
+( pattern through the real File device — clone, start, digest sign in )
+( mode=digest, deterministic re-sign, the err paths, and close. The )
+( host wires the synthetic factotum/ namespace; a bare foreign )
+( emulator has no factotum/ and this ROM degrades standalone-first. )
+( Runs under volvelle-run (which mounts Factotum) via `make test`. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1
+|a0 @File1 &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#000b ;tap-plan JSR2
+
+	( 1 clone: 3 bytes "NN\n" )
+	;clone-path .File1/name DEO2
+	#0003 .File1/length DEO2
+	;sid-buf .File1/read DEO2
+	.File1/success DEI2 #0003 ;s-clone ;tap-is JSR2
+
+	( splice the session id into the path templates )
+	;sid-buf LDA2 ;ctl-path #0009 ADD2 STA2
+	;sid-buf LDA2 ;data-path #0009 ADD2 STA2
+
+	( 2 start: the ctl command write echoes the full length )
+	;ctl-path .File1/name DEO2
+	#0034 .File1/length DEO2
+	;start-cmd .File1/write DEO2
+	.File1/success DEI2 #0034 ;s-start-wr ;tap-is JSR2
+
+	( 3 status: byte 0 == 'o' )
+	#0020 .File1/length DEO2
+	;sbuf .File1/read DEO2
+	;sbuf LDA #6f EQU #00 SWP #0001 ;s-start-ok ;tap-is JSR2
+
+	( 4 digest write: 32 bytes )
+	;data-path .File1/name DEO2
+	#0020 .File1/length DEO2
+	;digest .File1/write DEO2
+	.File1/success DEI2 #0020 ;s-digest-wr ;tap-is JSR2
+
+	( 5 signature read: exactly 64 bytes )
+	#0040 .File1/length DEO2
+	;sig-a .File1/read DEO2
+	.File1/success DEI2 #0040 ;s-sig-len ;tap-is JSR2
+
+	( 6 close, clone again, sign the same digest: Ed25519 is )
+	( deterministic, so the 64 bytes must be identical )
+	;ctl-path .File1/name DEO2
+	#0006 .File1/length DEO2
+	;close-cmd .File1/write DEO2
+	;clone-path .File1/name DEO2
+	#0003 .File1/length DEO2
+	;sid-buf .File1/read DEO2
+	;sid-buf LDA2 ;ctl-path #0009 ADD2 STA2
+	;sid-buf LDA2 ;data-path #0009 ADD2 STA2
+	;ctl-path .File1/name DEO2
+	#0034 .File1/length DEO2
+	;start-cmd .File1/write DEO2
+	;data-path .File1/name DEO2
+	#0020 .File1/length DEO2
+	;digest .File1/write DEO2
+	#0040 .File1/length DEO2
+	;sig-b .File1/read DEO2
+	.File1/success DEI2 #0040 ;s-sig2-len ;tap-is JSR2
+	;sig-a LDA2 ;sig-b LDA2 EQU2 #00 SWP #0001 ;s-sig-eq ;tap-is JSR2
+
+	( 7 unknown proto: status byte 0 == 'e' )
+	;ctl-path .File1/name DEO2
+	#001b .File1/length DEO2
+	;bad-cmd .File1/write DEO2
+	#0020 .File1/length DEO2
+	;sbuf .File1/read DEO2
+	;sbuf LDA #65 EQU #00 SWP #0001 ;s-bad-proto ;tap-is JSR2
+
+	( 8 data before start: the write fails )
+	;clone-path .File1/name DEO2
+	#0003 .File1/length DEO2
+	;sid-buf .File1/read DEO2
+	;sid-buf LDA2 ;data-path #0009 ADD2 STA2
+	;data-path .File1/name DEO2
+	#0020 .File1/length DEO2
+	;digest .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-state ;tap-is JSR2
+
+	( 9 factotum/ctl listing: first byte is 'p' (proto=...) )
+	;ctl-listing .File1/name DEO2
+	#0020 .File1/length DEO2
+	;sbuf .File1/read DEO2
+	.File1/success DEI2 #0000 NEQ2 #00 SWP #0001 ;s-ctl-nonempty ;tap-is JSR2
+	;sbuf LDA #70 EQU #00 SWP #0001 ;s-ctl-proto ;tap-is JSR2
+
+	( 10 close the leftover session )
+	;sid-buf LDA2 ;ctl-path #0009 ADD2 STA2
+	;ctl-path .File1/name DEO2
+	#0006 .File1/length DEO2
+	;close-cmd .File1/write DEO2
+
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+
+@start-cmd "start 20 "proto=ed25519 20 "role=sign 20 "mode=digest 20 "user=user 0a
+@bad-cmd "start 20 "proto=nope 20 "role=sign 0a
+@close-cmd "close 0a
+@clone-path "factotum/clone $1
+@ctl-listing "factotum/ctl $1
+@ctl-path "factotum/00/ctl $1
+@data-path "factotum/00/data $1
+@sid-buf $4
+@sbuf $20
+@sig-a $40
+@sig-b $40
+@digest [
+	00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f
+	10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f ]
+
+@s-clone "clone 00
+@s-start-wr "start-wr 00
+@s-start-ok "start-ok 00
+@s-digest-wr "digest-wr 00
+@s-sig-len "sig-len 00
+@s-sig2-len "sig2-len 00
+@s-sig-eq "sig-eq 00
+@s-bad-proto "bad-proto 00
+@s-state "state 00
+@s-ctl-nonempty "ctl-nonempty 00
+@s-ctl-proto "ctl-proto 00
+@s-success-byte 
+
+( mem-eq scratch: declared before the code so the assembler never )
+( places the vars over the return instruction )
+@me-a $2
+@me-b $2
+@me-len $2
+
+( mem-eq: a* b* len* -- flag^ )
+@mem-eq
+	;me-len STA2
+	;me-b STA2
+	;me-a STA2
+	&loop
+		;me-len LDA2 #0000 EQU2 ?&yes
+		;me-a LDA2 LDA
+		;me-b LDA2 LDA EQU ?&next
+		#00 JMP2r
+		&next
+		;me-a LDA2 INC2 ;me-a STA2
+		;me-b LDA2 INC2 ;me-b STA2
+		;me-len LDA2 #0001 SUB2 ;me-len STA2
+		!&loop
+	&yes
+	#01
+JMP2r
+
+~../../../../lib/tap.tal

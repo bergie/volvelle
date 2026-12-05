@@ -44,7 +44,7 @@ $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
 
 LIB_TESTS := manifest menubar theme
 # platform-local conformance fixtures (parity-checked against uxn_test)
-LOCAL_TESTS := opcode file
+LOCAL_TESTS := opcode file factotum
 # runner-only fixture (argv delivery); runs last with console args
 ARGS_ROM := args
 # cli fixtures: stdin/stdout echo, dual-mode width detection
@@ -163,10 +163,17 @@ $(BIN):
 $(UXNASM): vendor/uxnasm/uxnasm.c | $(BIN)
 	$(CC) $(CFLAGS) -fno-strict-aliasing -o $@ $<
 
-$(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
+FT_O := $(BUILD)/factotum.o
+$(FT_O): src/factotum.cpp src/factotum.h src/core/uxn2_core.h $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ src/factotum.cpp
+
+$(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) | $(BIN)
 	# console_deo_hb/lb are unused since upstream's own SDL layer stopped
-	# wiring them; kept verbatim for upstream diff parity
-	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-run.c src/core/uxn2_core.c
+	# wiring them; kept verbatim for upstream diff parity. C sources
+	# compile with CC, the C++ factotum link pulls libc++.
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -c -o $(BUILD)/run-main.o src/volvelle-run.c
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -c -o $(BUILD)/run-core.o src/core/uxn2_core.c
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(BUILD)/run-main.o $(BUILD)/run-core.o $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) -lc++ -lz
 
 $(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/core/uxn2_core.c
@@ -205,8 +212,8 @@ $(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_
 $(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RNSNODE_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -372,6 +379,10 @@ $(RRCP_SYNC_NATIVE): test/rrcp-sync-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix
 RRCP_NATIVE := $(BIN)/rrcp-native
 $(RRCP_NATIVE): test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+
+FACTOTUM_NATIVE := $(BIN)/factotum-native
+$(FACTOTUM_NATIVE): test/factotum-native.cpp $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/factotum-native.cpp $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) -lc++ -lz
 
 CLOCK_NATIVE := $(BIN)/clock-native
 $(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)

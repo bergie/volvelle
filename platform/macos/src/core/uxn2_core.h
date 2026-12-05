@@ -50,6 +50,25 @@ void core_set_boot_path(const char *rom_path);
    resolve against it. Call before the ROM boots; NULL restores the cwd. */
 void core_set_file_root(const char *root);
 
+/* Synthetic File-device namespace (factotum-like.md §3): relative paths
+   under "factotum/" route to the host-provided service instead of the
+   real filesystem. Hosts without a service registered keep the plain
+   filesystem behavior — a ROM's factotum/ctl read then fails and the
+   app degrades standalone-first (app.md §7.5). Per instance. */
+typedef struct UxnSynthetic {
+	void *ctx;
+	/* stat: 0 ok (*size / *dir set), -1 missing */
+	int (*stat)(void *ctx, const char *rel, unsigned int *size, int *dir);
+	/* read: bytes delivered (0 = EOF or missing); the service owns the
+	   per-path read cursor */
+	unsigned int (*read)(void *ctx, const char *rel, Uint8 *dest, unsigned int len);
+	/* write: bytes accepted (0 = failure); flags bit0 = append */
+	unsigned int (*write)(void *ctx, const char *rel, const Uint8 *src, unsigned int len, Uint8 flags);
+	/* remove: 1 ok, 0 failure */
+	int (*remove)(void *ctx, const char *rel);
+} UxnSynthetic;
+void core_set_synthetic_fs(const UxnSynthetic *syn);
+
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);
 

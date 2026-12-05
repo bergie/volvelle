@@ -821,6 +821,7 @@ typedef struct {
 	} h;
 	char *filepath;
 	char *alloc; /* heap path composed with the instance root */
+	int synth; /* routed to the synthetic namespace (factotum/) */
 	enum { IDLE,
 		FILE_READ,
 		FILE_WRITE,
@@ -830,6 +831,18 @@ typedef struct {
 
 static UxnFile ufs[2];
 static char *file_root; /* this instance's working root (NULL = the cwd) */
+
+/* Synthetic namespace routing (factotum-like.md §3): registered by the
+   host; file paths under the prefix route to it. The prefix is fixed —
+   ROMs discover factotum/ at that name (app.md §7.5). */
+static const UxnSynthetic *file_syn;
+static const char file_syn_prefix[] = "factotum/";
+
+void
+core_set_synthetic_fs(const UxnSynthetic *syn)
+{
+	file_syn = syn;
+}
 
 /* Per-instance File device root (app.md §5.1: every ROM sees only its own
    working root). Relative paths resolve against it; absolute paths pass
@@ -991,6 +1004,20 @@ file_open(unsigned int id, unsigned int want_write, Uint8 flags)
 {
 	UxnFile *u = &ufs[id];
 	struct stat st;
+	if(u->synth) {
+		/* synthetic namespace: the service decides liveness */
+		unsigned int size;
+		int dir;
+		if(!file_syn) return 0;
+		if(want_write) {
+			u->state = IDLE; /* writes go straight through on the next call */
+			return 1;
+		}
+		if(file_syn->stat(file_syn->ctx, u->filepath, &size, &dir) != 0)
+			return 0;
+		u->state = IDLE;
+		return 1;
+	}
 	if(want_write) {
 		if(u->state == FILE_WRITE || u->state == DIR_WRITE)
 			return 1;
@@ -1019,6 +1046,23 @@ file_open(unsigned int id, unsigned int want_write, Uint8 flags)
 	return u->state != IDLE;
 }
 
+/* The ROM-visible path: the alloc for composed roots, the ram text
+   otherwise. For synthetic paths this is the relative factotum/ tail. */
+static const char *
+file_rom_path(unsigned int id)
+{
+	return ufs[id].alloc ? ufs[id].alloc : (ufs[id].filepath ? ufs[id].filepath : "");
+}
+
+static int
+file_path_is_synth(const char *rom_path)
+{
+	const char *a = file_syn_prefix, *b = rom_path;
+	while(*a)
+		if(*a++ != *b++) return 0;
+	return 1;
+}
+
 static unsigned int
 file_init(unsigned int id, Uint16 addr)
 {
@@ -1028,6 +1072,19 @@ file_init(unsigned int id, Uint16 addr)
 		free(ufs[id].alloc);
 		ufs[id].alloc = NULL;
 	}
+	if(file_syn && ram[addr] != '/' && file_path_is_synth((char *)&ram[addr])) {
+		/* synthetic namespace: keep the relative path verbatim; the
+		   service owns all semantics beyond the prefix */
+		size_t nl = strlen((char *)&ram[addr]);
+		ufs[id].alloc = malloc(nl + 1);
+		if(ufs[id].alloc) {
+			memcpy(ufs[id].alloc, &ram[addr], nl + 1);
+			ufs[id].filepath = ufs[id].alloc;
+			ufs[id].synth = 1;
+		}
+		return 0;
+	}
+	ufs[id].synth = 0;
 	if(file_root && ram[addr] != '/') {
 		size_t rl = strlen(file_root), nl = strlen((char *)&ram[addr]);
 		ufs[id].alloc = malloc(rl + 1 + nl + 1);
@@ -1050,6 +1107,10 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 	unsigned int n, length = len;
 	if(ufs[id].filepath == 0)
 		return 0;
+	if(ufs[id].synth) {
+		if(!file_syn) return 0;
+		return file_syn->read(file_syn->ctx, ufs[id].filepath, (Uint8 *)dest, len);
+	}
 	if(addr + len > 0x10000)
 		length = 0x10000 - addr;
 	if(!file_open(id, 0, 0))
@@ -1067,6 +1128,10 @@ file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 {
 	if(ufs[id].filepath == 0)
 		return 0;
+	if(ufs[id].synth) {
+		if(!file_syn) return 0;
+		return file_syn->write(file_syn->ctx, ufs[id].filepath, &ram[addr], len, flags);
+	}
 	if(addr + len > 0x10000)
 		len = 0x10000 - addr;
 	if(!file_open(id, 1, flags))
@@ -1086,8 +1151,15 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 	struct stat st;
 	if(ufs[id].filepath == 0)
 		return 0;
-	if(addr + len > 0x10000)
-		len = 0x10000 - addr;
+	if(ufs[id].synth) {
+		unsigned int size;
+		if(!file_syn) return 0;
+		length = len;
+		if(file_syn->stat(file_syn->ctx, ufs[id].filepath, &size, &dir) != 0)
+			return put_stat(&ram[addr], &length, len, 0, 1, 0);
+		if(dir) return put_stat(&ram[addr], &length, len, 0, 0, 1);
+		return put_stat(&ram[addr], &length, len, size, 0, 0);
+	}
 	err = stat(ufs[id].filepath, &st);
 	dir = !err && S_ISDIR(st.st_mode);
 	return put_stat(&ram[addr], &length, len, err ? 0 : st.st_size, err, dir);
@@ -1098,6 +1170,10 @@ file_delete(unsigned int id)
 {
 	if(ufs[id].filepath == 0)
 		return 0;
+	if(ufs[id].synth) {
+		if(!file_syn) return 0;
+		return file_syn->remove ? file_syn->remove(file_syn->ctx, ufs[id].filepath) : 0;
+	}
 	return !unlink(ufs[id].filepath);
 }
 

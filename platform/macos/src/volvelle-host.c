@@ -44,6 +44,7 @@
 #include "rns_host.h"
 #include "sys_tree.h"
 #include "rns_node.h"
+#include "factotum.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -217,6 +218,7 @@ glyph_fallback_path(void)
 
 static int resolve_app(const char *id, char *out, size_t cap);
 static void boot_vm2(const char *rom_path, const char *ctx);
+static void *g_factotum; /* the Factotum service, re-created per boot */
 
 /* sys/ctl + sys/plumb dispatch (launcher.md §2.7, §2.8). The callbacks
    run from sys_tree_poll (the host loop) and resolve destinations
@@ -310,6 +312,11 @@ pump_menu(void)
 static void
 boot_vm2(const char *rom_path, const char *ctx)
 {
+	/* the Factotum synthetic VFS (factotum-like.md §3): re-created per
+	   boot so every ROM's session slots are reclaimed and zeroized */
+	core_set_synthetic_fs(factotum_vtable());
+	factotum_free(g_factotum);
+	g_factotum = factotum_new(".");
 	if(!vm2_ram) {
 		if(!system_boot((char *)rom_path, 0)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", rom_path);
