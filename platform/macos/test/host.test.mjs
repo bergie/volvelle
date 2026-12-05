@@ -164,7 +164,7 @@ if (existsSync(stateFile)) {
 		check('trampoline Info.plist is valid', spawnSync('plutil', ['-lint', plistPath], { encoding: 'utf8' }).status === 0)
 		check('trampoline carries the app icns', existsSync(join(bundleDir, 'Hello.app/Contents/Resources/app.icns')))
 		const stub = readFileSync(join(bundleDir, 'Hello.app/Contents/MacOS/hello'), 'utf8')
-		check('trampoline stub routes through the shell', stub.includes('open -b org.volvelle.Shell') && stub.includes('--app'))
+		check('trampoline stub routes through the shell', stub.includes('open -n -b org.volvelle.Shell') && stub.includes('--app'))
 		check('trampoline registry written', existsSync(join(trampDir, 'state/trampolines')))
 	}
 	check('CLI shim generated for the terminal variant', existsSync(join(trampDir, '.local/bin/edit')) &&

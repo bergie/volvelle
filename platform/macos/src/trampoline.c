@@ -224,7 +224,9 @@ write_stub(const char *path, const char *rom_path)
 {
 	FILE *f = fopen(path, "w");
 	if(!f) return 0;
-	fprintf(f, "#!/bin/sh\nexec open -b %s --args --app \"%s\" \"$@\"\n", SHELL_ID, rom_path);
+	/* -n: launch a new instance even when the shell is already running —
+	   plain `open -b` would just activate it and drop the --app args */
+	fprintf(f, "#!/bin/sh\nexec open -n -b %s --args --app \"%s\" \"$@\"\n", SHELL_ID, rom_path);
 	fclose(f);
 	chmod(path, 0755);
 	return 1;

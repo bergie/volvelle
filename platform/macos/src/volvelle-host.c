@@ -70,6 +70,7 @@ static FILE *dump_file;
 static int shell_mode;
 static const char *launcher_path = "build/launcher.rom";
 static const char *apps_dir = "build/apps";
+static const char *app_rom;
 static int in_launcher = 1;
 static char ctx_id[16];
 static int bundle_mode, owns_theme;
@@ -1169,7 +1170,8 @@ rename_for_rom(int argc, char **argv)
 		if(argv[i + 1] && (!strcmp(argv[i], "--data-root") || !strcmp(argv[i], "--rns-port")
 		                  || !strcmp(argv[i], "--renderer") || !strcmp(argv[i], "--restarts")
 		                  || !strcmp(argv[i], "--status") || !strcmp(argv[i], "--dump")
-		                  || !strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--apps"))) i++;
+		                  || !strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--apps")
+		                  || !strcmp(argv[i], "--app"))) i++;
 	}
 	title = "Volvelle";
 	if(rom && rom_meta_file(rom, &mm) && mm.name[0]) title = mm.name;
@@ -1210,6 +1212,13 @@ main(int argc, char **argv)
 	else if(!strcmp(argv[i], "--no-rns")) rns_port = 0;
 		else if(!strcmp(argv[i], "--launcher") && argv[i + 1]) launcher_path = argv[++i];
 		else if(!strcmp(argv[i], "--apps") && argv[i + 1]) apps_dir = argv[++i];
+		else if(!strcmp(argv[i], "--app") && argv[i + 1]) {
+			/* trampoline launch (trampoline.c): boot the shell chrome
+			   straight into a single app ROM (platform_macos.md §159);
+			   behaves like a positional ROM after --shell */
+			app_rom = argv[++i];
+			shell_mode = 1;
+		}
 		else break;
 	}
 	argstart = i;
@@ -1218,7 +1227,7 @@ main(int argc, char **argv)
 		   user launched; plain Terminal runs still need a ROM */
 		if(bundle_mode) shell_mode = 1;
 		else {
-			fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
+			fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--app rom.rom] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
 			return 2;
 		}
 	}
@@ -1288,10 +1297,11 @@ main(int argc, char **argv)
 		seed_apps();
 		write_app_index();
 		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL, reconcile_night());
-		/* a positional ROM boots straight into the app (status bar above) */
-		if(argstart < argc) {
+		/* a --app or positional ROM boots straight into the app (status bar
+		   above) */
+		if(app_rom || argstart < argc) {
 			char id[64];
-			const char *rom = argv[argstart];
+			const char *rom = app_rom ? app_rom : argv[argstart];
 			const char *slash = strrchr(rom, '/'), *base = slash ? slash + 1 : rom, *dot = strrchr(base, '.');
 			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
 			boot_vm2(rom, id);
