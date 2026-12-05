@@ -235,6 +235,12 @@ load_menu(const char *rom_path)
 	if(!rf) return;
 	menulen = fread(menurom, 1, sizeof menurom, rf);
 	fclose(rf);
+	/* the icon renders in the ROM's live palette (lib/theme.tal) */
+	{
+		unsigned int pal[4];
+		for(int i = 0; i < 4; i++) pal[i] = (unsigned int)screen_palette[i];
+		cocoa_menu_set_palette(pal);
+	}
 	cocoa_menu_load(menurom, menulen, menu_invoke, 0);
 }
 

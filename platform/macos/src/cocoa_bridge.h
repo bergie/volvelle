@@ -84,4 +84,7 @@ void cocoa_menu_load(const unsigned char *rom, size_t len,
    call every pump (cheap). */
 void cocoa_menu_check(void);
 
+/* The ROM's 4-color screen palette (0xffRRGGBB) for the icon render. */
+void cocoa_menu_set_palette(const unsigned int *colors);
+
 #endif

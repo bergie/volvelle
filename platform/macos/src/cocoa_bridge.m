@@ -387,6 +387,43 @@ cocoa_set_dock_icon(const char *icns_path)
 
 @class VolvelleMenuTarget;
 static VolvelleMenuTarget *menuTarget;
+static unsigned char menuIcon[144]; /* the ROM's 24×24 2bpp icon (tag 0x83) */
+static int menuIconLen;
+static unsigned int menuPalette[4]; /* the ROM's live palette, 0xffRRGGBB */
+
+static NSImage *
+menuIconImage(void)
+{
+	if(menuIconLen != 144) return nil;
+	const int scale = 3, size = 24 * scale;
+	NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+	    initWithBitmapDataPlanes:0 pixelsWide:size pixelsHigh:size
+	    bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+	    colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+	unsigned char *px = [rep bitmapData];
+	for(int ty = 0; ty < 3; ty++) for(int tx = 0; tx < 3; tx++) {
+		const unsigned char *tile = menuIcon + (ty * 3 + tx) * 16;
+		for(int r = 0; r < 8; r++) {
+			const unsigned char c1 = tile[r], c2 = tile[8 + r];
+			for(int x = 0; x < 8; x++) {
+				const int bit = 7 - x;
+				const int v = ((c2 >> bit) & 1) << 1 | ((c1 >> bit) & 1);
+				if(v == 0) continue; /* background: let the window show */
+				const unsigned int argb = menuPalette[v & 3];
+				const unsigned char cr = (argb >> 16) & 0xff,
+				    cg = (argb >> 8) & 0xff, cb = argb & 0xff;
+				const int py = (ty * 8 + r) * scale, pxx = (tx * 8 + x) * scale;
+				for(int sy = 0; sy < scale; sy++) for(int sx = 0; sx < scale; sx++) {
+					unsigned char *p = px + ((size_t)(py + sy) * size + (pxx + sx)) * 4;
+					p[0] = cr, p[1] = cg, p[2] = cb, p[3] = 0xff;
+				}
+			}
+		}
+	}
+	NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize(size, size)];
+	[img addRepresentation:rep];
+	return img;
+}
 
 static cocoa_menu_invoke_fn menuInvoke;
 static void *menuInvokeCtx;
@@ -424,11 +461,13 @@ static NSString *menuVersion;
 	NSMutableAttributedString *text = [[NSMutableAttributedString alloc] init];
 	[text appendAttributedString:[[NSAttributedString alloc]
 	    initWithString:[NSString stringWithFormat:@"%@\n", title]
-	    attributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:16] }]];
+	    attributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:16],
+	                  NSForegroundColorAttributeName: [NSColor labelColor] }]];
 	if(version.length) {
 		[text appendAttributedString:[[NSAttributedString alloc]
 		    initWithString:[NSString stringWithFormat:@"%@\n\n", version]
-		    attributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:11] }]];
+		    attributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:11],
+		                  NSForegroundColorAttributeName: [NSColor secondaryLabelColor] }]];
 	}
 	if(credits.length) {
 		[text appendAttributedString:[[NSAttributedString alloc]
@@ -443,12 +482,28 @@ static NSString *menuVersion;
 	[tv textStorage].attributedString = text;
 	[tv sizeToFit];
 
-	NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, tv.frame.size.width + 24,
-	    tv.frame.size.height + 16)
+	NSImage *icon = menuIconImage();
+	NSView *content;
+	if(icon) {
+		NSImageView *iv = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, icon.size.width, icon.size.height)];
+		[iv setImage:icon];
+		NSView *stack = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 260,
+		    icon.size.height + tv.frame.size.height + 12)];
+		[iv setFrameOrigin:NSMakePoint((260 - icon.size.width) / 2, tv.frame.size.height + 12)];
+		[tv setFrameOrigin:NSMakePoint(0, 0)];
+		[stack addSubview:tv];
+		[stack addSubview:iv];
+		content = stack;
+	} else {
+		content = tv;
+	}
+
+	NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, content.frame.size.width + 24,
+	    content.frame.size.height + 16)
 	    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
 	    backing:NSBackingStoreBuffered defer:NO];
 	[panel setTitle:[NSString stringWithFormat:@"About %@", title]];
-	[panel setContentView:tv];
+	[panel setContentView:content];
 	[panel center];
 	[panel makeKeyAndOrderFront:nil];
 	[panel setLevel:NSFloatingWindowLevel];
@@ -572,6 +627,17 @@ static NSMenu *builtBar; /* the menu we built — kept alive across steals */
    item out. Held here; replaced (old ones released) on ROM swap. */
 static NSDictionary<NSString *, NSArray<MenuEntry *> *> *liveEntries;
 void
+cocoa_menu_set_palette(const unsigned int *colors)
+{
+	if(colors) {
+		menuPalette[0] = colors[0];
+		menuPalette[1] = colors[1];
+		menuPalette[2] = colors[2];
+		menuPalette[3] = colors[3];
+	}
+}
+
+void
 cocoa_menu_check(void)
 {
 	if(!menuPending && menuInvoke) {
@@ -639,6 +705,12 @@ cocoa_menu_load(const unsigned char *rom, size_t len,
 	NSDictionary *state = @{ @"cats": cats, @"order": catOrder };
 	if(meta.manifest_addr) {
 		manifest_parse(rom, len, meta.manifest_addr, (__bridge void *)state, collectEntry);
+	}
+	if(meta.icon_addr && meta.icon_addr + 144 <= len) {
+		memcpy(menuIcon, rom + (meta.icon_addr - 0x100), 144);
+		menuIconLen = 144;
+	} else {
+		menuIconLen = 0;
 	}
 	if(getenv("VOLVELLE_MENU_DEBUG")) {
 		fprintf(stderr, "[menu] title=%s categories=%lu\n", meta.name, (unsigned long)catOrder.count);
