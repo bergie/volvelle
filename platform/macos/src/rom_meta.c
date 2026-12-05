@@ -55,6 +55,10 @@ rom_meta_parse(const unsigned char *rom, size_t len, RomMeta *out)
 			p += 2;
 			if(tag == 0x57) out->volvelle = 1;
 			else if(tag == 0x83) out->icon_addr = value;
+			else if(tag == 0xa0) out->manifest_addr = value;
+			else if(tag == 0x56) out->varvara_degree = value;
+			else if(tag == 0x57) out->volvelle_degree = value;
+			else if(tag == 0x58) out->bundle_degree = value;
 		}
 	}
 	return 1;

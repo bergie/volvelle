@@ -14,6 +14,10 @@ typedef struct RomMeta {
 	char description[ROM_META_STR];
 	int volvelle;       /* declares the Volvelle platform degree, tag 0x57 */
 	unsigned int icon_addr; /* metadata tag 0x83, 0 when absent */
+	unsigned int manifest_addr; /* metadata tag 0xa0, 0 when absent (ROM addr) */
+	unsigned int varvara_degree; /* tag 0x56 raw value, 0 when absent */
+	unsigned int volvelle_degree; /* tag 0x57 raw value, 0 when absent */
+	unsigned int bundle_degree; /* tag 0x58 raw value (Kelvin u16, app.md §7.1) */
 } RomMeta;
 
 /* Parses the metadata block from ROM bytes / file; returns 0 when the ROM

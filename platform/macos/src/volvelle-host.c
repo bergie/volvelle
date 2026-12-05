@@ -206,6 +206,31 @@ glyph_fallback_path(void)
 }
 
 static void
+menu_invoke(void *ctx, unsigned int routine)
+{
+	(void)ctx;
+	/* the foreground ROM's routine address, evaluated on the main
+	   thread between frames — the same dispatch the ROM's own
+	   manifest/scan performs (lib/manifest.tal) */
+	uxn_eval(routine);
+}
+
+/* The macOS menu bar from the foreground ROM's manifest (hig.md §8.1) */
+static void
+load_menu(const char *rom_path)
+{
+	static unsigned char menurom[262144];
+	FILE *rf;
+	size_t rlen;
+	if(ren != &volvelle_renderer_sdl2) return;
+	rf = fopen(rom_path, "rb");
+	if(!rf) return;
+	rlen = fread(menurom, 1, sizeof menurom, rf);
+	fclose(rf);
+	cocoa_menu_load(menurom, rlen, menu_invoke, 0);
+}
+
+static void
 boot_vm2(const char *rom_path, const char *ctx)
 {
 	if(!vm2_ram) {
@@ -233,6 +258,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		mkdir(approot, 0755);
 		core_set_file_root(approot);
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
+		load_menu(rom_path);
 	}
 	screen_width = screen_height = 0;
 	screen_resize(APP_W, app_viewport_height());
@@ -1121,6 +1147,7 @@ main(int argc, char **argv)
 		}
 		screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
 		if(uxn_eval(0x100)) deliver_args(argstart, argc, argv);
+		load_menu(argv[argstart]);
 		/* a ROM that halts immediately never shows a window (upstream) */
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		system_meta_parse();

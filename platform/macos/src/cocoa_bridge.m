@@ -379,3 +379,192 @@ cocoa_set_dock_icon(const char *icns_path)
 			[NSApp setApplicationIconImage:img];
 	}
 }
+
+/* --- manifest-driven menu bar (docs/hig.md §8.1) --------------------------- */
+
+#include "rom_meta.h"
+#include "manifest.h"
+
+@class VolvelleMenuTarget;
+static VolvelleMenuTarget *menuTarget;
+
+static cocoa_menu_invoke_fn menuInvoke;
+static void *menuInvokeCtx;
+static NSString *menuTitle;
+static NSString *menuCredits;
+static NSString *menuVersion;
+
+@interface MenuEntry : NSObject {
+@public
+	unsigned int routine;
+	unsigned char mod;
+	unsigned char key;
+	NSString *label;
+}
+@end
+@implementation MenuEntry
+- (void)invokeRoutine:(id)sender
+{
+	(void)sender;
+	if(!menuInvoke) return;
+	menuInvoke(menuInvokeCtx, routine);
+}
+@end
+
+@interface VolvelleMenuTarget : NSObject
+@end
+@implementation VolvelleMenuTarget
+- (void)aboutVolvelle:(id)sender
+{
+	(void)sender;
+	NSString *title = @"Volvelle";
+	NSString *version = @"—";
+	NSString *credits = @"";
+	NSString *romTitle = menuTitle;
+	NSString *romCredits = menuCredits;
+	NSString *romVersion = menuVersion;
+	if(romTitle) title = romTitle;
+	if(romCredits) credits = romCredits;
+	if(romVersion) version = romVersion;
+	NSMutableDictionary *opts = [NSMutableDictionary dictionary];
+	if(romTitle) opts[@"ApplicationName"] = romTitle;
+	if(romVersion) opts[@"ApplicationVersion"] = romVersion;
+	if(romCredits) opts[@"Credits"] = romCredits;
+	[NSApp orderFrontStandardAboutPanelWithOptions:opts];
+	(void)title;
+	(void)version;
+	(void)credits;
+}
+@end
+
+static NSMenu *
+cocoa_menu_build(const char *title, const void *metap,
+                 NSDictionary<NSString *, NSArray<MenuEntry *> *> *cats,
+                 NSArray<NSString *> *catOrder)
+{
+	RomMeta meta;
+	memcpy(&meta, metap, sizeof meta);
+	NSMenu *bar = [NSApp mainMenu];
+	if(!bar) return 0;
+	[bar removeAllItems];
+
+	NSString *nsTitle = [NSString stringWithUTF8String:title];
+	NSMenuItem *appItem = [[NSMenuItem alloc] initWithTitle:nsTitle action:nil keyEquivalent:@""];
+	NSMenu *appMenu = [[NSMenu alloc] initWithTitle:nsTitle];
+	NSString *aboutTitle = [NSString stringWithFormat:@"About %@", nsTitle];
+	NSMenuItem *about = [[NSMenuItem alloc] initWithTitle:aboutTitle
+		action:@selector(aboutVolvelle:) keyEquivalent:@""];
+	about.target = menuTarget;
+	[appMenu addItem:about];
+	NSString *hide = [[NSMenuItem alloc] initWithTitle:@"Hide Volvelle"
+		action:@selector(hide:) keyEquivalent:@"h"];
+	[appMenu addItem:hide];
+	[appMenu addItem:[NSMenuItem separatorItem]];
+	NSString *quit = [[NSMenuItem alloc] initWithTitle:@"Quit Volvelle"
+		action:@selector(terminate:) keyEquivalent:@"q"];
+	[appMenu addItem:quit];
+	appItem.submenu = appMenu;
+	[bar addItem:appItem];
+
+	for(NSString *cat in catOrder) {
+		NSArray<MenuEntry *> *entries = cats[cat];
+		NSMenuItem *catItem = [[NSMenuItem alloc] initWithTitle:cat action:nil keyEquivalent:@""];
+		NSMenu *submenu = [[NSMenu alloc] initWithTitle:cat];
+		for(MenuEntry *entry in entries) {
+			NSString *label = entry->label;
+			NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:label
+				action:@selector(invokeRoutine:) keyEquivalent:@""];
+			if(entry->key >= 0x20 && entry->key < 0x7f) {
+				item.keyEquivalent = [NSString stringWithFormat:@"%c", (char)entry->key];
+				unsigned int flags = 0;
+				if(entry->mod & 0x01) flags |= NSEventModifierFlagCommand;
+				if(entry->mod & 0x02) flags |= NSEventModifierFlagOption;
+				if(entry->mod & 0x04) flags |= NSEventModifierFlagShift;
+				item.keyEquivalentModifierMask = flags;
+			}
+			item.target = entry;
+			[submenu addItem:item];
+		}
+		catItem.submenu = submenu;
+		[bar addItem:catItem];
+	}
+	[bar addItem:[NSMenuItem separatorItem]];
+	NSMenuItem *windowItem = [[NSMenuItem alloc] initWithTitle:@"Window"
+		action:nil keyEquivalent:@""];
+	NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
+	NSMenuItem *mini = [[NSMenuItem alloc] initWithTitle:@"Minimize"
+		action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+	[windowMenu addItem:mini];
+	windowItem.submenu = windowMenu;
+	[bar addItem:windowItem];
+	return bar;
+}
+
+static MenuEntry *menuEntry(unsigned int routine, unsigned char mod, unsigned char key,
+                            const char *label)
+{
+	MenuEntry *e = [MenuEntry new];
+	e->routine = routine;
+	e->mod = mod;
+	e->key = key;
+	e->label = [NSString stringWithUTF8String:label];
+	return e;
+}
+
+static void
+collectEntry(void *ctx, const char *cat, unsigned char mod, unsigned char key,
+             unsigned int routine, const char *label)
+{
+	NSDictionary<NSString *, id> *state =
+	    (__bridge NSDictionary<NSString *, id> *)ctx;
+	NSMutableDictionary *cats = state[@"cats"];
+	NSMutableArray *catOrder = state[@"order"];
+	NSString *c = [NSString stringWithUTF8String:cat];
+	if(!cats[c]) {
+		cats[c] = [NSMutableArray array];
+		[catOrder addObject:c]; /* the table's own order */
+	}
+	[cats[c] addObject:menuEntry(routine, mod, key, label)];
+}
+
+static id menuTarget;
+
+void
+cocoa_menu_load(const unsigned char *rom, size_t len,
+                cocoa_menu_invoke_fn invoke, void *ctx)
+{
+	menuInvoke = invoke;
+	menuInvokeCtx = ctx;
+	RomMeta meta;
+	if(!rom_meta_parse(rom, len, &meta)) return;
+	NSString *title = [NSString stringWithUTF8String:meta.name[0] ? meta.name : "Volvelle"];
+
+	NSMutableDictionary *cats = [NSMutableDictionary dictionary];
+	NSMutableArray *catOrder = [NSMutableArray array];
+	NSDictionary *state = @{ @"cats": cats, @"order": catOrder };
+	if(meta.manifest_addr) {
+		manifest_parse(rom, len, meta.manifest_addr, (__bridge void *)state, collectEntry);
+	}
+	if(getenv("VOLVELLE_MENU_DEBUG")) {
+		fprintf(stderr, "[menu] title=%s categories=%lu\n", meta.name, (unsigned long)catOrder.count);
+		for(NSString *c in catOrder) {
+			fprintf(stderr, "[menu]   %s:", c.UTF8String);
+			for(MenuEntry *e in cats[c]) fprintf(stderr, " %s%s%s", e->label.UTF8String,
+			    e->key >= 0x20 && e->key < 0x7f ? "=" : "", e->key >= 0x20 && e->key < 0x7f ? [NSString stringWithFormat:@"%c", (char)e->key].UTF8String : "");
+			fprintf(stderr, "\n");
+		}
+	}
+
+	menuTitle = title;
+	menuCredits = [NSString stringWithFormat:@"%@\n\n%@\n\n%s",
+	    [NSString stringWithUTF8String:meta.description],
+	    [NSString stringWithUTF8String:meta.author],
+	    meta.date];
+	if(meta.bundle_degree)
+		menuVersion = [NSString stringWithFormat:@"%uK", meta.bundle_degree / 2];
+	else if(meta.varvara_degree)
+		menuVersion = [NSString stringWithFormat:@"Varvara %uK", meta.varvara_degree / 2];
+	menuTarget = menuTarget ?: [VolvelleMenuTarget new];
+
+	cocoa_menu_build(meta.name[0] ? meta.name : "Volvelle", &meta, cats, catOrder);
+}

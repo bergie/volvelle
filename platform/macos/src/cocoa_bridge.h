@@ -71,4 +71,13 @@ int cocoa_prompt_install(const char *rom_path);
    icns, or the foreground app's trampoline). Ignored without a bundle. */
 void cocoa_set_dock_icon(const char *icns_path);
 
+/* The macOS menu bar, built from the foreground ROM's manifest table
+   (docs/hig.md §8.1): the app menu (About <title> from the metadata
+   block) plus one submenu per manifest category; entries carry their
+   (modifier, key) shortcut and invoke the ROM's routine on selection.
+   Rebuild per app swap; ignored when not safe to touch the menu. */
+typedef void (*cocoa_menu_invoke_fn)(void *ctx, unsigned int routine);
+void cocoa_menu_load(const unsigned char *rom, size_t len,
+                     cocoa_menu_invoke_fn invoke, void *ctx);
+
 #endif

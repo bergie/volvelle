@@ -24,7 +24,11 @@ ICON_O := $(BUILD)/icongen.o
 TRAMP_O := $(BUILD)/trampoline.o
 ICONGEN := $(BIN)/icongen
 
-$(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h | $(BIN)
+MANIFEST_O := $(BUILD)/manifest.o
+$(MANIFEST_O): src/manifest.c src/manifest.h src/rom_meta.h | $(BIN)
+	$(CC) $(CFLAGS) -Isrc -c -o $@ src/manifest.c
+
+$(BR_O): src/cocoa_bridge.m src/cocoa_bridge.h src/manifest.h src/rom_meta.h $(MANIFEST_O) | $(BIN)
 	$(CC) $(CFLAGS) -fobjc-arc -Isrc -c -o $@ src/cocoa_bridge.m
 
 $(ICON_O): src/icongen.c src/icongen.h | $(BIN)
@@ -36,7 +40,7 @@ $(TRAMP_O): src/trampoline.c src/trampoline.h src/icongen.h src/rom_meta.h | $(B
 # the iconset CLI: Apple-guideline tiles from a glyph + the user theme;
 # the appearance default comes from the Cocoa bridge
 $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
-	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O) -lz
+	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O) $(MANIFEST_O) src/rom_meta.c -lz
 
 LIB_TESTS := manifest menubar theme
 # platform-local conformance fixtures (parity-checked against uxn_test)
@@ -171,8 +175,8 @@ $(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_
 $(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
