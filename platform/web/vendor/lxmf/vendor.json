@@ -4,11 +4,11 @@
   "packages": [
     {
       "name": "@reticulum/lxmf",
-      "version": "0.10.2",
+      "version": "0.11.0",
       "path": "vendor",
       "license": "EUPL-1.2",
-      "source": "https://registry.npmjs.org/@reticulum/lxmf/-/lxmf-0.10.2.tgz",
-      "sha256": "062a5f3daba7a98fc242a891097f8c166783622bc118254410ab7b27eef586b2",
+      "source": "https://registry.npmjs.org/@reticulum/lxmf/-/lxmf-0.11.0.tgz",
+      "sha256": "a120bce58d8e9e247a74dd7e73c823d2e9b07937133f2a13ebe570b10367653b",
       "justification": "LXMF message crypto for the factotum/lxmf-paper proto (seal/unseal, paper URIs) and the comms ingress adapters"
     }
   ]

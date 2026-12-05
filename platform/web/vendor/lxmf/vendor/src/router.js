@@ -110,7 +110,7 @@ export class LXMRouter extends EventTarget {
    * @param {import("../../../rns/vendor/core/src/index.js").Identity} identity
    * @param {import("../../../rns/vendor/core/src/index.js").Reticulum} rnsCore - The Reticulum instance
    * @param {Object} [options]
-   * @param {import("@reticulum/core/src/utils/stamper.js").StamperEngine} [options.stampEngine]
+   * @param {import("../../../rns/vendor/core/src/utils/stamper.js").StamperEngine} [options.stampEngine]
    *   Optional proof-of-work stamp engine to install process-wide (work doc
    *   #45). The engine swap is global: it replaces the WebCrypto default for
    *   every stamp operation in the process (message stamp generation, propagation
