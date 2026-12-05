@@ -59,13 +59,15 @@ export class TransportCore extends EventTarget {
     static STAMPS_ENABLED: boolean;
     /**
      * Whether announce and path-request stamp requirements are enforced
-     * (`Transport.STAMPS_ENFORCED`). Upstream keeps this off in 1.6.0/1.6.1;
-     * 1.6.2 flips it on. Unstamped traffic is dropped when true.
+     * (`Transport.STAMPS_ENFORCED`, upstream default: on since 1.6.2).
+     * Unstamped or under-stamped announces and path requests are dropped when
+     * true.
      */
     static STAMPS_ENFORCED: boolean;
     /**
      * Whether link-request stamp requirements are enforced
-     * (`Transport.LR_STAMPS_ENFORCED`). Off until upstream enforcement flips.
+     * (`Transport.LR_STAMPS_ENFORCED`, upstream default: on since 1.6.2).
+     * Under-stamped link requests are rejected when true.
      */
     static LR_STAMPS_ENFORCED: boolean;
     /**
@@ -89,9 +91,17 @@ export class TransportCore extends EventTarget {
     static STAMP_LINK_REQUESTS: boolean;
     /**
      * Stamp link requests even when the destination announced no cost
-     * (`Transport.ALWAYS_STAMP_LRS`, upstream default: off).
+     * (`Transport.ALWAYS_STAMP_LRS`, upstream default: on since 1.6.2).
      */
     static ALWAYS_STAMP_LINK_REQUESTS: boolean;
+    /**
+     * Whether a non-path-response announce whose whole-second timebase is not
+     * newer than the destination's last emission is deferred (RNS 1.6.2,
+     * Python `Destination._announce`: deferred once by 2.5 s, dropped if still
+     * the same second). Transit relays order path table replacements by the
+     * timebase, so a same-second announce is useless airtime.
+     */
+    static THROTTLE_TIMEBASE_ANNOUNCES: boolean;
     /**
      * Required link request stamp cost when a destination announced none
      * (`Transport.LR_COST`).
@@ -358,6 +368,16 @@ export class TransportCore extends EventTarget {
      * @returns {Promise<number|null>}
      */
     recallLinkCost(destinationHash: Uint8Array): Promise<number | null>;
+    /**
+     * Recalls the app_data of the last-heard announce for a destination, or
+     * `null` when it is unknown or the announce carried none. RFed reads a
+     * node's stamp cost, protocol version and backup flag from here (RFed §2,
+     * §4.2), as LXMF reads a stamp cost from an announce.
+     *
+     * @param {Uint8Array} destinationHash
+     * @returns {Promise<Uint8Array|null>}
+     */
+    recallAnnounceAppData(destinationHash: Uint8Array): Promise<Uint8Array | null>;
     /**
      * The transport instance identity hash used for the `transport_id` slot of
      * emitted path requests. Python's `Transport.identity` is a persisted node

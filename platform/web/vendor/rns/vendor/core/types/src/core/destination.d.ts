@@ -361,6 +361,17 @@ export class Destination extends EventTarget {
         hasRatchet: boolean;
     }>;
     /**
+     * The whole-second timebase of the last announce this destination
+     * emitted (`Destination.announce_timebase`): transit relays order path
+     * table replacements by it, so a second announce in the same second
+     * carries no new information. RNS 1.6.2 defers such an emission once
+     * and drops it if it is still the same second after the wait.
+     * @type {number}
+     */
+    announceTimebase: number;
+    /** @type {boolean} Whether a timebase-deferred announce is already waiting. */
+    _timebaseDeferredWaiting: boolean;
+    /**
      * Broadcasts an Announce packet advertising this destination's public key,
      * name hash and signed metadata so peers can learn and remember it.
      *

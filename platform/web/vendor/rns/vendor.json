@@ -4,12 +4,30 @@
   "packages": [
     {
       "name": "@reticulum/core",
-      "version": "0.10.2",
+      "version": "0.11.0",
       "path": "core",
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@reticulum/core/-/core-0.10.2.tgz",
-      "sha256": "8aa6af9db8846d44b5826568055e79d9a48fb10eaafc2c3b6e68da47f42879ef",
+      "source": "https://registry.npmjs.org/@reticulum/core/-/core-0.11.0.tgz",
+      "sha256": "c9f0f2d8f0009d5c4799f6c9ac69a0bd3439a6a070e05396991d64281fb213da",
       "justification": "Reticulum engine: Identity, Destination, Link, Resource, storage adapter, and the WebSocket client interface used to reach the RNS gateway"
+    },
+    {
+      "name": "@reticulum/wasm-stamper",
+      "version": "0.11.0",
+      "path": "vendor/wasm-stamper",
+      "license": "EUPL-1.2",
+      "source": "https://registry.npmjs.org/@reticulum/wasm-stamper/-/wasm-stamper-0.11.0.tgz",
+      "sha256": "1bee3c3826ff468daaa9ac8ac3f02e5457290102dc6a5f54d18da0e9cec82ea1",
+      "justification": "WASM proof-of-work stamp engine for the browser: core 0.11.0 enforces announce stamps by default (RNS 1.6.x), and the WebCrypto default engine cannot clone hash state, making cost-16 stamps take tens of seconds. Installed via setStamper at boot in js/rns.js"
+    },
+    {
+      "name": "hash-wasm",
+      "version": "4.13.0",
+      "path": "vendor/hash-wasm",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz",
+      "sha256": "237a2735a3bb8725603a797fea1ba3e455d70e11f338518a65d42dab60182b68",
+      "justification": "Hand-tuned WASM SHA-256 with hash-state save/load, backing @reticulum/wasm-stamper; only the ESM dist bundle is shipped (self-contained, WASM embedded as base64)"
     }
   ]
 }

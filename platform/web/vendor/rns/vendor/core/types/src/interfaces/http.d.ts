@@ -17,6 +17,16 @@
  * Node.js (`node:http`) and is a drop-in replacement for the PHP router.
  */
 /**
+ * The conservative default per-packet byte ceiling shared by the HTTP POST
+ * client and server (`maxPacketBytes`/`max_packet_bytes`). Equal to the
+ * protocol MTU (500), so the default is a signalling no-op; operators raising
+ * the server's `maxPacketBytes` get the advertised value reported as the
+ * interface `hwMtu` for link MTU discovery. JS-specific transport (no Python
+ * reference equivalent).
+ * @type {number}
+ */
+export const HTTP_MAX_PACKET_BYTES: number;
+/**
  * @typedef {Object} HttpPostClientInterfaceOptions
  * @property {string} baseUrl - Base URL of the HTTP exchange server, e.g.
  *   `https://node.example.com/reticulum`. A trailing slash is stripped.

@@ -17,6 +17,7 @@ import { Reticulum } from '../vendor/rns/vendor/core/src/core/reticulum.js'
 import { Identity } from '../vendor/rns/vendor/core/src/core/identity.js'
 import { WebSocketClientInterface } from '../vendor/rns/vendor/core/src/interfaces/websocket.js'
 import { toHex } from '../vendor/rns/vendor/core/src/utils/encoding.js'
+import { useWasmStamper } from '../vendor/rns/vendor/wasm-stamper/src/index.js'
 
 export const DEFAULT_GATEWAY = 'wss://cloud.lille-oe.de'
 
@@ -91,6 +92,10 @@ export function identityKeyAdapter(fs) {
  * @returns {Promise<{ rns: import('../vendor/rns/vendor/core/src/core/reticulum.js').Reticulum, identity: import('../vendor/rns/vendor/core/src/core/identity.js').Identity, gateway: string | null }>}
  */
 export async function bootRns({ fs = null, gatewayUrl: gateway = undefined } = {}) {
+	// core 0.11.0 enforces RNS 1.6.x announce stamps by default; the WebCrypto
+	// default engine can't clone hash state, so install the WASM stamper
+	// (hash-wasm SHA-256 midstate cloning) before any announce is mined
+	useWasmStamper()
 	const storageAdapter = fs ? rnsStorageFromFs(fs) : undefined
 	const rns = new Reticulum({ storageAdapter })
 	const identity = await Identity.loadOrGenerate(fs ? identityKeyAdapter(fs) : undefined)

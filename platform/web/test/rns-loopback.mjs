@@ -10,9 +10,14 @@ import { Interface } from '../vendor/rns/vendor/core/src/interfaces/base.js'
 import { TransportCore } from '../vendor/rns/vendor/core/src/transport/transport.js'
 
 // RNS 1.6.0 announce stamping mines proof-of-work under WebCrypto (minutes at
-// the production cost). Every test engine runs with it off; the web shell
-// keeps the engine default.
+// the production cost). Every test engine runs with generation AND enforcement
+// off (0.11.0 defaults both to on — enforced announces reject unstamped peers);
+// the web shell keeps the engine default.
 TransportCore.STAMP_DESTINATIONS = false
+TransportCore.STAMPS_ENFORCED = false
+TransportCore.LR_STAMPS_ENFORCED = false
+TransportCore.STAMP_LINK_REQUESTS = false
+TransportCore.STAMP_PATH_REQUESTS = false
 
 /**
  * A virtual interface: packets written by one engine arrive at the peer

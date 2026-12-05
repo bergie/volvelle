@@ -7,7 +7,7 @@
 // interchangeable across implementations and runtimes.
 
 import { readFile, writeFile } from "node:fs/promises";
-import { Identity } from "@reticulum/core";
+import { Identity } from "../../../../../rns/vendor/core/src/index.js";
 
 /**
  * Load an RNS identity from an identity file, or return null when the

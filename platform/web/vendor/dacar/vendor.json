@@ -4,11 +4,11 @@
   "packages": [
     {
       "name": "@reticulum/dacar",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "path": "vendor",
       "license": "EUPL-1.2",
-      "source": "https://registry.npmjs.org/@reticulum/dacar/-/dacar-1.8.0.tgz",
-      "sha256": "5ed67d17e66ba66feeff0eff62fc9090df2690be1f5a27a83dc5045b51269ad6",
+      "source": "https://registry.npmjs.org/@reticulum/dacar/-/dacar-1.9.0.tgz",
+      "sha256": "9b1a3f38acdc0dfaa65845731061fae00b23e19a041339169660ccbedbb66f09",
       "justification": "Dacar capability tokens and authorization engine for the dacar/Authorize platform component and the Factotum keystore (utility.md §10, components.md §6.1)"
     }
   ]

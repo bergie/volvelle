@@ -165,6 +165,43 @@ export class Link extends EventTarget {
      */
     static signallingBytes(mtu: number, mode: number): Uint8Array;
     /**
+     * Reads the signalled MTU from a LINKREQUEST payload (Python
+     * `Link.mtu_from_lr_packet`): `null` when the payload carries no MTU/mode
+     * signalling trailer.
+     * @param {Packet} packet - The LINKREQUEST packet (payload populated).
+     * @returns {number|null}
+     */
+    static mtuFromLrPacket(packet: Packet): number | null;
+    /**
+     * Reads the link mode from a LINKREQUEST payload (Python
+     * `Link.mode_from_lr_packet`): the default AES-256-CBC mode when the
+     * payload carries no signalling trailer.
+     * @param {Packet} packet - The LINKREQUEST packet (payload populated).
+     * @returns {number}
+     */
+    static modeFromLrPacket(packet: Packet): number;
+    /**
+     * Responder-side link MTU clamp, matching the Python `Transport.inbound`
+     * branch for link requests to local destinations: before the destination
+     * (and the Link it accepts) adopts the LINKREQUEST's signalled MTU, it is
+     * clamped to what the receiving interface can actually carry — the
+     * interface's `hwMtu` when it reports one, and the trailer is stripped
+     * entirely when it reports no hardware MTU at all. (Python transport nodes
+     * additionally clamp on onward relay hops; the JS node is leaf-only, so
+     * this responder clamp is the single application point.)
+     *
+     * Mutates `packet.payload` in place — a same-size trailer rewrite when
+     * clamping, a trailer strip when the interface has no MTU — matching the
+     * reference's `packet.data` rewrite. The link_id is unaffected: it is
+     * derived from the header flags plus the 64 key bytes, with any trailer
+     * stripped by length either way.
+     * @param {Packet} requestPacket - The inbound LINKREQUEST.
+     * @param {import("../interfaces/base.js").Interface|null} receivingInterface -
+     *   Interface the request arrived on (`null` = no MTU support).
+     * @returns {void}
+     */
+    static clampLrMtu(requestPacket: Packet, receivingInterface: import("../interfaces/base.js").Interface | null): void;
+    /**
      * Extracts the 32-byte resource_hash from a RESOURCE_REQ body for routing.
      * Body shape (§10.5): `exhausted(1) ‖ [last_map_hash(4) if exhausted] ‖ resource_hash(32) ‖ …`.
      * @param {Uint8Array} body

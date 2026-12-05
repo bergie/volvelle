@@ -40,6 +40,7 @@ import {
 } from "../utils/stamps.js";
 import { aspectNameHash } from "./discovery.js";
 import { IdentityCache } from "./identity-cache.js";
+import { Link } from "./link.js";
 import { PathState, RoutingTable } from "./router.js";
 
 /**
@@ -620,6 +621,12 @@ export class TransportCore extends EventTarget {
     if (this.localDestinations.has(destHex)) {
       log("Transport", `Packet to local destination ${destHex}`);
       const destination = this.localDestinations.get(destHex);
+      // Python Transport.inbound (local-destination LINKREQUEST handling):
+      // clamp the signalled MTU to what the receiving interface can carry
+      // before the destination — and the Link it accepts — adopts it.
+      if (packet.packetType === PacketType.LINKREQUEST) {
+        Link.clampLrMtu(packet, receivingInterface);
+      }
       await destination.receive(packet, receivingInterface);
       return; // STOP! Success.
     }
@@ -922,15 +929,17 @@ export class TransportCore extends EventTarget {
   static STAMPS_ENABLED = true;
   /**
    * Whether announce and path-request stamp requirements are enforced
-   * (`Transport.STAMPS_ENFORCED`). Upstream keeps this off in 1.6.0/1.6.1;
-   * 1.6.2 flips it on. Unstamped traffic is dropped when true.
+   * (`Transport.STAMPS_ENFORCED`, upstream default: on since 1.6.2).
+   * Unstamped or under-stamped announces and path requests are dropped when
+   * true.
    */
-  static STAMPS_ENFORCED = false;
+  static STAMPS_ENFORCED = true;
   /**
    * Whether link-request stamp requirements are enforced
-   * (`Transport.LR_STAMPS_ENFORCED`). Off until upstream enforcement flips.
+   * (`Transport.LR_STAMPS_ENFORCED`, upstream default: on since 1.6.2).
+   * Under-stamped link requests are rejected when true.
    */
-  static LR_STAMPS_ENFORCED = false;
+  static LR_STAMPS_ENFORCED = true;
   /**
    * Whether announces emitted by this instance carry destination stamps
    * (`Transport.STAMP_DESTINATIONS`, upstream default: on since 1.6.1).
@@ -952,9 +961,17 @@ export class TransportCore extends EventTarget {
   static STAMP_LINK_REQUESTS = true;
   /**
    * Stamp link requests even when the destination announced no cost
-   * (`Transport.ALWAYS_STAMP_LRS`, upstream default: off).
+   * (`Transport.ALWAYS_STAMP_LRS`, upstream default: on since 1.6.2).
    */
-  static ALWAYS_STAMP_LINK_REQUESTS = false;
+  static ALWAYS_STAMP_LINK_REQUESTS = true;
+  /**
+   * Whether a non-path-response announce whose whole-second timebase is not
+   * newer than the destination's last emission is deferred (RNS 1.6.2,
+   * Python `Destination._announce`: deferred once by 2.5 s, dropped if still
+   * the same second). Transit relays order path table replacements by the
+   * timebase, so a same-second announce is useless airtime.
+   */
+  static THROTTLE_TIMEBASE_ANNOUNCES = true;
   /**
    * Required link request stamp cost when a destination announced none
    * (`Transport.LR_COST`).
@@ -1011,6 +1028,20 @@ export class TransportCore extends EventTarget {
   async recallLinkCost(destinationHash) {
     const entry = this.caches.knownDestinations.get(toHex(destinationHash));
     return entry?.linkCost ?? null;
+  }
+
+  /**
+   * Recalls the app_data of the last-heard announce for a destination, or
+   * `null` when it is unknown or the announce carried none. RFed reads a
+   * node's stamp cost, protocol version and backup flag from here (RFed §2,
+   * §4.2), as LXMF reads a stamp cost from an announce.
+   *
+   * @param {Uint8Array} destinationHash
+   * @returns {Promise<Uint8Array|null>}
+   */
+  async recallAnnounceAppData(destinationHash) {
+    const entry = this.caches.knownDestinations.get(toHex(destinationHash));
+    return entry?.appData ?? null;
   }
 
   /**

@@ -12,7 +12,7 @@
 // decodes content as UTF-8 text with replacement, which would corrupt
 // binary delta payloads.
 
-import { MicroMsgPack } from "../../../../rns/vendor/core/src/utils/msgpack.js";
+import { MicroMsgPack } from "@reticulum/core/src/utils/msgpack.js";
 import { sha256Hex } from "./sha256.js";
 
 /** The `lxmf.delivery` destination every paper packet addresses. */

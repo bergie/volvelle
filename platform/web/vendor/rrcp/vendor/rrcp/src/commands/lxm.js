@@ -14,7 +14,7 @@
 // "is this grant real". The paper packet's Ed25519 signature is
 // reported honestly but never gates delivery.
 
-import { MsgPack as MicroMsgPack } from "../../../../rns/vendor/core/src/index.js";
+import { MsgPack as MicroMsgPack } from "../../../../../rns/vendor/core/src/index.js";
 import { AuthorizationError, decodeCap } from "../auth.js";
 import { CommandRejected } from "../dispatcher.js";
 import {
