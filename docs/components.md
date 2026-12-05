@@ -56,7 +56,7 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
 | msg/GetInt | key (Str) | record (Bytes) | value (Int), missing (Bang), error (Bytes) | Extracts signed integer field key from MsgPack map. |
-| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 255 B if longer). |
+| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 64 B if longer — the component’s tighter cap over the 255-byte Str limit, pinned by the shared suite). |
 | msg/GetBool | key (Str) | record (Bytes) | value (Bool), missing (Bang), error (Bytes) | Extracts boolean field key. |
 | msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bang), error (Bytes) | Extracts binary field key. |
 | msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
@@ -64,7 +64,7 @@ Because structured records travel across MicroFlo wires as framed Bytes (MsgPack
 
 Component semantics for the msg/* set, normative for both variants:
  * Records are MsgPack maps at the graph level; their representation follows §1 (decoded objects on NoFlo, wire bytes on MicroFlo) and only msg/* and mailbox/* ports may encode or decode them.
- * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 255 bytes so the encoded form never exceeds the Str limit.
+ * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 64 bytes (the component’s declared cap, shared-suite-pinned) so the encoded form never exceeds the Str limit.
  * SetField replaces or adds the key and emits the updated record; an empty key or non-scalar-key record is an error (code 2); a record whose encoded form exceeds 512 bytes is an error with code 4 (ERR_LIMIT). The emitted record is the decoded map per §1; the 512-byte check still guarantees wire parity with the MicroFlo variant.
  * PackList emits the accumulated array when a `flush` fires or when the latched `maxItems` is reached (then clears its state); a flush on an empty accumulator emits an empty array; `maxItems` outside 1..255 is an error (code 2). Items that are not MsgPack maps are an error (code 2).
 4. ROM Boundary & Formatting (mailbox/*, format/*)
