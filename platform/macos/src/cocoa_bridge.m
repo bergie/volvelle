@@ -417,23 +417,41 @@ static NSString *menuVersion;
 - (void)aboutVolvelle:(id)sender
 {
 	(void)sender;
-	NSString *title = @"Volvelle";
-	NSString *version = @"—";
-	NSString *credits = @"";
-	NSString *romTitle = menuTitle;
-	NSString *romCredits = menuCredits;
-	NSString *romVersion = menuVersion;
-	if(romTitle) title = romTitle;
-	if(romCredits) credits = romCredits;
-	if(romVersion) version = romVersion;
-	NSMutableDictionary *opts = [NSMutableDictionary dictionary];
-	if(romTitle) opts[@"ApplicationName"] = romTitle;
-	if(romVersion) opts[@"ApplicationVersion"] = romVersion;
-	if(romCredits) opts[@"Credits"] = romCredits;
-	[NSApp orderFrontStandardAboutPanelWithOptions:opts];
-	(void)title;
-	(void)version;
-	(void)credits;
+	NSString *title = menuTitle ?: @"Volvelle";
+	NSString *version = menuVersion ?: @"";
+	NSString *credits = menuCredits ?: @"";
+
+	NSMutableAttributedString *text = [[NSMutableAttributedString alloc] init];
+	[text appendAttributedString:[[NSAttributedString alloc]
+	    initWithString:[NSString stringWithFormat:@"%@\n", title]
+	    attributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:16] }]];
+	if(version.length) {
+		[text appendAttributedString:[[NSAttributedString alloc]
+		    initWithString:[NSString stringWithFormat:@"%@\n\n", version]
+		    attributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:11] }]];
+	}
+	if(credits.length) {
+		[text appendAttributedString:[[NSAttributedString alloc]
+		    initWithString:credits
+		    attributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:11],
+		                  NSForegroundColorAttributeName: [NSColor secondaryLabelColor] }]];
+	}
+
+	NSTextView *tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 260, 10)];
+	[tv setEditable:NO];
+	[tv setDrawsBackground:NO];
+	[tv textStorage].attributedString = text;
+	[tv sizeToFit];
+
+	NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, tv.frame.size.width + 24,
+	    tv.frame.size.height + 16)
+	    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+	    backing:NSBackingStoreBuffered defer:NO];
+	[panel setTitle:[NSString stringWithFormat:@"About %@", title]];
+	[panel setContentView:tv];
+	[panel center];
+	[panel makeKeyAndOrderFront:nil];
+	[panel setLevel:NSFloatingWindowLevel];
 }
 @end
 
