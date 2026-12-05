@@ -19,6 +19,8 @@
 #include <ctime>
 #include <string>
 #include <cerrno>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -34,6 +36,31 @@ struct HostRns {
 };
 
 HostRns hostRns;
+
+// transport election (docs/platform_macos.md §19): the process that
+// holds the flock on <dataRoot>/sys/rns/transport.lock owns the
+// Reticulum transport for that data root. Held for the process
+// lifetime; the kernel releases it on exit, so the next instance wins
+// the election automatically.
+static int transportLockFd = -1;
+
+static bool acquireTransportLock(const char *storageRoot)
+{
+	char lockPath[512];
+	snprintf(lockPath, sizeof lockPath, "%s/transport.lock", storageRoot);
+	int fd = open(lockPath, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+	if (fd < 0) {
+		fprintf(stderr, "[rns] cannot open %s: %s\n", lockPath, strerror(errno));
+		return false;
+	}
+	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+		fprintf(stderr, "[rns] transport owned by another instance (%s); running standalone\n", lockPath);
+		close(fd);
+		return false;
+	}
+	transportLockFd = fd;
+	return true;
+}
 
 long long unixSeconds()
 {
@@ -69,7 +96,8 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 	try {
 		char storageBuf[512];
 		char tmpBuf[128];
-		if (storageRoot && *storageRoot) {
+		const bool persistent = storageRoot && *storageRoot;
+		if (persistent) {
 			// host-owned storage: <data root>/sys/rns — private, never
 			// mounted into ROM working roots (docs/platform_macos.md)
 			// create the path with parents (a fresh data root has no sys/)
@@ -95,6 +123,11 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 			mkdir(storageRoot, 0700);
 		}
 		snprintf(storageBuf, sizeof storageBuf, "%s", storageRoot);
+		// the election only scopes to persistent roots: an ephemeral
+		// throwaway transport is private to this process already
+		if (persistent && !acquireTransportLock(storageBuf)) {
+			return -1;
+		}
 
 		// microReticulum's persistence lands wherever its storagepath
 		// points (the default is ~/.reticulum in the user's home — never

@@ -3,7 +3,7 @@
 // through both renderer paths, halt-on-boot exit, usage error, and the
 // frame-callback wiring the renderer vtable depends on.
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -183,6 +183,36 @@ if (existsSync(stateFile)) {
 	check('reconcile after app removal exits cleanly', reconcile('edit').status === 0)
 	check('orphaned trampoline removed', !existsSync(join(bundleDir, 'Hello.app')))
 	rmSync(trampDir, { recursive: true, force: true })
+}
+
+// transport election (platform_macos.md §19): with two instances on one
+// data root, the first owns the Reticulum transport (flock on
+// sys/rns/transport.lock) and the second runs standalone instead of
+// silently splitting UDP packets with it
+{
+	const electDir = join(scratch, 'elect')
+	mkdirSync(join(electDir, 'apps'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/launcher.rom'), join(electDir, 'apps/launcher.rom'))
+	const owner = spawn(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42660',
+		'--restarts', '-1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
+		{ encoding: 'utf8', cwd: electDir })
+	// wait until the owner holds the lock file
+	const lockPath = join(electDir, 'sys/rns/transport.lock')
+	for (let i = 0; i < 50 && !existsSync(lockPath); i++) {
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+	}
+	check('transport lock created by the owner', existsSync(lockPath))
+	// a pre-planted launch contract bounds the second run to one
+	// launcher->app->launcher cycle (--restarts 1), as in the reconcile test
+	writeFileSync(join(electDir, 'launch'), 'launcher')
+	const second = spawnSync(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42660',
+		'--restarts', '1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
+		{ encoding: 'utf8', cwd: electDir, timeout: 30000 })
+	check('second instance reports the transport is owned',
+		(second.stderr || '').includes('transport owned by another instance'))
+	check('second instance degrades to standalone',
+		!(second.stderr || '').includes('Binding UDP socket'))
+	owner.kill()
 }
 
 rmSync(scratch, { recursive: true, force: true })
