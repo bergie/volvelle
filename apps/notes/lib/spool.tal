@@ -77,8 +77,9 @@ JMP2r
 	;buf-dir .File/read DEO2
 	.File/success DEI2 #0000 EQU2 ?&pr-done
 	( NUL-terminate the listing at the read length: buf-dir keeps stale
-	  bytes from longer listings, and the NUL-scan must not walk into them )
-	;buf-dir .File/success DEI2 ADD2 #00 STA
+	  bytes from longer listings, and the NUL-scan must not walk into them.
+	  STA pops the address from the top: value first, address second )
+	;buf-dir .File/success DEI2 ADD2 #00 SWP STA
 	( find the first entry: after the first TAB )
 	;buf-dir
 	&pr-scan
