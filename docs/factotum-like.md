@@ -171,6 +171,18 @@ Role: decrypt
  * data output: The plaintext bytes, or 0 bytes on failure.
  * ctl status after read: ok\n or err decrypt-failed\n (wrong store key, tampered tag, or unrecognized suite).
 
+### 4.5 The Host Keyring
+
+The keyring is the set of key files Factotum owns under the host data root, all mode `0600` and never mounted into any ROM's view. Load-or-mint applies to each: a file that is absent is minted with fresh random material on first use, so every host boots to a working keyring with no interactive setup, and hosts minted from backup restores simply reuse the restored material.
+
+| File | Size | Content |
+|---|---|---|
+| `sys/rns/identity.key` | 64 | The user's RNS identity private key (X25519 ‖ Ed25519 halves) — one writer: Factotum mints it when absent; the Reticulum transport loads the same file at boot |
+| `sys/factotum/master.key` | 32 | The AEAD keystore master (§4.4 derives per-store keys from it with HKDF-SHA256) |
+| `sys/factotum/ns.salt` | 32 | The RRCP namespace privacy salt (RRCP SPEC §3.1) — provisioned out-of-band to peers that sync the namespace; hosts not provisioned with a shared salt stay mutually invisible by design |
+
+Provisioning builds on the keyring (the self-anchored default): the Ed25519 signing half of `sys/rns/identity.key` is the owner seed that mints Dacar/RRCP grants, and `ns.salt` scopes the sync namespace. Hosts provisioned by another device replace the seed and salt with provisioned material; the RRCP node daemon fail-closes (receive-only, mints nothing) when neither exists.
+
 ## 5. Host Policy & Interactive Confirmation (policy.ndb & confirm)
 ### 5.1 Host Policy Configuration (policy.ndb)
 Hosts configure per-user authorization rules in the Factotum policy file — policy.ndb in the host's own configuration tree, never mounted into any ROM's view — using ndb records evaluated top-to-bottom (first matching rule applies). Policy gates *provenance*, not the owner: its purpose is protecting the user from third-party software and external parties (§1 User Sovereignty), and the user may always relax or extend it for their own software:

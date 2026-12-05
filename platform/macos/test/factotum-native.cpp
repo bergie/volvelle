@@ -303,6 +303,36 @@ main(int argc, char **argv)
 	std::string ctlAgain = readText("factotum/ctl", 512);
 	CHECK(ctlAgain == ctl, "ctl listing is stable after session traffic");
 
+	/* ---- the keyring (factotum.h free functions) ------------------ */
+	{
+		uint8_t id1[64], id2[64], seed[32], salt1[32], salt2[32];
+		CHECK(factotum_keyring_identity(root, id1) == 0, "keyring identity loads");
+		CHECK(factotum_keyring_identity(root, id2) == 0, "keyring identity re-loads");
+		CHECK(std::memcmp(id1, id2, 64) == 0, "identity is stable across loads");
+		CHECK(factotum_keyring_owner_seed(root, seed) == 0, "owner seed loads");
+		CHECK(std::memcmp(seed, id1 + 32, 32) == 0, "owner seed is the identity's signing half");
+		CHECK(factotum_keyring_salt(root, salt1) == 0, "namespace salt loads");
+		CHECK(factotum_keyring_salt(root, salt2) == 0, "namespace salt re-loads");
+		CHECK(std::memcmp(salt1, salt2, 32) == 0, "namespace salt is stable across loads");
+		struct stat st;
+		std::string saltPath = std::string(root) + "/sys/factotum/ns.salt";
+		CHECK(stat(saltPath.c_str(), &st) == 0 && st.st_size == 32, "ns.salt is 32 bytes");
+		CHECK((st.st_mode & 0777) == 0600, "ns.salt is 0600");
+		std::string idPath = std::string(root) + "/sys/rns/identity.key";
+		CHECK(stat(idPath.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600, "identity.key is 0600");
+		CHECK(factotum_keyring_identity(NULL, id1) == -1, "keyring rejects a null root");
+		/* a second data root mints distinct material */
+		std::string other = std::string(root) + "-other";
+		mkdir(other.c_str(), 0755);
+		uint8_t id3[64], salt3[32];
+		CHECK(factotum_keyring_identity(other.c_str(), id3) == 0, "second root mints an identity");
+		CHECK(std::memcmp(id1, id3, 64) != 0, "distinct roots mint distinct identities");
+		CHECK(factotum_keyring_salt(other.c_str(), salt3) == 0, "second root mints a salt");
+		CHECK(std::memcmp(salt1, salt3, 32) != 0, "distinct roots mint distinct salts");
+		for(int i = 0; i < 64; i++) id1[i] = id2[i] = id3[i] = 0;
+		for(int i = 0; i < 32; i++) seed[i] = salt1[i] = salt2[i] = salt3[i] = 0;
+	}
+
 	factotum_free(handle);
 	if(failures) {
 		printf("factotum-native: %d FAILURES\n", failures);

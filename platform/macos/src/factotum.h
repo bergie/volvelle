@@ -29,6 +29,26 @@ void factotum_free(void *handle);
  * the returned pointer stays valid for the process lifetime. */
 const struct UxnSynthetic *factotum_vtable(void);
 
+/* The keyring: load-or-mint key material under the data root. These are
+ * handle-free on purpose — the RRCP node daemon reads them at daemon
+ * start without coupling to the per-boot Factotum service lifecycle.
+ * All files persist at 0600 under the data root. Returns 0, -1 on
+ * failure (unreadable root, bad material on disk). */
+
+/* The RNS transport identity: 64 bytes (X25519 ‖ Ed25519 private key)
+ * at sys/rns/identity.key — the same file the transport loads, minted
+ * here if absent so there is exactly one writer. */
+int factotum_keyring_identity(const char *dataRoot, uint8_t out[64]);
+
+/* The RRCP namespace privacy salt: 32 random bytes at
+ * sys/factotum/ns.salt (SPEC.md §3.1 — provisioned out-of-band to peers
+ * that sync the namespace). */
+int factotum_keyring_salt(const char *dataRoot, uint8_t out[32]);
+
+/* The owner Ed25519 seed (32 bytes): the signing half of the identity —
+ * mints Dacar/RRCP grants in the self-anchored provisioning model. */
+int factotum_keyring_owner_seed(const char *dataRoot, uint8_t out[32]);
+
 #ifdef __cplusplus
 }
 #endif

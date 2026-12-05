@@ -17,15 +17,25 @@
 extern "C" {
 #endif
 
-/* Boots the RRCP node over the running transport: the share at
- * @shareRoot (relative to the data root), the node name for version
- * vectors, the spool root for the §2 queue directories. Provisioning:
- * the owner Ed25519 key (32 bytes, hex, 64 chars) when this node mints
- * its own grants; empty → the node uses a fail-closed policy (receives
- * only, mints nothing) until provisioned. Returns 0 on success. */
-int rrcp_node_start(const char *dataRoot, const char *shareRoot,
-                    const char *nodeName, const char *ownerKeyHex,
-                    const char *peerHashHex);
+/* Provisioning (factotum-like.md §5): every field may be NULL — the
+ * daemon then falls back to the Factotum keyring in the data root
+ * (identity at sys/rns/identity.key, owner seed from its signing half,
+ * namespace salt at sys/factotum/ns.salt) and, when no keyring material
+ * exists, to self-anchored derivation (receive-only, no minting).
+ * ownerPubHex + caps together select provision mode (the node verifies
+ * the owner's grants instead of minting its own). */
+typedef struct {
+	const char *share;       /* share root, relative to the data root */
+	const char *nodeName;    /* this node's name in version vectors */
+	const char *ownerSeedHex;  /* 64 hex: Ed25519 seed → mint mode */
+	const char *ownerPubHex;   /* 128 hex: owner RNS public key (provision mode) */
+	const char *caps;        /* NUL-separated --cap tokens (provision mode) */
+	const char *saltHex;     /* 64 hex: namespace privacy salt */
+	const char *peerHashHex; /* 32 hex: proactive peer identity hash */
+} RrcpNodeOptions;
+
+/* Boots the RRCP node over the running transport. Returns 0 on success. */
+int rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *options);
 
 /* One daemon iteration: cheap when idle. Call from the host loop. */
 void rrcp_node_tick(void);

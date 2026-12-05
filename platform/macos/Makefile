@@ -380,6 +380,10 @@ RRCP_NATIVE := $(BIN)/rrcp-native
 $(RRCP_NATIVE): test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
+RRCP_PROVISION_NATIVE := $(BIN)/rrcp-provision-native
+$(RRCP_PROVISION_NATIVE): test/rrcp-provision-native.cpp $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/rrcp-provision-native.cpp $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz
+
 FACTOTUM_NATIVE := $(BIN)/factotum-native
 $(FACTOTUM_NATIVE): test/factotum-native.cpp $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/factotum-native.cpp $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) -lc++ -lz
@@ -392,7 +396,7 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE)
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
@@ -405,6 +409,8 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBO
 	$(RRCP_NATIVE) $(BUILD)/t/rrcproot
 	rm -rf $(BUILD)/t/rrcpsync && mkdir -p $(BUILD)/t/rrcpsync
 	$(RRCP_SYNC_NATIVE) $(BUILD)/t/rrcpsync
+	rm -rf $(BUILD)/t/rrcpprov $(BUILD)/t/rrcpprov-other && mkdir -p $(BUILD)/t/rrcpprov
+	$(RRCP_PROVISION_NATIVE) $(BUILD)/t/rrcpprov
 
 check: test
 	node test/core.test.mjs

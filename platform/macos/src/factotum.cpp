@@ -114,6 +114,90 @@ unhex(const std::string &s, std::vector<uint8_t> &out)
 }
 
 /* ------------------------------------------------------------------ */
+/* The keyring (factotum.h): handle-free load-or-mint under the data    */
+/* root. The service's own keys delegate to these so the file layouts   */
+/* have exactly one writer.                                             */
+
+static bool
+keyringIdentity(const std::string &dataRoot, uint8_t out[64])
+{
+	std::string path = dataRoot + "/sys/rns/identity.key";
+	FILE *f = fopen(path.c_str(), "rb");
+	if(f) {
+		size_t n = fread(out, 1, 64, f);
+		fclose(f);
+		if(n == 64) return true;
+	}
+	/* no identity on disk yet: mint one and persist it (the transport
+	   loads the same file when it boots later) */
+	RNS::Identity id;
+	RNS::Bytes priv = id.get_private_key();
+	if(priv.size() != 64) return false;
+	/* ensure the parent directory exists (bare runners have no sys/ tree) */
+	mkdir((dataRoot + "/sys").c_str(), 0755);
+	mkdir((dataRoot + "/sys/rns").c_str(), 0700);
+	f = fopen(path.c_str(), "wb");
+	if(!f) return false;
+	fwrite(priv.data(), 1, 64, f);
+	fclose(f);
+	chmod(path.c_str(), 0600);
+	for(int i = 0; i < 64; i++) out[i] = priv[i];
+	return true;
+}
+
+static bool
+keyringSalt(const std::string &dataRoot, uint8_t out[32])
+{
+	std::string dir = dataRoot + "/sys/factotum";
+	std::string path = dir + "/ns.salt";
+	FILE *f = fopen(path.c_str(), "rb");
+	if(f) {
+		size_t n = fread(out, 1, 32, f);
+		fclose(f);
+		if(n == 32) return true;
+	}
+	mkdir(dir.c_str(), 0755);
+	uint8_t fresh[32];
+	RNG.rand(fresh, sizeof fresh);
+	f = fopen(path.c_str(), "wb");
+	if(!f) return false;
+	fwrite(fresh, 1, 32, f);
+	fclose(f);
+	chmod(path.c_str(), 0600);
+	for(int i = 0; i < 32; i++) out[i] = fresh[i], fresh[i] = 0;
+	return true;
+}
+
+} // namespace
+
+extern "C" int
+factotum_keyring_identity(const char *dataRoot, uint8_t out[64])
+{
+	if(!dataRoot || !out) return -1;
+	return keyringIdentity(dataRoot, out) ? 0 : -1;
+}
+
+extern "C" int
+factotum_keyring_salt(const char *dataRoot, uint8_t out[32])
+{
+	if(!dataRoot || !out) return -1;
+	return keyringSalt(dataRoot, out) ? 0 : -1;
+}
+
+extern "C" int
+factotum_keyring_owner_seed(const char *dataRoot, uint8_t out[32])
+{
+	if(!dataRoot || !out) return -1;
+	uint8_t id[64];
+	if(!keyringIdentity(dataRoot, id)) return -1;
+	for(int i = 0; i < 32; i++) out[i] = id[32 + i];
+	for(int i = 0; i < 64; i++) id[i] = 0;
+	return 0;
+}
+
+namespace {
+
+/* ------------------------------------------------------------------ */
 /* The service                                                         */
 
 const char *STATUS_OK = "ok\n";
@@ -254,34 +338,10 @@ private:
 	{
 		if(_keysLoaded) return;
 		_keysLoaded = true;
-		std::string path = _dataRoot + "/sys/rns/identity.key";
-		FILE *f = fopen(path.c_str(), "rb");
 		uint8_t buf[64];
-		if(f) {
-			size_t n = fread(buf, 1, sizeof buf, f);
-			fclose(f);
-			if(n == sizeof buf) {
-				takeIdentity(buf);
-				return;
-			}
-		}
-		/* no identity on disk yet: mint one and persist it (the transport
-		   loads the same file when it boots later) */
-		RNS::Identity id;
-		RNS::Bytes priv = id.get_private_key();
-		if(priv.size() != 64) return;
-		/* ensure the parent directory exists (bare runners have no sys/ tree) */
-		mkdir((_dataRoot + "/sys").c_str(), 0755);
-		mkdir((_dataRoot + "/sys/rns").c_str(), 0700);
-		FILE *out = fopen(path.c_str(), "wb");
-		if(out) {
-			fwrite(priv.data(), 1, 64, out);
-			fclose(out);
-			chmod(path.c_str(), 0600);
-		}
-		uint8_t copy[64];
-		for(int i = 0; i < 64; i++) copy[i] = priv[i];
-		takeIdentity(copy);
+		if(factotum_keyring_identity(_dataRoot.c_str(), buf) != 0) return;
+		takeIdentity(buf);
+		for(int i = 0; i < 64; i++) buf[i] = 0;
 	}
 
 	void takeIdentity(const uint8_t buf[64])
@@ -332,9 +392,11 @@ private:
 		return true;
 	}
 
-	/* the dacar namespace salt: SHA-256 of the identity public key —
-	   the same derivation the RRCP node daemon uses, so nodes in one
-	   mesh share the namespace until the Factotum keyring lands */
+	/* the dacar namespace salt: SHA-256 of the identity public key.
+	   Dacar namespaces are per-issuer here (unlike the RRCP node daemon,
+	   whose sync namespace salt is a Factotum keyring file provisioned
+	   out-of-band to peers); both sides of an attenuate/verify recompute
+	   the same value from the anchor key. */
 	Dacar::NamespaceHasher &hasher()
 	{
 		loadKeys();
