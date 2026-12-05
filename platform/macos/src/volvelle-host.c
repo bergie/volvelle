@@ -1158,15 +1158,6 @@ main(int argc, char **argv)
 	}
 	g_argc = argc, g_argv = argv;
 
-	/* SDL3 names the app menu from the SDL_APP_NAME hint; a standalone
-	   ROM's title is knowable before the renderer boots, so claim it */
-	{
-		RomMeta menuMeta;
-		if(!shell_mode && argstart < argc && rom_meta_file(argv[argstart], &menuMeta)
-		   && menuMeta.name[0])
-			setenv("SDL_APP_NAME", menuMeta.name, 1);
-	}
-
 	/* the theme must be in place before the ROMs read it at reset */
 	cocoa_init();
 	pump_theme();

@@ -451,9 +451,11 @@ cocoa_menu_build(const char *title, const void *metap,
 		bar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
 		[NSApp setMenu:bar];
 	}
-	/* SDL3's menu object may arrive with autoenablesItems disabled — our
-	   items would all render grey */
+	/* SDL3's menu object may arrive with autoenablesItems disabled and a
+	   delegate that vetoes validation — our items would all render grey
+	   (enabled=1 at build, greyed at display) */
 	bar.autoenablesItems = YES;
+	bar.delegate = nil;
 	[bar removeAllItems];
 
 	NSString *nsTitle = [NSString stringWithUTF8String:title];
@@ -507,9 +509,23 @@ cocoa_menu_build(const char *title, const void *metap,
 	windowItem.submenu = windowMenu;
 	[bar addItem:windowItem];
 	if(getenv("VOLVELLE_MENU_DEBUG")) {
-		fprintf(stderr, "[menu] built: bar=%lu items=%lu mainMenu=%lu match=%d\n",
+		fprintf(stderr, "[menu] built: bar=%lu items=%lu mainMenu=%lu match=%d auto=%d\n",
 		    (unsigned long)(uintptr_t)bar, (unsigned long)bar.itemArray.count, (unsigned long)(uintptr_t)[NSApp mainMenu],
-		    bar == [NSApp mainMenu]);
+		    bar == [NSApp mainMenu], (int)bar.autoenablesItems);
+		NSMenuItem *appIt = bar.itemArray.firstObject;
+		if(appIt) {
+			NSMenu *sm = appIt.submenu;
+			for(NSMenuItem *it in sm.itemArray)
+				fprintf(stderr, "[menu]   app item '%s' enabled=%d target=%p\n",
+				    it.title.UTF8String, (int)it.isEnabled, (void *)(__bridge void *)it.target);
+		}
+		for(NSMenuItem *ci in bar.itemArray) {
+			if(ci.tag != 0xCAFE && ci.submenu) {
+				NSMenuItem *first = ci.submenu.itemArray.firstObject;
+				if(first) fprintf(stderr, "[menu]   %s: '%s' enabled=%d target=%p\n",
+				    ci.title.UTF8String, first.title.UTF8String, (int)first.isEnabled, (void *)(__bridge void *)first.target);
+			}
+		}
 	}
 	return bar;
 }
