@@ -77,6 +77,8 @@ static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
 static int rns_alive;
 static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
                                 standalone ROM owns its window instead */
+static int status_explicit; /* --status passed: strip stays in direct runs */
+static int volvelle_rom; /* the ROM declares the Volvelle degree (tag 0x57) */
 static unsigned char menurom[262144];
 static size_t menulen;
 static int menuPending, menuPumps;
@@ -1136,7 +1138,7 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "--debug")) debug_log = setenv("VOLVELLE_DEBUG", "1", 1) == 0;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
-		else if(!strcmp(argv[i], "--status") && argv[i + 1]) status_path = argv[++i];
+		else if(!strcmp(argv[i], "--status") && argv[i + 1]) { status_path = argv[++i]; status_explicit = 1; }
 		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
 		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
 		else if(!strcmp(argv[i], "--data-root") && argv[i + 1]) data_root_override = argv[++i];
@@ -1168,10 +1170,20 @@ main(int argc, char **argv)
 	cocoa_init();
 	pump_theme();
 	pump_appearance();
+	/* the launch scenario (app.md §5): the launcher boot runs the full
+	   Volvelle system (status strip + launcher + transport); a direct
+	   Volvelle-ROM run boots the system minus the strip; a bare Varvara
+	   ROM runs alone — no transport, no graphs, no spool/factotum */
+	{
+		RomMeta bootMeta;
+		volvelle_rom = !shell_mode && argstart < argc
+		    && rom_meta_file(argv[argstart], &bootMeta) && bootMeta.volvelle;
+	}
 	/* the transport (single owner per data root, docs/platform_macos.md):
 	   boots with the node identity under sys/rns; failure degrades to a
 	   standalone host (the ROM-side feature ladder, docs/app.md 7.5) */
-	if(rns_port > 0 && volvelle_rns_host_start(rns_port, rns_port + 1, "sys/rns") == 0) {
+	if(rns_port > 0 && (shell_mode || volvelle_rom)
+	   && volvelle_rns_host_start(rns_port, rns_port + 1, "sys/rns") == 0) {
 		rns_alive = 1;
 	} else {
 		rns_alive = 0;
@@ -1179,8 +1191,9 @@ main(int argc, char **argv)
 	/* frame callbacks wire BEFORE any VM boots, so a ROM's boot-time size
 	   request is clamped to the pane (app.md §3.2) */
 	core_set_frame_cb(app_redraw, app_resize);
-	/* VM #1: status chrome */
-	if(status_path && strcmp(status_path, "none")) {
+	/* VM #1: status chrome — launcher scenario only, unless --status was
+	   passed explicitly (tests) */
+	if(shell_mode ? (status_path && strcmp(status_path, "none")) : (status_explicit && status_path && strcmp(status_path, "none"))) {
 		if(svm_boot(status_path)) {
 			svm_resize(SHELL_W, STATUS_H);
 			svm_eval_reset();
@@ -1216,6 +1229,19 @@ main(int argc, char **argv)
 		}
 	} else {
 		pane_clamped = 0;
+		/* a direct Volvelle-ROM run works in its own bundle directory:
+		   the graph, spool/ and .kv/ live next to the ROM (the same
+		   folder is the standalone bundle), and the transport is up */
+		if(volvelle_rom) {
+			char romdir[1024];
+			const char *slash = strrchr(argv[argstart], '/');
+			if(slash)
+				snprintf(romdir, sizeof romdir, "%.*s", (int)(slash - argv[argstart]), argv[argstart]);
+			else
+				snprintf(romdir, sizeof romdir, ".");
+			core_set_file_root(romdir);
+			host_graph_boot(romdir);
+		}
 		if(!system_boot(argv[argstart], argc > argstart + 1)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
 			return 2;
