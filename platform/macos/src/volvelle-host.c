@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+#include <crt_externs.h>
 #include "rom_meta.h"
 
 #include "status_vm.h"
@@ -922,6 +923,11 @@ pump_events(void)
 			}
 			if((key = get_key(&event)) && (key < 0x20 || (mods & (KMOD_ALT | KMOD_CTRL))))
 				controller_key_vm(focused_vm(), key);
+			/* OS auto-repeat: printable keys travel through TEXTINPUT on
+			   the first press only — the repeat KEYDOWNs carry the key
+			   again, so held motions (Normal hjkl) and held typing repeat */
+			else if(event.key.repeat && (key = get_key(&event)) && !(mods & (KMOD_ALT | KMOD_CTRL)))
+				controller_key_vm(focused_vm(), key);
 			else if(get_button(&event))
 				controller_down_vm(focused_vm(), get_button(&event));
 			else if(event.key.keysym.sym == SDLK_F1)
@@ -1074,11 +1080,48 @@ dbglog(const char *fmt, ...)
 	va_end(ap);
 }
 
+/* macOS derives the app menu title from the process name for unbundled
+   binaries; a self-exec under the ROM's own metadata title renames the
+   whole app (installed trampolines get the same effect natively from
+   their bundle names). Runs before any initialization. */
+static void
+rename_for_rom(int argc, char **argv)
+{
+	const char *rom = 0, *title;
+	char path[4096], **nargv;
+	RomMeta mm;
+	int i;
+	uint32_t plen = (uint32_t)sizeof path;
+	if(getenv("VOLVELLE_RENAMED")) return;
+	for(i = 1; i < argc; i++) {
+		if(argv[i][0] != '-' || !argv[i][1]) { rom = argv[i]; break; }
+		if(argv[i + 1] && (!strcmp(argv[i], "--data-root") || !strcmp(argv[i], "--rns-port")
+		                  || !strcmp(argv[i], "--renderer") || !strcmp(argv[i], "--restarts")
+		                  || !strcmp(argv[i], "--status") || !strcmp(argv[i], "--dump")
+		                  || !strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--apps"))) i++;
+	}
+	title = "Volvelle";
+	if(rom && rom_meta_file(rom, &mm) && mm.name[0]) title = mm.name;
+	{
+		const char *slash = strrchr(argv[0], '/');
+		if(!strcmp(title, slash ? slash + 1 : argv[0])) return;
+	}
+	if(_NSGetExecutablePath(path, &plen) != 0) return;
+	setenv("VOLVELLE_RENAMED", "1", 1);
+	nargv = calloc((size_t)argc + 2, sizeof(char *));
+	if(!nargv) return;
+	nargv[0] = (char *)title;
+	for(i = 0; i < argc; i++) nargv[i + 1] = argv[i];
+	execv(path, nargv);
+	/* exec failed: fall through with the original name */
+}
+
 int
 main(int argc, char **argv)
 {
 	int i = 0;
 	const char *renderer_name = "sdl";
+	rename_for_rom(argc, argv);
 	setup_bundle_mode(argc, argv);
 	while(argv[++i]) {
 		if(!strcmp(argv[i], "-2")) zoom = 2;
@@ -1114,6 +1157,15 @@ main(int argc, char **argv)
 		return 2;
 	}
 	g_argc = argc, g_argv = argv;
+
+	/* SDL3 names the app menu from the SDL_APP_NAME hint; a standalone
+	   ROM's title is knowable before the renderer boots, so claim it */
+	{
+		RomMeta menuMeta;
+		if(!shell_mode && argstart < argc && rom_meta_file(argv[argstart], &menuMeta)
+		   && menuMeta.name[0])
+			setenv("SDL_APP_NAME", menuMeta.name, 1);
+	}
 
 	/* the theme must be in place before the ROMs read it at reset */
 	cocoa_init();
