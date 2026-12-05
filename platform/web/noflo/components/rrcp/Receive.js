@@ -15,8 +15,10 @@ import { rrcpSpool, rrcpPolicy } from '../../lib/rrcp-env.js'
 import { Component } from '../../lib/noflo.js'
 
 /**
- * Build a compressed custody signal (§4.2): an envelope replying to one
- * received job's custody/report flags.
+ * Build a compressed custody signal (RRCP SPEC.md §4.2): a grade-0
+ * administrative record replying to one received job's custody/report
+ * flags. Payload lines carry `accepted=<id>[,<id>…]` and
+ * `rejected=<id>:<reason>[,…]` — never header args.
  *
  * @param {any} envelope the received envelope
  * @param {{ id: string, status: string, reason?: string }} receipt
@@ -24,22 +26,27 @@ import { Component } from '../../lib/noflo.js'
  * @returns {Uint8Array} the CCS wire bytes
  */
 function custodySignal(envelope, receipt, srcHex) {
-	const args = `ack=${receipt.id} status=${receipt.status}${receipt.reason ? ` reason=${receipt.reason}` : ''}`
+	// delivered and duplicate both mean the sender's custody can release;
+	// expired and rejected are terminal rejections with their reason
+	const accepted = receipt.status === 'delivered' || receipt.status === 'duplicate'
+	const payload = accepted
+		? `accepted=${receipt.id}`
+		: `rejected=${receipt.id}:${receipt.reason ?? receipt.status}`
 	const lines = [
 		'v=1',
 		`id=${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`,
-		'grade=A',
+		'grade=0',
 		`src=${srcHex}`,
 		`dst=${envelope.fields.src ?? ''}`,
 		`created=${Math.trunc(Date.now() / 1000)}`,
 		'ttl=604800',
-		'cmd=ccs',
-		`args=${args}`,
+		'cmd=rrcp-ccs',
 	]
 	const header = lines.join('\n')
-	const wire = new Uint8Array(header.length + 2)
+	const wire = new Uint8Array(header.length + 2 + payload.length)
 	wire.set(new TextEncoder().encode(header), 0)
 	wire.set([0x0a, 0x0a], header.length)
+	wire.set(new TextEncoder().encode(payload), header.length + 2)
 	return wire
 }
 

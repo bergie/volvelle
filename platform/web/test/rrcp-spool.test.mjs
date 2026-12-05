@@ -182,6 +182,12 @@ test('rrcp spool round trip over the loopback link: packet path', async () => {
 	assert.deepEqual([.../** @type {Uint8Array} */ (delivered.payload)], [...manifest])
 	const ccs = /** @type {Uint8Array} */ (rOut.reply[0])
 	assert.ok(ccs.length > 0, 'CCS reply emitted')
+	// RRCP SPEC.md §4.2 vocabulary: cmd=rrcp-ccs grade=0, payload lines
+	const ccsText = new TextDecoder().decode(ccs)
+	const [ccsHeader, ccsPayload] = ccsText.split('\n\n')
+	assert.ok(ccsHeader.includes('cmd=rrcp-ccs'), 'CCS uses the rrcp-ccs command')
+	assert.ok(ccsHeader.includes('grade=0'), 'CCS is a grade-0 record')
+	assert.match(ccsPayload ?? '', /^accepted=\w{8}/, 'CCS payload lists the accepted id')
 
 	// A processes the CCS: custody released
 	const drain2 = loaderA('rrcp/Drain')

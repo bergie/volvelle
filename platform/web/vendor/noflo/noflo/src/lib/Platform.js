@@ -42,6 +42,14 @@ if (backgroundChannel) {
     const func = backgroundQueue.shift();
     if (func) func();
   };
+  // In Node a subscribed MessagePort keeps the event loop alive forever,
+  // hanging test and CLI processes after their work is done; unref both
+  // ports so they deliver only while the loop has other work. Browsers
+  // have no unref and never idle-exit, so the browser path is unchanged.
+  if (typeof backgroundChannel.port1.unref === "function") {
+    backgroundChannel.port1.unref();
+    backgroundChannel.port2.unref();
+  }
 }
 
 export function makeAsync(func, sameLoop = false) {

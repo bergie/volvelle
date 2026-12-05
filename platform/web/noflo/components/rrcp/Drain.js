@@ -53,28 +53,44 @@ export function getComponent(env) {
 			const run = async () => {
 				const spool = await rrcpSpool(env, spoolDir)
 				const text = new TextDecoder('utf-8', { fatal: false }).decode(custodyIn)
-				// a CCS envelope: cmd=ccs with ack=<job-id> status=accepted|expired
-				const header = text.split('\n\n')[0] ?? ''
+				// a CCS administrative record (RRCP SPEC.md §4.2): cmd=rrcp-ccs
+				// grade=0, payload lines accepted=<id>[,<id>…] and
+				// rejected=<id>:<reason>[,…] — accepted and terminal rejections
+				// release custody; anything else requeues on the retry clock
+				const parts = text.split('\n\n')
+				const header = parts[0] ?? ''
 				const fields = {}
 				for (const line of header.split('\n')) {
 					const eq = line.indexOf('=')
 					if (eq > 0) fields[line.slice(0, eq)] = line.slice(eq + 1)
 				}
-				if (fields.cmd !== 'ccs') return {}
-				const ack = (fields.args ?? '').split(' ').find((token) => token.startsWith('ack='))?.slice(4)
-				if (!ack) return { error: errorFromException(new Error('CCS carries no ack id'), 'rrcp/Drain', 2) }
-				const status = (fields.args ?? '').split(' ').find((token) => token.startsWith('status='))?.slice(7) ?? 'accepted'
-				// release custody: remove the custody copy (accepted = delivered;
-				// expired/rejected = the job returns to tx for retransmission)
-				const jobs = await spool.jobs('custody')
-				const job = jobs.find((j) => j.envelope.id === ack)
-				if (!job) return {}
-				if (status === 'delivered' || status === 'accepted') {
-					await spool.fs.unlink(job.path)
-					return { state: { id: ack, grade: job.envelope.grade, status: 'delivered', filename: job.envelope.filename } }
+				if (fields.cmd !== 'rrcp-ccs') return {}
+				const payload = parts.slice(1).join('\n')
+				/** @type {string[]} */
+				const accepted = []
+				/** @type {string[]} */
+				const rejected = []
+				for (const line of payload.split('\n')) {
+					if (line.startsWith('accepted=')) accepted.push(...line.slice(9).split(',').filter(Boolean))
+					else if (line.startsWith('rejected=')) rejected.push(...line.slice(9).split(',').filter(Boolean).map((token) => token.split(':')[0]))
 				}
-				await spool.retryFromCustody(job.envelope)
-				return { state: { id: ack, grade: job.envelope.grade, status: 'requeued', filename: job.envelope.filename } }
+				if (accepted.length === 0 && rejected.length === 0) {
+					return { error: errorFromException(new Error('CCS carries no receipt ids'), 'rrcp/Drain', 2) }
+				}
+				// release custody: accepted = delivered; terminal rejections drop
+				// the job rather than looping the route
+				const jobs = await spool.jobs('custody')
+				/** @type {Array<{ id: string, grade: string, status: string, filename: string }>} */
+				const states = []
+				for (const id of [...accepted, ...rejected]) {
+					const job = jobs.find((j) => j.envelope.id === id)
+					if (!job) continue
+					await spool.fs.unlink(job.path)
+					states.push({ id, grade: job.envelope.grade, status: rejected.includes(id) ? 'rejected' : 'delivered', filename: job.envelope.filename })
+				}
+				// one outbox-item per packet, per the state port contract
+				if (states.length === 1) return { state: states[0] }
+				return states.length > 1 ? { state: states } : {}
 			}
 			return run()
 				.then((result) => output.sendDone(result))
