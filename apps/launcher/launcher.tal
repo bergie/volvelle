@@ -12,7 +12,12 @@
 ( M1 deviations from docs/launcher.md: the web sandbox cannot read )
 ( sibling app ROMs, so metadata is read host-side into apps.meta; the )
 ( Netpbm widget.pbm row, the alphabet wave rail and sys/ctl exec are )
-( deferred to the system-tree host. )
+( deferred to the system-tree host. The context suggestion row )
+( launcher.md 4.2 IS implemented: when the host materializes )
+( sys/context/focus in this working directory, the top-ranked installed )
+( app renders as one hint row above the list — Up reaches it from the )
+( list top, Enter launches it, Esc dismisses it for the session; )
+( absent, empty or ungranted context leaves the default view unchanged. )
 
 |00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
 |20 @Screen &vector $2 &width $2 &height $2 &auto $1 &pad $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
@@ -23,6 +28,18 @@
 |0000
 	$3 ( the app count is pinned at 0x0003 for the host smoke test )
 @count $1
+@sug-flag $1 ( 1 = a context suggestion row is showing )
+@sug-sel $1 ( 1 = the suggestion row holds the keyboard focus )
+( lib/context.tal's zero-page fields, dot-form — see lib/context.tal )
+@ctx-cap $2
+@ctx-buf $2
+@ctx-len $2
+@ctx-n $2
+@ctx-i $2
+@ctx-src $2
+@ctx-dst $2
+@ctx-end $2
+@ctx-b $1
 
 |0050 @ui-zp
 	&form* $2 ( Active widget descriptor table pointer )
@@ -68,14 +85,20 @@
 	;ui/on-ptr .Mouse/vector DEO2
 	load-apps
 	apps-rebuild
+	sug-load
 	( no title bar: the top strip is status.rom's in the dual-vm host )
 	;launcher-form #0000 ;hints-str ui/init
 	;w-list ui/focus
 BRK
 
 @on-frame ( -> )
+	( a pending full redraw repaints everything: the suggestion row is )
+	( drawn after the toolkit's pass, outside its widget walk )
+	.ui-zp/dirty LDZ #01 AND ;sug-redraw STA
 	ui/tick
+	;sug-redraw LDA ?sug-draw
 BRK
+@sug-redraw $1
 
 @on-save ( -> )
 	( ui.tal hooks Ctrl+S here; the launcher keeps no form state )
@@ -110,7 +133,15 @@ JMP2r
 	POP
 	BRK
 	&k-do-add
+	( typing returns a focused suggestion to the list; the row stays )
+	;sug-sel LDA ?&k-add-sug
 	STH
+	!&k-add-go
+	&k-add-sug
+	#00 ;sug-sel STA
+	;w-list ui/focus
+	STH
+	&k-add-go
 	;buf-filter INC2 INC2
 	;buf-filter INC2 LDA #00 SWP
 	ADD2 ( dst = buf + 2 + len )
@@ -141,9 +172,18 @@ JMP2r
 	#80 .System/state DEO
 	BRK
 
+	&k-esc-sug
+	sug-dismiss
+	BRK
+
 	&k-enter
 	POP
+	( the focused suggestion launches like any row )
+	;sug-sel LDA ?&k-enter-sug
 	on-launch
+	BRK
+	&k-enter-sug
+	sug-launch
 	BRK
 
 	&k-backsp
@@ -173,8 +213,25 @@ JMP2r
 	BRK
 	&k-up
 	POP
+	( with the suggestion focused, Down returns to the list )
+	;sug-sel LDA ?&k-up-list
 	;w-list ui/focus
 	#ff ui/step-focused
+	( stepping up at the list top with a suggestion showing: the row
+	  takes the focus — a hint, never a reorder )
+	;list-sel LDA #00 EQU ;sug-flag LDA AND ?&k-up-sug
+	BRK
+	&k-up-sug
+	#01 ;sug-sel STA
+	( the list drops the ui focus so its selection stops inverting )
+	;launcher-form ui/focus
+	sug-draw
+	BRK
+	&k-up-list
+	( Down from the focused suggestion returns to the list )
+	#00 ;sug-sel STA
+	;w-list ui/focus
+	#02 ui/mark-dirty
 	BRK
 	&k-down
 	POP
@@ -206,6 +263,158 @@ JMP2r
 	&ol-done
 JMP2r
 
+
+( --- Context suggestion row (launcher.md 4.2, context.md 8) --- )
+
+( sug-load: read sys/context/focus, take the top rom row that is an )
+( installed app other than the launcher, and show it as the suggestion. )
+( Absent, empty or ungranted context leaves the default view unchanged. )
+@sug-load ( -> )
+	#00 ;sug-flag STA
+	;path-focus ;sug-buf #0080 ctx-load
+	sug-parse
+	sug-verify
+	;sug-flag LDA ?&sl-build
+	sug-layout
+	!&sl-done
+	&sl-build
+	sug-build
+	sug-layout
+	&sl-done
+	#03 ui/mark-dirty
+JMP2r
+
+( sug-parse: walk the focus TSV; the header skips, the first rom row's )
+( subject minus the rom: prefix becomes the candidate id )
+@sug-parse ( -> )
+	#0000 ;sug-i STA2
+	&sp-line
+		;sug-buf ;sug-i LDA2 ctx-line
+		;sug-p STA2
+		;sug-p LDA2 #0000 EQU2 ?&sp-done
+		;sug-i LDA2 #0000 EQU2 ?&sp-next
+		( rom row: "rom\t" )
+		;sug-p LDA2 LDA #72 NEQ ?&sp-next
+		;sug-p LDA2 #0001 ADD2 LDA #6f NEQ ?&sp-next
+		;sug-p LDA2 #0002 ADD2 LDA #6d NEQ ?&sp-next
+		;sug-p LDA2 #0003 ADD2 LDA #09 NEQ ?&sp-next
+		( the subject carries a rom: prefix; the launcher never )
+		( suggests itself )
+		;sug-p LDA2 #0004 ADD2 LDA #72 NEQ ?&sp-next
+		;sug-p LDA2 #0005 ADD2 LDA #6f NEQ ?&sp-next
+		;sug-p LDA2 #0006 ADD2 LDA #6d NEQ ?&sp-next
+		;sug-p LDA2 #0007 ADD2 LDA #3a NEQ ?&sp-next
+		;sug-p LDA2 #0008 ADD2 ;sug-p STA2
+		;sug-p LDA2 ;str-self sug-eq ?&sp-next
+		( copy the id, capped at 15 characters )
+		#00 ;sug-n STA
+		&sug-copy
+			;sug-n LDA #0f LTH ?&sug-copy-go !&sug-copied
+			&sug-copy-go
+			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA DUP ?&sug-store
+			POP !&sug-copied
+			&sug-store
+			;sug-id ;sug-n LDA #00 SWP ADD2 STA
+			;sug-n LDA INC ;sug-n STA
+			!&sug-copy
+		&sug-copied
+		#00 ;sug-id ;sug-n LDA #00 SWP ADD2 STA
+		#01 ;sug-flag STA
+		!&sp-done
+	&sp-next
+		;sug-i LDA2 INC2 ;sug-i STA2
+		!&sp-line
+	&sp-done
+JMP2r
+
+( sug-verify: only installed apps suggest — the candidate must match )
+( one of the apps.txt ids )
+@sug-verify ( -> )
+	;sug-flag LDA ?&sv-go
+	JMP2r
+	&sv-go
+	#00 ;sv-i STA
+	&sv-loop
+		;sv-i LDA ;count LDA LTH ?&sv-check
+		( no match: not installed, no suggestion )
+		#00 ;sug-flag STA
+		JMP2r
+		&sv-check
+		;entry-ptr ;sv-i LDA #00 SWP #0002 MUL2 ADD2 LDA2
+		;sug-id sug-eq ?&sv-hit
+		;sv-i LDA INC ;sv-i STA
+		!&sv-loop
+	&sv-hit
+JMP2r
+
+( sug-eq: NUL-terminated string equality, field-driven. ( a* b* -- flag ) )
+@sug-eq ( a* b* -- flag )
+	;sug-eb STA2
+	;sug-ea STA2
+	&eq-loop
+		;sug-ea LDA #00 EQU ?&eq-a-end
+		;sug-ea LDA ;sug-eb LDA NEQ ?&eq-no
+		;sug-ea LDA2 INC2 ;sug-ea STA2
+		;sug-eb LDA2 INC2 ;sug-eb STA2
+		!&eq-loop
+	&eq-a-end
+	( a ended: b must end too )
+	;sug-eb LDA #00 EQU #01 EOR ?&eq-no
+	#01
+	JMP2r
+	&eq-no
+	#00
+JMP2r
+
+( sug-layout: the list widget drops one row while the row shows )
+@sug-layout ( -> )
+	;sug-flag LDA ?&sl-show
+	#01 ;w-list #0001 ADD2 STA
+	JMP2r
+	&sl-show
+	#02 ;w-list #0001 ADD2 STA
+	#00 ;sug-sel STA
+JMP2r
+
+( sug-dismiss: Esc on the focused row hides it for the session )
+@sug-dismiss ( -> )
+	#00 ;sug-flag STA
+	#00 ;sug-sel STA
+	sug-layout
+	;w-list ui/focus
+	#03 ui/mark-dirty
+JMP2r
+
+( sug-launch: write the suggested id to the launch contract )
+@sug-launch ( -> )
+	;sug-id str-len
+	;str-launch .File/name DEO2
+	DUP2 .File/length DEO2
+	;sug-id .File/write DEO2
+JMP2r
+
+( sug-draw: one hint row above the list — inverted ink when focused )
+( (the selection vocabulary), plain text otherwise; built once at load )
+@sug-draw ( -> )
+	;sug-flag LDA ?&sd-go
+	JMP2r
+	&sd-go
+	;sug-sel LDA ?&sd-focus
+	( unfocused: paper row, ink text )
+	#01 #01 #01 #19 #00 draw/fill-cell
+	;sug-line #01 #01 #19 #01 draw/text-clip
+	JMP2r
+	&sd-focus
+	#01 #01 #01 #19 #01 draw/fill-cell
+	;sug-line #01 #01 #19 #00 draw/text-clip
+JMP2r
+
+( build the row text once after a successful load: "> " + id )
+@sug-build ( -> )
+	;sug-line ;str-gt ctx-append
+	;sug-line ;sug-id ctx-append
+JMP2r
+
 ( --- Form & Static Data --- )
 
 @launcher-form
@@ -217,6 +426,20 @@ JMP2r
 
 @hints-str "type 20 20 "enter 20 "open 20 20 "esc 20 "exit 00
 @str-plumb "plumb 00
+@str-gt "> 20 00
+@str-self "launcher 00
+@path-focus "sys/context/focus 00
+( the suggestion working set: buffers live in the code segment, the )
+( zero page only holds the small state fields )
+@sug-id $10
+@sug-buf $80
+@sug-line $28
+@sug-i $2
+@sug-p $2
+@sug-n $1
+@sv-i $1
+@sug-ea $2
+@sug-eb $2
 
 @meta
 	00
@@ -230,6 +453,7 @@ JMP2r
 
 ~../../lib/ui.tal
 ~../../lib/theme.tal
+~../../lib/context.tal
 ~lib/apps.tal
 ~lib/meta.tal
 ~lib/str.tal
