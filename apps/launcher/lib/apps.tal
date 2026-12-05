@@ -108,10 +108,10 @@ JMP2r
 		;entry-ptr ;rb-i LDA #00 SWP #0002 MUL2 ADD2 LDA2
 		;buf-filter INC2 LDA #00 EQU ?&rb-keep
 		DUP2 apps-match ?&rb-keep
-		POP !&rb-skip
+		POP2 !&rb-skip
 		&rb-keep
 		( the raw id is no longer needed )
-		POP
+		POP2
 		( display name + warning flag for this entry )
 		;rb-i LDA #00 SWP apps-entry-info ( name* flag )
 		( flag -> item-flags[i], entry index -> item-idx[i] )

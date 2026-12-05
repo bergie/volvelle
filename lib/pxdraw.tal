@@ -17,7 +17,8 @@
 	&pb-strip-loop
 		;&x-band LDA2 ;&cur-x-band STA2
 		&pb-chunk-loop
-			;&cur-x-band LDA2 ;&y-band LDA2 .Screen/x DEO2 .Screen/y DEO2
+			;&cur-x-band LDA2 .Screen/x DEO2
+			;&y-band LDA2 .Screen/y DEO2
 			;&x-band LDA2 ;&w-band LDA2 ADD2
 			;&cur-x-band LDA2 SUB2 ( remaining px )
 			DUP2 #0080 LTH2 ?&pb-chunk-rem

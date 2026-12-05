@@ -48,8 +48,11 @@
 			;mp LDA2 LDA DUP ?&lm-flag-ch
 			POP !&lm-done
 			&lm-flag-ch
-			#09 EQU ?&lm-flag-tab
-			#0a EQU ?&lm-flag-end
+			( each check reloads the current byte: an EQU consumes its
+			  operands, and the tab check must not starve the newline
+			  check's — the c from the DUP above feeds the first EQU )
+			;mp LDA2 LDA #09 EQU ?&lm-flag-tab
+			;mp LDA2 LDA #0a EQU ?&lm-flag-end
 			;mp LDA2 INC2 ;mp STA2
 			!&lm-flag
 		&lm-flag-tab
