@@ -292,13 +292,21 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 		mkdir(bin_home, 0755);
 	}
 
+	/* never reconcile — and never rewrite the registry — against an
+	   apps dir that doesn't exist in this root: a plain-mode run from a
+	   foreign cwd (dev binary, tests, wrong directory) would otherwise
+	   orphan-sweep every trampoline the real data root owns */
+	d = opendir(apps_dir);
+	if(!d) {
+		tr_dbg("apps dir missing, leaving trampolines alone: %s", apps_dir);
+		return 0;
+	}
 	reg = fopen(regpath, "w");
 	if(!reg) {
 		tr_dbg("registry write failed: %s", regpath);
+		closedir(d);
 		return 0;
 	}
-	d = opendir(apps_dir);
-	if(!d) tr_dbg("apps dir missing: %s", apps_dir);
 	if(d) {
 		while((de = readdir(d))) {
 			char id[64], name[64], rom[1100], cli[1100], bundle[1200], stub[1300], plist[1300], icns[1300], want[1100];
