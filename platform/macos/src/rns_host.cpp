@@ -217,6 +217,16 @@ extern "C" const VolvelleRns *volvelle_rns_seam(void)
 	return hostRns.running ? &seamRns : 0;
 }
 
+extern "C" void *volvelle_rns_host_identity(void)
+{
+	return hostRns.running ? &hostRns.identity : 0;
+}
+
+extern "C" void *volvelle_rns_host_reticulum(void)
+{
+	return hostRns.running ? &hostRns.reticulum : 0;
+}
+
 extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)
 {
 	if (!hostRns.running || !hostRns.identity || (size_t)hostRns.identity.hash().toHex().length() + 1 > cap) {

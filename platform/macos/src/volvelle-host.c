@@ -43,6 +43,7 @@
 #include "host_graph.h"
 #include "rns_host.h"
 #include "sys_tree.h"
+#include "rns_node.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -1239,6 +1240,8 @@ main(int argc, char **argv)
 	if(rns_port > 0 && (shell_mode || volvelle_rom)
 	   && volvelle_rns_host_start(rns_port, rns_port + 1, "sys/rns") == 0) {
 		rns_alive = 1;
+		/* the RRCP node daemon (one share, docs/utility.md §7.6) */
+		rrcp_node_start(".", "notes", "volvelle-node", 0, 0);
 	} else {
 		rns_alive = 0;
 	}
@@ -1344,7 +1347,10 @@ main(int argc, char **argv)
 		poll_launch();
 		if(sys_tree_poll()) continue; /* a ctl/plumb dispatch booted a ROM */
 		host_graph_tick();
-		if(rns_alive) volvelle_rns_host_loop();
+		if(rns_alive) {
+			volvelle_rns_host_loop();
+			rrcp_node_tick();
+		}
 		/* bridge work happens after the ROM's frame and before halt
 		   handling, so a draw-and-halt frame still syncs */
 		if(ren == &volvelle_renderer_sdl2) {

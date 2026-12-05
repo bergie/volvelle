@@ -1,5 +1,6 @@
 /* sys_tree — C implementation. SPDX-License-Identifier: EUPL-1.2 */
 #include "sys_tree.h"
+#include "rns_node.h"
 
 #include <errno.h>
 #include <libgen.h>
@@ -166,6 +167,16 @@ sys_tree_refresh(void)
 	if(sys_mkdirs(path) == 0) {
 		snprintf(path, sizeof path, "%s/radio/state", sysDataRoot);
 		sys_write_file(path, "airplane:off\nwifi:on\nbt:off\nlora:off\ncell:off\npeers:0\nrssi:0\n");
+	}
+
+	/* sys/rrcp/spool/stat (§2.3): live queue counts from the node daemon */
+	snprintf(path, sizeof path, "%s/rrcp/spool", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		char stat[256];
+		if(rrcp_node_spool_stat(stat, sizeof stat) == 0) {
+			snprintf(path, sizeof path, "%s/rrcp/spool/stat", sysDataRoot);
+			sys_write_file(path, stat);
+		}
 	}
 }
 

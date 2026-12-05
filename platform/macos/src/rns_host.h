@@ -34,6 +34,14 @@ long long volvelle_rns_host_announce(const char *aspect, const char *nodeName);
 struct VolvelleRns;
 const struct VolvelleRns *volvelle_rns_seam(void);
 
+/* The transport owner's RNS state, for the RRCP node daemon. Both are
+ * null-parameter accessors returning references to the running
+ * singleton; call only after volvelle_rns_host_start succeeded. */
+struct RNSIdentity;
+struct RNSReticulum;
+void *volvelle_rns_host_identity(void);
+void *volvelle_rns_host_reticulum(void);
+
 /* Adds a second UDP leg (for the loopback wiring: the return hop). */
 int volvelle_rns_host_add_peer(int localPort, int remotePort);
 
