@@ -11,10 +11,12 @@ import { SubFs } from '../volvelle-fs.js'
 import { bytesToText } from '../opfs-fs.js'
 import { startAppHostGraph, stopAppHostGraph } from '../host-graph.js'
 
-// 6-byte default themes (r/g/b shorts), one per OS color scheme.
+// 6-byte default themes (r/g/b channel bytes, high nibble = color 0/paper,
+// low = color 1/ink; second byte = color 2/hairline, color 3/accent) — the
+// HIG §3 Day/Night palettes, matching lib/theme.tal's Alt+I built-ins.
 const THEMES = {
-  dark: Uint8Array.of(0x0c, 0x8f, 0x0c, 0x8f, 0x0c, 0x8f),
-  light: Uint8Array.of(0xfc, 0x05, 0xfc, 0x05, 0xfc, 0x05)
+  dark: Uint8Array.of(0x0f, 0x5c, 0x0f, 0x5c, 0x0f, 0x5c),
+  light: Uint8Array.of(0xf0, 0xa4, 0xf0, 0xa4, 0xf0, 0xa4)
 }
 
 export class VolvelleRunner extends HTMLElement {
@@ -46,7 +48,7 @@ export class VolvelleRunner extends HTMLElement {
       this.emu.onFileActivity = (info) => env.context.captureFile(info, { actor: `rom:${slug}` })
     }
     await this.emu.init()
-    await this.startEmu(this.emu, romBytes, this.canvas, this.splitHeight())
+    await this.startEmu(this.emu, romBytes, this.canvas, this.paneSize())
 
     if (this.chrome) await this.startChrome()
 
@@ -92,27 +94,35 @@ export class VolvelleRunner extends HTMLElement {
     document.addEventListener('keydown', this.homeKey, true)
   }
 
-  splitHeight() {
-    // foreground viewport height in split mode, null when full-screen: the
-    // pane is the shell viewport minus the 16px status strip (W×(H-16))
-    return this.chrome ? Math.max(8, (this.screenArea?.clientHeight ?? 240) - 16) : null
+  paneSize() {
+    // foreground pane: the shell viewport minus the 16px status strip in
+    // split mode, the full viewport otherwise. The ROM is told this size
+    // and lays out for it.
+    const area = this.screenArea
+    const w = area?.clientWidth || 320
+    const h = area?.clientHeight || 240
+    return this.chrome
+      ? { w, h: Math.max(8, h - 16) }
+      : { w, h }
   }
 
-  statusHeight() {
-    // the strip reads back W×16; fixed until status.rom scales
-    return 16
+  stripSize() {
+    // the strip pane: W×16, full width
+    return { w: this.screenArea?.clientWidth || 320, h: 16 }
   }
 
-  async startEmu(emu, romBytes, canvas, maxHeight = null) {
-    if (maxHeight != null) {
-      // the host exposes the split viewport: clamp Screen/height writes so a
-      // ROM's full-screen request lands on its pane (it reads back the
-      // clamped size and lays out accordingly)
-      const original = emu.screen.resize.bind(emu.screen)
-      emu.screen.resize = (w, h, zoom) => original(w, Math.min(h, maxHeight), zoom)
-    }
+  async startEmu(emu, romBytes, canvas, size = null) {
     emu.screen.init(canvas)
-    if (maxHeight != null) emu.screen.resize(canvas.width, maxHeight, 1)
+    if (size) {
+      // fixed hardware screen (uxn-app §2): the host owns the pane, pre-sizes
+      // the Screen device so the ROM reads its true viewport via Screen/width
+      // DEI2, and refuses ROM resize writes (the device's DEO width/height
+      // handlers route through resize)
+      emu.realResize = emu.screen.resize.bind(emu.screen)
+      emu.realResize(size.w, size.h, 1)
+      emu.screen.set_zoom(1)
+      emu.screen.resize = () => {}
+    }
     await emu.start(romBytes)
   }
 
@@ -123,7 +133,7 @@ export class VolvelleRunner extends HTMLElement {
     // keyboard focus stays with the foreground ROM; the strip wakes only
     // when the host nudges it (minute boundary, foreground change)
     this.chromeEmu.controller.dispose()
-    await this.startEmu(this.chromeEmu, this.chrome.rom, this.statusCanvas, this.statusHeight())
+    await this.startEmu(this.chromeEmu, this.chrome.rom, this.statusCanvas, this.stripSize())
     this.scheduleMinuteWake()
     this.wakeChrome()
   }
@@ -207,20 +217,29 @@ export class VolvelleRunner extends HTMLElement {
   // scale when possible (never scaling sprites inside the ROM — the host
   // zooms, per uxn-app §2). In split mode both viewports share one zoom.
   fit() {
-    const screen = this.emu?.screen
-    if (!screen || !screen.width) return
-    const w = screen.width
-    const h = screen.height + (this.chromeEmu?.screen?.height ?? 0)
-    const availW = this.screenArea.clientWidth
-    const availH = this.screenArea.clientHeight
-    if (!availW || !availH) return
-    // only rewrite the zoom when something actually changed
-    if (this.lastFitKey === `${w}x${h}@${availW}x${availH}`) return
-    this.lastFitKey = `${w}x${h}@${availW}x${availH}`
-    let zoom = Math.min(availW / w, availH / h)
-    zoom = zoom >= 1 ? Math.floor(zoom) : Math.max(zoom, 0.25)
-    screen.set_zoom(zoom)
-    this.chromeEmu?.screen.set_zoom(zoom)
+    // fixed panes render 1:1: the canvas IS the viewport. Re-measure on
+    // layout changes and re-size the Screen devices (the ROMs keep their
+    // boot-time size for layout, the framebuffers just repaint)
+    const w = this.screenArea?.clientWidth ?? 0
+    const h = this.screenArea?.clientHeight ?? 0
+    if (!w || !h) return
+    const key = `${w}x${h}`
+    if (this.lastFitKey === key) return
+    this.lastFitKey = key
+    const panes = [
+      [this.emu, w, this.chrome ? Math.max(8, h - 16) : h],
+      [this.chromeEmu, w, 16]
+    ]
+    for (const [emu, pw, ph] of panes) {
+      if (!emu) continue
+      if (!emu.realResize) emu.realResize = emu.screen.resize.bind(emu.screen)
+      emu.realResize(pw, ph, 1)
+      emu.screen.set_zoom(1)
+      emu.screen.resize = () => {}
+    }
+    // the status ROM only redraws on wake; the foreground ROM's frame
+    // vector repaints on its next tick
+    if (this.chromeEmu) this.wakeChrome()
   }
 
   halted() {

@@ -29,7 +29,11 @@ html, body {
 }
 
 volvelle-app {
-	display: block;
+	/* the flex column gives main and the runner real heights: the canvas
+	   zoom derives from the screen area's measured box, which collapses
+	   to the 0.25 floor without it */
+	display: flex;
+	flex-direction: column;
 	height: 100%;
 	/* safe areas: the shell chrome respects notches and home indicators */
 	padding:
@@ -92,9 +96,28 @@ volvelle-runner .screen-area {
 	overflow: hidden;
 }
 
+/* the dual-VM chrome stacks the status strip above the foreground pane;
+   without the column layout the two canvases render inline, side by
+   side, at their native buffer sizes */
+volvelle-runner .screen-column {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	min-height: 0;
+	min-width: 0;
+}
+
 canvas#display {
 	image-rendering: pixelated;
 	image-rendering: crisp-edges;
 	touch-action: none;
 	outline: none;
+}
+
+canvas#display-status {
+	image-rendering: pixelated;
+	image-rendering: crisp-edges;
+	touch-action: none;
+	display: block;
 }
