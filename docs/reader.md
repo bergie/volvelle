@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), FBP host graphs (runtime per platform; ingest + adapters), RRCP spool jobs (deferred fetch), JSON Schemas (`schemas/`)
-* **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5)
+* **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5), terminal session (`uxncli`, §5.9 — the `$PAGER` / `less` front-end)
 
 ## 1. Architectural Overview
 
@@ -266,6 +266,7 @@ Printable keys not listed type nothing in the reader (it is a read-only paginate
 | OPDS catalog (`sys/opds/`) | Search → prompts query & opens `sys/opds/<slug>/search?q=…` | Shelves → jumps to catalog root `index.md` | Links → opens numbered link drawer |
 | NomadNet (`sys/nomad/`) | Refresh → bypasses cache, re-fetches over RNS | Highlight → saves quote to `notes/` | Clip → saves Micron page to `notes/clippings/` |
 | Highlight mode (modal) | Save Quote → writes quote & returns to reading | + Add Note → saves quote & plumbs `to: edit` for `notes/highlights.md` (`cursor: end`) | Cancel → exits highlight mode |
+| Generic file (no collection prefix — argv/pager sessions, §5.9) | Links → opens numbered link & info drawer | Info → opens provenance overlay (§5.6) | Quit → exits to the launcher |
 
 ### 5.6 Provenance info & feed/catalog discovery (`i` key)
 
@@ -314,6 +315,17 @@ When the user activates `[label](target)` or `![alt](target)`:
   * Check `var/cache/img/<img_hash>.pbm` (or `sys/zim/.../I/...`, `sys/book/...`):
     * Present locally: full-screen 1-bit image overlay (fit-to-viewport); `Esc`, `Space`, or `q` dismisses back to the exact reading page.
     * Remote HTTP/Gemini image, uncached: `Image not downloaded. [Enter] Queue 1-bit fetch [Esc] Cancel` → fetch job with `kind: image`.
+
+### 5.9 Terminal Console front-end (`$PAGER` / `less` replacement)
+
+`reader.rom` ships one binary with two presentation front-ends over one shared core — the pagination engine, link/hitbox tables, provenance ledger, and deep-link contracts (`app.md` §7.8; the `edit` repository specification §9 is the reference pattern). The `Screen` front-end (§5.1–§5.8) is primary; the `Console` front-end presents the same core as an ANSI/VT100 text UI for hosts that provide no `Screen` device — `uxncli` over SSH, serial consoles, and, crucially, the ordinary Unix pager role: because the reader is a read-only paginated view, its console front-end is precisely a `$PAGER`, able to stand in for `less` in `git log`, `man`, and shell pipelines on the desktop hosts.
+
+* **Mode detection:** on reset, before any vector registration, the ROM reads `Screen/width`; `0x0000` selects the Console front-end — only the `Console` vector is registered, and the `Screen`, `Controller`, and `Mouse` devices are never written (the `edit` §9.1 pattern).
+* **Terminal setup & sizing:** alternate screen, hidden cursor, SGR mouse tracking, and the `ESC[6n` size probe (default 80×24); `Ctrl+L` re-probes. Layout mirrors the `Screen` front-end at cell granularity with the probed `con/cols`/`con/rows` in place of `Screen/width`/`Screen/height` (§5.3): the transient inverted header row, the wrapped body viewport, and the bottom `p. 3/14 · 21%` indicator row. Raw-mode input is a host-wrapper concern, non-normative (`edit` §9.2).
+* **Rendering:** the supported Markdown subset (§5.2) renders as plain text; visual cues map to SGR styling — headings bold (`ESC[1m`), links underlined, code spans faint (`ESC[2m`), highlight spans reverse video (`ESC[7m`), `↗`/`✓`/`✕` cues emitted as glyphs — satisfying the two-tone discipline (HIG §3) literally. `[IMG: alt]` placeholders render as bordered text boxes; a cached `.pbm` never renders in console mode (the terminal has no pixel surface), so the placeholder carries only the `✓` presence cue.
+* **Input:** the console decoder (`edit` §9.3) emits the same Controller-shaped events, so the §5.4 key model is shared unchanged — `Space`/`b`, `Tab` link focus, `Enter` activation, `l`, `i`, `h`, `[`/`]`, `Esc`, `q`/`Backspace`. The rocker and tap targets have no console equivalent; their actions stay keyboard-reachable.
+* **Pager contract:** invoked as `uxncli reader.rom <path> [+N|pN]` (§10), the reader behaves like `less`: `q` exits, the page keys page. Exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — `#80` (status 0) after a normal `q`, `#01` (status 1) when the document failed to load — making it composable in scripts. Piped stdin follows the `$VISUAL` pattern: hosts materialize the stream into a temp file and pass its path as host data; temporary-file sessions skip progress persistence — paths under `/tmp/`, `/var/tmp/`, or `/dev/shm/` never write `var/cache/pos/` (§5.3), so paging `git log` output leaves no reading-progress residue.
+* **Context degradation:** without a host graph there is no plumb daemon; transitions that would launch another ROM (§5.8 link resolution, §5.5 softkeys) degrade per `app.md` §7.5 — Edit/Clip/Save render as a one-line toast (`EDIT: NO HOST`) instead of failing silently. Links that resolve inside the working root (cached URLs, relative notes, ZIM/article pages) remain fully functional, since they are `File`-device operations.
 
 ## 6. Collection Index ROMs (~3–6 KB each)
 
@@ -467,5 +479,7 @@ All inter-ROM transitions use the platform deep-link contract (`app.md` §7.6, `
 | `return` | Slug to plumb back to on `q`/exit (ROM-declared key) | `return: read-later` |
 
 Equivalently on the command line (bare Varvara, no host needed): `uxnemu reader.rom notes/clippings/yanmar-cooling.md +1037`, `uxnemu reader.rom books/odyssey.txt p3`, `uxnemu edit.rom notes/highlights.md cursor=end`.
+
+Under `uxncli` the same argv is the `$PAGER` invocation (§5.9) — `PAGER="uxncli reader.rom"` makes the reader the pager for `git log`, `man`, and every shell pipeline — with the process exit code taken from the `System/state` byte (`#80` normal exit, `#01` load failure).
 
 Index ROMs launch the reader as `to: reader` + `path:` + `return: <index-slug>`; the reader's `q` plumbs `to: <return>` (defaulting to `launcher` when opened without a `return` key). `edit.rom`'s exit plumb follows the same rule, so cross-ROM round trips restore position through each ROM's own persisted state (§5.3) rather than explicit offset ping-pong.
