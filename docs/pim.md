@@ -65,7 +65,7 @@ Each directory corresponds to an independent RRCP folder manifest signed by its 
 | Scope pattern | Sync targets | Dacar capability | Conflict policy |
 |---|---|---|---|
 | `contacts/personal/`, `cal/personal/`, `tasks/personal/` | User's own devices only | read, write (single principal) | Timestamp LWW (`REV` / `LAST-MODIFIED` / `updated`) |
-| `*/shared/<group>/` | Authorized group principals | read, write (multi-principal) | Preserve `.sync-conflict-<node>`, merge by §7 rules |
+| `*/shared/<group>/` | Authorized group principals | read, write (multi-principal) | Preserve `.sync-conflict-*`, merge by §7 rules |
 | `cal/freebusy/` | External scheduling contacts / groups | read (published by owner) | Single-writer overwrite from the owner's projector graph |
 | `cal/inbox/` | Local device / own fleet | read, write (populated by local intake spool) | Pending user triage (accept moves into `cal/personal/` or `cal/shared/<group>/`) |
 
@@ -322,7 +322,7 @@ Any POSIX host node (e.g. boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/p
 
 ## 7. Offline Conflict Resolution & RRCP Integration
 
-When two disconnected nodes mutate the same file concurrently, RRCP materializes `<stem>.sync-conflict-<node>.<ext>` alongside `<stem>.<ext>`. Host nodes resolve conflicts automatically on RRCP commit — without user prompts — whenever deterministic rules apply:
+When two disconnected nodes mutate the same file concurrently, RRCP materializes the Syncthing-compatible conflict name `<stem>.sync-conflict-<YYYYMMDD>-<HHMMSS>-<node><ext>` (RRCP `SPEC.md` §6.2) alongside `<stem>.<ext>`. Host nodes resolve conflicts automatically on RRCP commit — without user prompts — whenever deterministic rules apply:
 
 * **Contacts (`<uid>.vcf`):** field-level union merge. Multi-valued properties (`EMAIL`, `TEL`, `IMPP`, `CATEGORIES`) are unioned by value; single-valued properties (`FN`, `N`, `ORG`, `NOTE`) take the version with the newer `REV` timestamp.
 * **Calendars (`<uid>.ics`):** higher `LAST-MODIFIED` (or `DTSTAMP`) wins for `DTSTART`, `DTEND`, `SUMMARY`, `LOCATION`, and `STATUS`, while ATTENDEE PARTSTAT updates merge per attendee URI so two invitees replying offline never overwrite each other's RSVP.
