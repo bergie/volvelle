@@ -42,6 +42,7 @@
 #include "trampoline.h"
 #include "host_graph.h"
 #include "rns_host.h"
+#include "sys_tree.h"
 #include "cocoa_bridge.h"
 #include <mach-o/dyld.h>
 
@@ -213,6 +214,58 @@ glyph_fallback_path(void)
 	return "volvelle.chr";
 }
 
+static int resolve_app(const char *id, char *out, size_t cap);
+static void boot_vm2(const char *rom_path, const char *ctx);
+
+/* sys/ctl + sys/plumb dispatch (launcher.md §2.7, §2.8). The callbacks
+   run from sys_tree_poll (the host loop) and resolve destinations
+   through the installed app index. */
+static void
+sys_exec_cb(void *ctx, const char *treePath)
+{
+	char path[1200], id[64];
+	(void)ctx;
+	/* `exec sys/app/<id>/<id>.rom`: the slug is the third path component
+	   after sys/app/; a bare id execs from apps_dir (M1 interim) */
+	const char *slug = treePath;
+	if(!strncmp(treePath, "sys/app/", 8)) {
+		slug = treePath + 8;
+		const char *slash = strchr(slug, '/');
+		if(slash) {
+			snprintf(id, sizeof id, "%.*s", (int)(slash - slug), slug);
+			slug = id;
+		}
+	}
+	if(resolve_app(slug, path, sizeof path)) {
+		fprintf(stderr, "volvelle-host: sys/ctl exec %s\n", path);
+		boot_vm2(path, slug);
+	} else {
+		fprintf(stderr, "volvelle-host: sys/ctl exec target not found: %s\n", treePath);
+	}
+}
+
+static void
+sys_plumb_cb(void *ctx, const char *slug, const char *request)
+{
+	char path[1200], openPath[1300];
+	(void)ctx;
+	if(!resolve_app(slug, path, sizeof path)) {
+		/* unresolvable destinations drop with a host log line, never an
+		   error to the plumbing ROM (launcher.md §2.8) */
+		fprintf(stderr, "volvelle-host: plumb to unresolvable destination %s (dropped)\n", slug);
+		return;
+	}
+	/* the open request lands in the target's working root — the same
+	   per-app root boot_vm2 assigns (apps/<slug>) */
+	snprintf(openPath, sizeof openPath, "%s/%s/open", apps_dir, slug);
+	FILE *f = fopen(openPath, "wb");
+	if(!f) return;
+	fwrite(request, 1, strlen(request), f);
+	fclose(f);
+	fprintf(stderr, "volvelle-host: plumb %s -> %s\n", slug, path);
+	boot_vm2(path, slug);
+}
+
 static void
 menu_invoke(void *ctx, unsigned int routine)
 {
@@ -281,6 +334,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		mkdir(approot, 0755);
 		core_set_file_root(approot);
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
+		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
 		load_menu(rom_path);
 	}
 	screen_width = screen_height = 0;
@@ -1276,6 +1330,9 @@ main(int argc, char **argv)
 		cocoa_install_delegate();
 		cocoa_snarf_pull(snarf_path); /* the clipboard arrives with the host */
 	}
+	/* the shared sys/ tree: the launcher sees it all (full policy) */
+	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
+	sys_tree_set_dispatch(sys_exec_cb, sys_plumb_cb, 0);
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
@@ -1285,6 +1342,7 @@ main(int argc, char **argv)
 		screen_update();
 		if(status_alive) svm_update();
 		poll_launch();
+		if(sys_tree_poll()) continue; /* a ctl/plumb dispatch booted a ROM */
 		host_graph_tick();
 		if(rns_alive) volvelle_rns_host_loop();
 		/* bridge work happens after the ROM's frame and before halt
@@ -1293,6 +1351,14 @@ main(int argc, char **argv)
 			pump_opens();
 			pump_appearance();
 			cocoa_snarf_push(snarf_path);
+		}
+		{
+			static time_t lastRefresh;
+			const time_t now = time(0);
+			if(now - lastRefresh >= 5) {
+				lastRefresh = now;
+				sys_tree_refresh();
+			}
 		}
 		if(st_dirty || app_dirty) {
 			compose();

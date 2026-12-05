@@ -558,10 +558,16 @@ private:
             }
             return;
         }
-        if (exp["envelope"].is<JsonObject>()) {
-            JsonObject env = exp["envelope"];
-            const int code = env["code"] | 0;
-            const char *source = env["source"] | "";
+        if (exp["envelope"].is<JsonObject>() || exp["envelope"].is<int>()) {
+            /* the shorthand form: `"envelope": 2` pins just the code */
+            int code;
+            if (exp["envelope"].is<int>()) {
+                code = exp["envelope"].as<int>();
+            } else {
+                const JsonObject env = exp["envelope"];
+                code = env["code"] | 0;
+            }
+            const char *source = exp["envelope"].is<int>() ? "" : exp["envelope"]["source"] | "";
             if (got.size() != 1) {
                 result.ok = false;
                 char buf[96];
@@ -577,7 +583,10 @@ private:
                 result.detail = std::string(outName) + ": packet is not an error envelope";
                 return;
             }
-            if (gotCode != code || strcmp(gotSource, source) != 0) {
+            const bool sourceMatches = exp["envelope"].is<int>()
+                ? true /* the shorthand pins only the code */
+                : strcmp(gotSource, source) == 0;
+            if (gotCode != code || !sourceMatches) {
                 char buf[160];
                 snprintf(buf, sizeof(buf), "%s: envelope code %d source %s, expected code %d source %s",
                          outName, (int)gotCode, gotSource, code, source);

@@ -20,6 +20,8 @@
 #include <vector>
 #include <vector>
 
+extern bool registerVolvelleComponents(ComponentRegistry &registry);
+
 static bool dirExists(const char *path)
 {
     struct stat st;
@@ -77,7 +79,7 @@ int main(int argc, char **argv)
     }
 
     ComponentRegistry registry;
-    if (!registerPureComponents(registry)) {
+    if (!registerVolvelleComponents(registry)) {
         fprintf(stderr, "fbp-spec: component registration failed\n");
         return 2;
     }

@@ -104,12 +104,6 @@ MicroFlo::Error Network::sendMessageFrom(Component *sender, MicroFlo::PortId sen
     msg.targetReferred = false;
     msg.node = sender->id();
     msg.port = senderPort;
-    if (getenv("VOLVELLE_NET_DEBUG") && sender) {
-        static const Component* last = 0;
-        fprintf(stderr, "[net] send from node %d port %d type %d\n",
-            (int)sender->id(), (int)senderPort, (int)pkg.type());
-        (void)last;
-    }
     messageQueue->push(msg);
 
     return MicroFlo::ErrorOk;

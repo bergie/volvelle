@@ -104,7 +104,7 @@ $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 $(BUILD)/mf_components.o: $(MF)/src/components/components.cpp $(MF)/src/components/*.hpp $(MF)/src/microflo/component.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/clock.hpp $(VO)/mailbox.hpp $(VO)/rns.hpp $(VO)/rrcp.hpp $(VO)/volvelle_env.h | $(BUILD)
+$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/clock.hpp $(VO)/mailbox.hpp $(VO)/rns.hpp $(VO)/rrcp.hpp $(VO)/math_ext.hpp $(VO)/volvelle_env.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/mf_env.o: $(VO)/volvelle_env.c $(VO)/volvelle_env.h | $(BUILD)
@@ -202,8 +202,8 @@ $(HG_O): src/host_graph.cpp src/host_graph.h src/fs_port_posix.h src/clock_port_
 $(BUILD)/clock_port_posix.o: src/clock_port_posix.c src/clock_port_posix.h $(VO)/volvelle_env.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/clock_port_posix.c
 
-$(HOST): src/volvelle-host.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -339,8 +339,8 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 # (platform/web/noflo/spec, components.md §10). A component contract
 # change must keep both runners green.
 FBPSPEC := $(BIN)/fbpspec-cross
-$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
-	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
 # The volvelle-owned component groups: same suite dialect, volvelle suites
 FBPSPEC_VOLVELLE := $(BIN)/fbpspec-volvelle

@@ -247,8 +247,6 @@ MicroFlo::Error GraphLoader::load(const char *json, size_t length, Packet &out_e
                     GRAPH_FAIL(ErrorCode::ERR_NOT_FOUND, "connection target port unknown");
                 }
                 const MicroFlo::Error err = network_.connect(srcNode, srcPort, tgtNode, tgtPort);
-                if (getenv("VOLVELLE_GRAPH_DEBUG")) fprintf(stderr, "[edge] %s.%d -> %s.%d (%d)\n",
-                    srcProcess ? srcProcess : "?", (int)srcPort, tgtProcess, (int)tgtPort, (int)err);
                 if (err != MicroFlo::ErrorOk) {
                     GRAPH_FAIL(ErrorCode::ERR_LIMIT, "edge limit exceeded");
                 }

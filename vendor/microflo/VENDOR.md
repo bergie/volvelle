@@ -25,3 +25,9 @@ Upstream notes:
 - The latch-gating is opt-in via waitsForLatches(): msg/SetField opts in
   (its record/key/value arrive from different graph upstreams); the
   components with optional latches (Switch/Demux defaults) must not.
+- test_fbpspec/test_fbpspec.cpp registers registerVolvelleComponents
+  (the pure set plus the volvelle groups) so the shared suites cover the
+  volvelle-owned components in the cross runner too.
+- Runner.hpp: the error-envelope expectation accepts the number
+  shorthand (`"envelope": 2` pins just the code; the web runner's
+  dialect grew this after the snapshot).

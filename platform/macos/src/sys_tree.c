@@ -1,0 +1,270 @@
+/* sys_tree — C implementation. SPDX-License-Identifier: EUPL-1.2 */
+#include "sys_tree.h"
+
+#include <errno.h>
+#include <libgen.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+static char sysDataRoot[1024];
+static sys_tree_exec_fn sysExecFn;
+static sys_tree_plumb_fn sysPlumbFn;
+static void *sysDispatchCtx;
+
+void
+sys_tree_set_dispatch(sys_tree_exec_fn execFn, sys_tree_plumb_fn plumbFn, void *ctx)
+{
+	sysExecFn = execFn;
+	sysPlumbFn = plumbFn;
+	sysDispatchCtx = ctx;
+}
+
+/* Atomic write: stage a .tmp sibling, rename over the target (§2.9). */
+static int
+sys_write_file(const char *path, const char *text)
+{
+	char tmp[1200];
+	FILE *f;
+	size_t len = strlen(text);
+	if(snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return -1;
+	f = fopen(tmp, "wb");
+	if(!f) return -1;
+	if(fwrite(text, 1, len, f) != len) {
+		fclose(f);
+		return -1;
+	}
+	if(fflush(f) != 0 || fclose(f) != 0) return -1;
+	if(rename(tmp, path) != 0) return -1;
+	return 0;
+}
+
+static int
+sys_mkdirs(const char *path)
+{
+	char tmp[1100];
+	snprintf(tmp, sizeof tmp, "%s", path);
+	for(char *p = tmp + 1; *p; p++) {
+		if(*p == '/') {
+			*p = '\0';
+			if(mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
+			*p = '/';
+		}
+	}
+	if(mkdir(tmp, 0755) != 0 && errno != EEXIST) return -1;
+	return 0;
+}
+
+static int
+sys_exists(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0;
+}
+
+/* The ISO/local clock strings for sys/clock/now (§2.5). */
+static void
+sys_clock_now(char *out, size_t cap)
+{
+	char utc[40], local[40], date[16], tim[10];
+	struct timeval tv;
+	struct tm g, l;
+	time_t secs;
+	gettimeofday(&tv, 0);
+	secs = tv.tv_sec;
+	gmtime_r(&secs, &g);
+	localtime_r(&secs, &l);
+	strftime(utc, sizeof utc, "%Y-%m-%dT%H:%M:%SZ", &g);
+	strftime(local, sizeof local, "%Y-%m-%dT%H:%M:%S%z", &l);
+	strftime(date, sizeof date, "%Y-%m-%d", &l);
+	strftime(tim, sizeof tim, "%H:%M", &l);
+	/* the watch word: the HIG's four day quarters (hig.md §6.1) */
+	const char *watch;
+	int hour = l.tm_hour;
+	watch = hour < 6 ? "NIGHT" : hour < 12 ? "FORENOON" : hour < 18 ? "AFTERNOON" : "EVENING";
+	snprintf(out, cap,
+	    "iso:%s\nutc:%s\nepoch:%lld\ndate:%s\ntime:%s\nwatch:%s\n",
+	    local, utc, (long long)secs, date, tim, watch);
+}
+
+/* sys/rns/state from the transport's identity + interface table (§2.2). */
+extern int volvelle_rns_host_identity_hash(char *out, size_t cap);
+
+static void
+sys_rns_state(char *out, size_t cap)
+{
+	char identity[80] = "";
+	if(volvelle_rns_host_identity_hash(identity, sizeof identity) != 0) {
+		snprintf(out, cap, "identity:\nifaces:0\n");
+		return;
+	}
+	/* the UDP test interface today; the interface table grows with the
+	   transport configuration (system-apps.md §3.1) */
+	snprintf(out, cap,
+	    "identity:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
+	    identity);
+}
+
+int
+sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
+{
+	(void)policy;
+	if(!dataRoot || !root) return -1;
+	snprintf(sysDataRoot, sizeof sysDataRoot, "%s/sys", dataRoot);
+	if(sys_mkdirs(sysDataRoot) != 0) return -1;
+
+	/* mount the shared tree into the ROM's working root */
+	char link[1200];
+	snprintf(link, sizeof link, "%s/sys", root);
+	if(!sys_exists(link)) {
+		/* relative target: one level up from the working root's own
+		   name is wrong in general — use an absolute target (macOS
+		   working roots are real directories) */
+		if(symlink(sysDataRoot, link) != 0 && errno != EEXIST) return -1;
+	}
+
+	/* initial state files */
+	sys_tree_refresh();
+	return 0;
+}
+
+void
+sys_tree_refresh(void)
+{
+	if(!sysDataRoot[0]) return;
+	char path[1200], body[1024];
+
+	/* sys/clock/now (§2.5) */
+	snprintf(path, sizeof path, "%s/clock", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		sys_clock_now(body, sizeof body);
+		snprintf(path, sizeof path, "%s/clock/now", sysDataRoot);
+		sys_write_file(path, body);
+	}
+
+	/* sys/rns/state (§2.2) */
+	snprintf(path, sizeof path, "%s/rns", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		sys_rns_state(body, sizeof body);
+		snprintf(path, sizeof path, "%s/rns/state", sysDataRoot);
+		sys_write_file(path, body);
+	}
+
+	/* sys/net/state (§2.1): no bearer management on this host yet —
+	   honest offline default, the ROM-side ladder degrades cleanly */
+	snprintf(path, sizeof path, "%s/net", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		snprintf(path, sizeof path, "%s/net/state", sysDataRoot);
+		sys_write_file(path, "bearer:none\nlabel:OFF-GRID\ntech:none\nsignal:0\nonline:0\n");
+	}
+
+	/* sys/radio/state (§2.2): the airplane master + mesh telemetry */
+	snprintf(path, sizeof path, "%s/radio", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		snprintf(path, sizeof path, "%s/radio/state", sysDataRoot);
+		sys_write_file(path, "airplane:off\nwifi:on\nbt:off\nlora:off\ncell:off\npeers:0\nrssi:0\n");
+	}
+}
+
+/* Reads and removes a control file; returns its length, or 0 when the
+ * file is absent. The unlink is unconditional: shell redirects (and the
+ * .tmp convention) create the file before the content lands, and a
+ * zero-byte read that left the file in place would consume it forever. */
+static long
+sys_consume(const char *path, char *out, size_t cap)
+{
+	FILE *f = fopen(path, "rb");
+	if(!f) return 0;
+	const long n = (long)fread(out, 1, cap - 1, f);
+	fclose(f);
+	unlink(path);
+	if(n <= 0) return 0;
+	out[n] = '\0';
+	return n;
+}
+
+int
+sys_tree_poll(void)
+{
+	int changed = 0;
+	char buf[2048], path[1200];
+	if(!sysDataRoot[0]) return 0;
+
+	/* sys/ctl (§2.7): `exec <tree path>` loads the ROM into VM #2 */
+	snprintf(path, sizeof path, "%s/ctl", sysDataRoot);
+	const long n = sys_consume(path, buf, sizeof buf);
+	if(n > 0 && sysExecFn) {
+		if(strncmp(buf, "exec ", 5) == 0) {
+			char *target = buf + 5;
+			char *nl = strchr(target, '\n');
+			if(nl) *nl = '\0';
+			sysExecFn(sysDispatchCtx, target);
+			changed = 1;
+		}
+	}
+
+	/* sys/plumb (§2.8): to: carries the destination slug; the rest is
+	   the open request (minus to:) written into the target's root */
+	snprintf(path, sizeof path, "%s/plumb", sysDataRoot);
+	const long pn = sys_consume(path, buf, sizeof buf);
+	if(getenv("VOLVELLE_SYS_DEBUG")) fprintf(stderr, "[sys] plumb consumed=%ld to='%.20s' fn=%p\n", pn, pn > 0 ? buf : "", (void *)sysPlumbFn);
+	if(pn > 0 && sysPlumbFn) {
+		/* parse the flat key:value header; `to:` is the destination */
+		char to[64] = "", rest[2048];
+		size_t restLen = 0;
+		char *p = buf;
+		while(*p) {
+			char *nl = strchr(p, '\n');
+			size_t lineLen = nl ? (size_t)(nl - p) : strlen(p);
+			if(strncmp(p, "to:", 3) == 0) {
+				size_t vlen = lineLen - 3;
+				const char *val = p + 3;
+				while(vlen && (*val == ' ' || *val == '\t')) { val++; vlen--; }
+				if(vlen >= sizeof to) vlen = sizeof to - 1;
+				memcpy(to, val, vlen);
+				to[vlen] = '\0';
+			}
+			if(strncmp(p, "to:", 3) != 0) {
+				restLen += lineLen + 1;
+				if(restLen < sizeof rest) {
+					memcpy(rest + restLen - (lineLen + 1), p, lineLen);
+					rest[restLen - 1] = '\n';
+				}
+			}
+			if(!nl) break;
+			p = nl + 1;
+		}
+		if(to[0] && sysPlumbFn) {
+			rest[restLen < sizeof rest ? restLen : sizeof rest - 1] = '\0';
+			sysPlumbFn(sysDispatchCtx, to, rest);
+			changed = 1;
+		}
+	}
+
+	/* sys/fs/mv (§2.9): src<TAB>dst, both relative to the writer's roots */
+	snprintf(path, sizeof path, "%s/fs/mv", sysDataRoot);
+	const long mn = sys_consume(path, buf, sizeof buf);
+	if(mn > 0) {
+		char *tab = strchr(buf, '\t');
+		if(tab) {
+			*tab = '\0';
+			const char *src = buf, *dst = tab + 1;
+			char *snl = strchr(src, '\n');
+			char *dnl = strchr(dst, '\n');
+			if(snl) *snl = '\0';
+			if(dnl) *dnl = '\0';
+			char absSrc[1200], absDst[1200];
+			snprintf(absSrc, sizeof absSrc, "%s/%s", sysDataRoot, src);
+			snprintf(absDst, sizeof absDst, "%s/%s", sysDataRoot, dst);
+			/* containment: both must stay inside the shared tree */
+			if(strncmp(absSrc, sysDataRoot, strlen(sysDataRoot)) == 0
+			   && strncmp(absDst, sysDataRoot, strlen(sysDataRoot)) == 0)
+				rename(absSrc, absDst);
+		}
+	}
+
+	return changed;
+}

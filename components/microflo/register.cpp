@@ -13,6 +13,7 @@
 #include "mailbox.hpp"
 #include "rns.hpp"
 #include "rrcp.hpp"
+#include "math_ext.hpp"
 
 #include "components/components.hpp"
 
@@ -53,6 +54,12 @@ bool registerVolvelleComponents(ComponentRegistry &registry)
 	           })
     && registry.add(&Volvelle::Components::DrainMeta, []() -> Component * {
 		           return new Volvelle::Components::Drain();
+	           })
+    && registry.add(&Volvelle::Components::MulMeta, []() -> Component * {
+		           return new Volvelle::Components::Mul();
+	           })
+    && registry.add(&Volvelle::Components::DivMeta, []() -> Component * {
+		           return new Volvelle::Components::Div();
 	           });
 	return ok;
 }

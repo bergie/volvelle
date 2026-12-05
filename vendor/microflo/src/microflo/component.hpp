@@ -210,7 +210,6 @@ private:
         return false;
     }
     void stashTrigger(const Packet &in, MicroFlo::PortId port) {
-        if (getenv("VOLVELLE_GATE_DEBUG")) fprintf(stderr, "[gate] stashed port=%d pending=%d\n", (int)port, pendingCount_);
         if (pendingCount_ >= 8) {
             return; // bounded: overflow drops (backpressure upstream)
         }
