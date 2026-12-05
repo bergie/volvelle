@@ -42,6 +42,11 @@
 					]
 				}
 			]
+		},
+		{
+			"id": "notes",
+			"name": "Notes",
+			"description": "Plain-text logbook with spool sync"
 		}
 	]
 }

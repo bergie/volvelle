@@ -53,7 +53,7 @@ try {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage()
   const errors = []
-  page.on('pageerror', (err) => errors.push(`pageerror: ${err.stack ?? err.message}`))
+  page.on('pageerror', (err) => { errors.push(`pageerror: ${err.stack ?? err.message}`); console.log('PAGEERROR', err.message) })
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
   })
@@ -118,6 +118,90 @@ try {
     return { workdir: app.runner?.workdir }
   })
   check('Alt+Esc returns to the launcher', afterHome.workdir === 'apps/launcher')
+
+  // --- the notes demo bundle: the full stack end to end ---
+  // notes is the last launcher entry: type-to-filter selects it
+  await canvas.focus()
+  await page.keyboard.press('n')
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const notesLaunch = await page.evaluate(() => {
+    const app = window.__volvelle()
+    return { workdir: app.runner?.workdir, romActive: app.runner?.emu?.romActive, hasGraph: app.runner?.hostGraph != null }
+  })
+  check('Enter launches the notes ROM', notesLaunch.workdir === 'apps/notes' && notesLaunch.romActive === true)
+  check('notes ROM booted with its host graph', notesLaunch.hasGraph === true)
+
+  // type an entry and commit it: the ROM appends to notes/log.md and
+  // queues a spool job; the host graph stores the entry and answers a receipt
+  await canvas.focus()
+  await page.keyboard.type('berth 14 free')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const logged = await page.evaluate(() => {
+    const app = window.__volvelle()
+    const bytes = app.fs.read('apps/notes/notes/log.md')
+    return bytes ? new TextDecoder().decode(bytes) : ''
+  })
+  check('the entry appended to notes/log.md', logged.includes('berth 14 free'))
+  const queued = await page.evaluate(() => {
+    const app = window.__volvelle()
+    const bytes = app.fs.read('apps/notes/spool/out/notes/00000001.msg')
+    return bytes ? new TextDecoder().decode(bytes) : ''
+  })
+  check('the sync job queued in spool/out/notes', queued.includes('schema: notes/entry') && queued.includes('text: berth 14 free'))
+  // the full round trip: the graph drains the queued job, stores the entry
+  // (storage/WriteKV), publishes the receipt — and the ROM consumes the
+  // receipt (read = delete, the Maildir rule). The intermediate states race
+  // the frame loop, so assert the stable outcome only.
+  try {
+    const timeline = await page.evaluate(() => new Promise((resolve) => {
+      const app = window.__volvelle()
+      const events = []
+      const t0 = Date.now()
+      const iv = setInterval(() => {
+        const hasJob = (app.fs.list('apps/notes/spool/out/notes') ?? []).length
+        const hasReceipt = app.fs.read('apps/notes/spool/in/notes/00000001.msg') != null
+        const last = events[events.length - 1]
+        const now = `${Date.now() - t0}`
+        if (!last || last.job !== hasJob || last.receipt !== hasReceipt) {
+          events.push({ t: now, job: hasJob, receipt: hasReceipt })
+        }
+        if (hasJob === 0 && !hasReceipt) {
+          clearInterval(iv)
+          resolve({ done: true, events })
+        }
+        if (Date.now() - t0 > 15000) {
+          clearInterval(iv)
+          resolve({ done: false, events })
+        }
+      }, 200)
+    }))
+    console.error(`TIMELINE: ${JSON.stringify(timeline)}`)
+    check('the full round trip: job drained, receipt consumed', timeline.done === true)
+  } catch {
+    const state = await page.evaluate(() => {
+      const app = window.__volvelle()
+      return {
+        out: (app.fs.list('apps/notes/spool/out/notes') ?? []).map((e) => e[0]),
+        in: (app.fs.list('apps/notes/spool/in/notes') ?? []).map((e) => e[0]),
+        kv: app.fs.read('apps/notes/.kv/log/00000001') != null,
+      }
+    })
+    console.error(`NOTES-DIAG: ${JSON.stringify(state)}`)
+    check('the full round trip: job drained, receipt consumed', false)
+  }
+
+  // leaving the notes app stops its host graph
+  await page.evaluate(() => { window.__notesRunner = window.__volvelle().runner })
+  await page.keyboard.press('Alt+Escape')
+  await page.waitForTimeout(400)
+  // clear the launcher's type-to-filter so the edit block's Enter lands on edit
+  await canvas.focus()
+  await page.keyboard.press('Escape')
+  const notesRunner = await page.evaluate(() => ({ stopped: window.__notesRunner?.hostGraph == null }))
+  check('leaving the notes app stops its host graph', notesRunner.stopped === true)
 
   // host-graph wiring: an app bundle that ships graphs/host.json gets its
   // NoFlo host graph booted beside the ROM, rooted at the app's own working

@@ -234,7 +234,7 @@ async function testLauncherRom() {
 // were generated from: manifest name/description and the extracted 24x24 icon.
 async function testAppPwas() {
   const { parseMetadata, displayName, describe } = await import(join(webDir, 'js/rom-meta.js'))
-  const ids = ['edit', 'calculator', 'ui-gallery']
+  const ids = ['edit', 'calculator', 'ui-gallery', 'notes']
   const index = JSON.parse(await readFile(join(webDir, 'roms/index.json'), 'utf8'))
   check('index lists exactly the built-in apps', JSON.stringify(index.roms.map((r) => r.id)) === JSON.stringify(['launcher', ...ids]))
   for (const id of ids) {

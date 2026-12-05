@@ -101,7 +101,7 @@ JMP2r
 	  drawn after the widget pass so content tiles cannot erase it;
 	  separators are fixed lines, dotted lines are only for inputs )
 	#0000
-	#00 .Screen/height DEI2 ui/rows-of NIP #01 SUB #00 SWP ui/row-px
+	.Screen/height DEI2 ui/rows-of NIP #01 SUB #00 SWP ui/row-px
 	#0001 SUB2
 	.Screen/width DEI2
 	#02 draw/hline
@@ -631,8 +631,15 @@ JMP2r
 	( commit a pending number entry unless a digit continues it )
 	.Controller/key DEI DUP #30 LTH ?&nc-do
 	DUP #3a GTH ?&nc-do
+	( digit: the compared copy has served — drop it; on a number field
+	  the digit continues the entry, otherwise commit the pending one )
+	POP
 	.ui-zp/focus* LDZ2 LDA #05 EQU ?&nc-skip
+	ui/num-commit
+	!&nc-skip
 	&nc-do
+	( non-digit: the compared copy is still on the stack — drop it )
+	POP
 	ui/num-commit
 	&nc-skip
 	.Controller/key DEI DUP #00 EQU ,&nav-btn JCN
