@@ -8,6 +8,7 @@
 #include "microReticulum/Destination.h"
 #include "microReticulum/Identity.h"
 #include "microReticulum/Reticulum.h"
+#include "microReticulum/Interfaces/LocalInterface.h"
 #include "microReticulum/Transport.h"
 #include "UDPInterface.h"
 #include "microStore/FileSystem.h"
@@ -36,6 +37,40 @@ struct HostRns {
 };
 
 HostRns hostRns;
+
+// the loopback port the shared instance serves; the Python reference's
+// Reticulum.local_interface_port default
+static const int SHARED_INSTANCE_PORT = 37428;
+
+static int sharedInstancePort()
+{
+	const char *env = getenv("VOLVELLE_SHARED_INSTANCE_PORT");
+	return env && *env ? atoi(env) : SHARED_INSTANCE_PORT;
+}
+
+/* Try to join an already-running shared Reticulum instance on the
+ * loopback. Returns true (with the client interface registered) when the
+ * instance answered; a failed attempt is fully torn down so the caller
+ * can fall through to the flock election. */
+static bool attachSharedInstance()
+{
+	RNS::Interface client(new RNS::Interfaces::LocalClientInterface("Local shared instance", sharedInstancePort()));
+	// register FIRST so the transport owns a reference: an unregistered
+	// handle would destroy the interface (closing the socket) on return
+	RNS::Transport::register_interface(client);
+	if (!client.start()) {
+		// nothing listening: unwind the registration and let the election
+		// decide the owner
+		RNS::Transport::deregister_interface(client);
+		client.stop();
+		return false;
+	}
+	// the initiator flags itself as connected-to-shared-instance, which
+	// makes the Reticulum loop skip transport/persistence jobs (the port
+	// models Python's client semantics)
+	fprintf(stderr, "[rns] attached to a running shared instance on 127.0.0.1:%d\n", sharedInstancePort());
+	return true;
+}
 
 // transport election (docs/platform_macos.md §19): the process that
 // holds the flock on <dataRoot>/sys/rns/transport.lock owns the
@@ -123,11 +158,7 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 			mkdir(storageRoot, 0700);
 		}
 		snprintf(storageBuf, sizeof storageBuf, "%s", storageRoot);
-		// the election only scopes to persistent roots: an ephemeral
-		// throwaway transport is private to this process already
-		if (persistent && !acquireTransportLock(storageBuf)) {
-			return -1;
-		}
+
 		// test support: drop the RNS 1.6.2 stamp costs to their floor when
 		// explicitly asked (env-gated; production keeps the real costs —
 		// stamp mining is also persisted per destination, so first-boot
@@ -145,7 +176,52 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 		// the OS filesystem layer (microStore) serves the same root
 		microStore::FileSystem filesystem{microStore::Adapters::PosixFileSystem(storageBuf)};
 		RNS::Utilities::OS::register_filesystem(filesystem);
-		addUdpLeg(localPort, remotePort);
+
+		// transport ownership (docs/platform_macos.md §19): prefer joining
+		// an already-running shared Reticulum instance (the user's rnsd, or
+		// another volvelle window that won the election); only when none
+		// answers does this process win the flock election and become the
+		// transport owner — binding its own interfaces AND serving the
+		// local shared-instance socket so peers can attach to it. Ephemeral
+		// roots skip all of this: a throwaway transport is already private.
+		bool attached = false;
+		if (persistent && !getenv("VOLVELLE_NO_SHARED_INSTANCE")) {
+			if (attachSharedInstance()) {
+				attached = true;
+			}
+		}
+		if (!attached) {
+			if (persistent && !acquireTransportLock(storageBuf)) {
+				// the election was lost to a starting-up peer: it will serve
+				// the shared-instance socket within moments — retry the
+				// attach before degrading to standalone
+				bool rejoined = false;
+				if (!getenv("VOLVELLE_NO_SHARED_INSTANCE")) {
+					for (int attempt = 0; attempt < 5 && !rejoined; attempt++) {
+						struct timespec pause = {0, 200 * 1000 * 1000};
+						nanosleep(&pause, NULL);
+						rejoined = attachSharedInstance();
+					}
+				}
+				if (!rejoined) {
+					return -1;
+				}
+				attached = true;
+			}
+			if (!attached) {
+				// the transport owner: real interfaces plus the loopback
+				// shared-instance listener other processes attach through
+				addUdpLeg(localPort, remotePort);
+				if (persistent && !getenv("VOLVELLE_NO_SHARED_INSTANCE")) {
+					RNS::Interface server(new RNS::Interfaces::LocalServerInterface("Shared Instance"));
+					static_cast<RNS::Interfaces::LocalServerInterface *>(server.get())->configure(sharedInstancePort());
+					RNS::Transport::register_interface(server);
+					if (server.start()) {
+						fprintf(stderr, "[rns] serving shared instance on 127.0.0.1:%d\n", sharedInstancePort());
+					}
+				}
+			}
+		}
 		hostRns.reticulum = RNS::Reticulum();
 		hostRns.reticulum.transport_enabled(false);
 		hostRns.reticulum.start();
