@@ -33,7 +33,7 @@ Volvelle is a **personal computing system**: one user with a small, hand-curated
 Every ROM has exactly **one clear use case**. Mega-ROMs bundling several workflows (mail + contacts + calendar, dialer + settings) are prohibited.
 
 * ROMs cooperate through the **filesystem** — plain-text files and Maildirs under each ROM's working directory — and through **RRCP spools**, never through shared in-process state or private APIs.
-* Cross-workflow jumps dispatch through `sys/plumb` (a reader plumbs a phone number to `phone.rom`; an editor plumbs a path to `edit.rom`), and long-running work is delegated to host NoFlo/MicroFlo graphs via spool jobs.
+* Cross-workflow jumps dispatch through `sys/plumb` (a reader plumbs a phone number to `phone.rom`; an editor plumbs a path to `edit.rom`), and long-running work is delegated to host FBP graphs via spool jobs.
 * Rationale: the `64 KB` Uxn address space and static-allocation discipline (§7) favor small ROMs; permacomputing repairability favors independently replaceable parts; and a single-purpose view stays legible on a `40 × 15` grid.
 * A proposed feature that introduces a second mental model gets a **second ROM**, wired by spool and plumb — never a tab, mode flag, or mega-menu inside an existing ROM.
 

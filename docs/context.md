@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`; provisional in place until first release)
 * **License:** CC0-1.0
-* **Profile:** Volvelle platform layer per `utility.md` (`100K`): a host-side context synthesizer (NoFlo on capable hosts, MicroFlo on the T-Deck Max), `sys/context/` files read by Uxn/Varvara ROMs through the File device, Dacar capability gating per `factotum-like.md` (`100K`).
+* **Profile:** Volvelle platform layer per `utility.md` (`100K`): a host-side context synthesizer (FBP runtime per platform, `platform_*.md`), `sys/context/` files read by Uxn/Varvara ROMs through the File device, Dacar capability gating per `factotum-like.md` (`100K`).
 * **Scope:** Passive activity capture at host choke points, the context model, the `sys/context/` file contract, capability and privacy boundaries, `lib/context.tal`, and the ROM surfaces that consume context. Capture semantics and file formats are normative; the learning passes are reference behavior (`utility.md` §1 idiom).
 
 ## 1. Purpose and lineage

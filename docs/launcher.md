@@ -338,7 +338,7 @@ Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` o
 
 
 2. **Typography & Producers:**
-* Producers (Uxn ROMs or NoFlo/MicroFlo graph nodes) composite text using the shared 1-bit glyph atlases (`fonts/atkinson-*.tal`, half-major tile layout) or canonical `sys/fonts/*.uf1` companions alongside 1-bit primitives (sparklines, progress bars, inverted pills).
+* Producers (Uxn ROMs or FBP graph nodes) composite text using the shared 1-bit glyph atlases (`fonts/atkinson-*.tal`, half-major tile layout) or canonical `sys/fonts/*.uf1` companions alongside 1-bit primitives (sparklines, progress bars, inverted pills).
 * Producers MUST write to `widget.pbm.tmp` and atomically rename via `sys/fs/mv` so `launcher.rom` never reads a half-written frame.
 
 

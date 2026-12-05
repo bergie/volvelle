@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
-* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), NoFlo/MicroFlo host graphs (ingest + adapters), RRCP spool jobs (deferred fetch), JSON Schemas (`schemas/`)
+* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), FBP host graphs (runtime per platform; ingest + adapters), RRCP spool jobs (deferred fetch), JSON Schemas (`schemas/`)
 * **Supported Hosts:** LilyGO T-Deck Max (`320×240` 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5)
 
 ## 1. Architectural Overview
@@ -38,7 +38,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
                                 │
                                 ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│ 4. MULTI-STAGE FETCH & INGEST PIPELINE (NoFlo graph + WebExtension)  │
+│ 4. MULTI-STAGE FETCH & INGEST PIPELINE (host graph + WebExtension)  │
 │    TLS-impersonated HTTP → browser DOM extension → Wayback CDX       │
 │    Produces Maildir Markdown, updates var/cache/url.tsv, runs GC     │
 └──────────────────────────────────────────────────────────────────────┘
@@ -49,7 +49,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 * **Markdown as the universal interchange format:** `reader.rom` renders strictly UTF-8 [CommonMark](https://commonmark.org/)-subset Markdown. All external formats ([EPUB](https://www.w3.org/TR/epub-33/), PDF, Kiwix [ZIM](https://wiki.openzim.org/wiki/ZIM_file_format), [OPDS](https://opds.io/) catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
 * **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
 * **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
-* **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local NoFlo watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
+* **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local host-graph watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
 * **Standalone-first** (`app.md` §7.5): with no host present, the reader and all index ROMs work fully over working-directory files — reading, triage, highlights, and linking; only fetching and remote archives degrade, visibly (`[ QUEUED: NO SPOOLER ]`).
 
 ## 2. Storage Layout & Retention Classes

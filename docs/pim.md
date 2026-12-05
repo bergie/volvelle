@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementations)
-* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (`contacts`, `cal`, `tasks`), NoFlo/MicroFlo sidecar graphs, JSON Schemas
+* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (`contacts`, `cal`, `tasks`), FBP sidecar graphs (runtime per platform), JSON Schemas
 * **Target Systems:** LilyGO T-Deck Max (ESP32-S3, `320×240` e-ink, pure hardware keyboard — no trackball, HIG), desktop/mobile hosts (PWAs, `platform_*.md`), POSIX host nodes (boat/laptop/phone running the sidecar graphs)
 
 ## 1. Overview & Design Principles
@@ -14,7 +14,7 @@ Volvelle manages the classic PDA triad — Contacts, Calendars, and Tasks — as
 * **Standard wire formats at rest** (`utility.md` §7.15): contacts use [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard (`.vcf`) and calendars use [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) iCalendar (`.ics`) natively on disk. Both share a single line-oriented `KEY[;PARAM]:VALUE` grammar that parses cleanly in a zero-allocation streaming state machine inside a 64 KB Uxn VM while remaining natively readable by external tools, email clients, and CalDAV/CardDAV servers. Tasks use frontmatter Markdown, directly editable in `edit.rom` and Obsidian.
 * **Directory-as-trust-boundary:** access control and replication scopes operate at the directory level, never via per-line ACLs inside monolithic files. Private records never share a folder with shared records.
 * **One-file-per-entity + derived fast indices:** each contact, calendar event (or recurring series), and active task lives in its own file (`<uid>.vcf`, `<uid>.ics`, `<id>.md`) to prevent offline merge collisions over delay-tolerant LoRa/HF links. Host nodes maintain flat `index.tsv` caches inside each folder so constrained Uxn ROMs render list views in a single sequential file read.
-* **Edge normalization & projection:** resource-intensive tasks — VTIMEZONE resolution, complex RRULE expansion, free/busy redaction, Obsidian Tasks extraction, CalDAV/CardDAV HTTP serving — run as deterministic NoFlo/MicroFlo sidecar graphs on capable host nodes (phone, laptop, boat server), keeping the Uxn ROMs small, fast, and deterministic.
+* **Edge normalization & projection:** resource-intensive tasks — VTIMEZONE resolution, complex RRULE expansion, free/busy redaction, Obsidian Tasks extraction, CalDAV/CardDAV HTTP serving — run as deterministic FBP sidecar graphs on capable host nodes (phone, laptop, boat server), keeping the Uxn ROMs small, fast, and deterministic.
 * **Delay-tolerant sync** (`utility.md` §7.6): replication happens on RRCP schedules — right away, tonight's internet hour, or the next HF window — and deliveries are graded, not atomic. All flows stay correct under partial delivery and `.sync-conflict-*` pairs (§7).
 
 ## 2. Filesystem Layout & Trust Scopes
@@ -249,9 +249,9 @@ id	status	due	priority	title
 a94f1c20	open	2026-12-05	high	Inspect Yanmar raw-water impeller
 ```
 
-### 5.3 Bi-directional Obsidian Tasks sync (NoFlo/MicroFlo bridge)
+### 5.3 Bi-directional Obsidian Tasks sync (FBP bridge)
 
-On host nodes that hold the user's `notes/` tree, two event-driven NoFlo pipelines keep inline [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) (`- [ ] ...`) synchronized with `tasks/<scope>/` without ever exposing `notes/` to shared task peers.
+On host nodes that hold the user's `notes/` tree, two event-driven FBP pipelines keep inline [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) (`- [ ] ...`) synchronized with `tasks/<scope>/` without ever exposing `notes/` to shared task peers.
 
 **Scope precedence (notes → `tasks/<scope>/`)**
 

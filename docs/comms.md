@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
-* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), NoFlo/MicroFlo host graphs (ingress bridges), RRCP spool jobs, JSON Schemas
+* **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), FBP host graphs (runtime per platform; ingress bridges), RRCP spool jobs, JSON Schemas
 * **Scope:** Multi-identity contacts, Mail (`mail.rom`), Chat & Group Channels (`chat.rom`), Reader-to-Reply (`reader.rom`), RRCP Media Triage, host plumber routing, and the `volvelle.notify` producer. System notification files, alert modes, and the buzzer are the platform contract in `notifications.md`.
 
 ---
@@ -119,7 +119,7 @@ Plain-text / Markdown body...
 
 #### A. Two IMAP/SMTP accounts (shore gateway ⇄ RRCP ⇄ handheld)
 * **Ingress (shore → handheld):**
-  * A shore NoFlo/Node worker watches both IMAP accounts (`IDLE` / `CONDSTORE`), strips HTML bloat into clean Markdown (preserving links and `alt` text), and enqueues RFC 5322 bundles into the `mail/personal` and `mail/work` RRCP queues (graph-side `rrcp/Enqueue` — payloads ride as RRCP items/Resources, not ROM-facing spool files).
+  * A shore FBP worker watches both IMAP accounts (`IDLE` / `CONDSTORE`), strips HTML bloat into clean Markdown (preserving links and `alt` text), and enqueues RFC 5322 bundles into the `mail/personal` and `mail/work` RRCP queues (graph-side `rrcp/Enqueue` — payloads ride as RRCP items/Resources, not ROM-facing spool files).
   * **Link-tier staging:** headers and the first 4 KB of plain-text body ship at `A` (priority) grade across all links. Attachments exceeding 16 KB (and raw HTML parts) are split into separate `W` (bulk) RRCP bundles held in shore custody until unmetered broadband is active.
   * **On-demand fetch:** selecting `Fetch` on a deferred attachment in `mail.rom` writes a tiny control job (`schema: mail/promote`, `bundle: rrcp-991a`) promoting that bundle from `W` (bulk) to `0` (flash).
 * **Egress (handheld → shore → SMTP):**
@@ -128,7 +128,7 @@ Plain-text / Markdown body...
 
 #### B. Winlink account (boat `pat` router ⇄ RRCP ⇄ handheld)
 * **Ingress & egress custody:** Winlink traffic routes between the handheld and the boat's Linux host running [pat](https://getpat.io/) (which interfaces with the HF transceiver and onboard network).
-* **Network-end transport state machine (NoFlo + `pat`):** the boat host monitors `@meri-imperiumi/signalk-internet` connectivity state:
+* **Network-end transport state machine (FBP host graph + `pat`):** the boat host monitors `@meri-imperiumi/signalk-internet` connectivity state:
   1. **Internet available (Starlink / shore Wi-Fi / LTE):** triggers `pat connect telnet` immediately when outbound mail arrives in the boat's `mail/winlink` spool route, plus a periodic background poll (default: every 30 minutes).
   2. **Offshore / no internet:** **never keys up the HF rig automatically on message compose.** Outbound messages remain safely in boat RRCP custody until either:
      * a scheduled HF propagation window fires (e.g., `07:00` and `19:00` UTC), or
@@ -176,8 +176,8 @@ chat/
 | Protocol | Type | Transport & custody path | Encryption & auth |
 | :--- | :--- | :--- | :--- |
 | **[LXMF](https://github.com/markqvist/LXMF) (`lxmf.delivery`)** | 1:1 DM & LXMF group hubs | **Must run locally on the endpoint holding the RNS identity** (T-Deck Max µRNS or local `reticulum-js` sidecar) because fetching from LXMF Propagation Nodes requires `link.identify()`. | Native RNS end-to-end (`X25519` + `Ed25519`). |
-| **SMS** | 1:1 DM | Boat Teltonika RUTX11 LTE router (NoFlo HTTP/AT bridge) or Android companion bridge over local Wi-Fi/RNS. | Re-encrypted on boat bridge via `RNS.encrypt()` to T-Deck identity over local RRCP. |
-| **ActivityPub DMs** | 1:1 DM | Shore single-user AP daemon (Snac/GoToSocial/NoFlo) extracts `direct` visibility notes and pushes via RRCP. | Shore bridge re-encrypts plaintext with `RNS.encrypt()` to T-Deck key; decrypted only by local Factotum. |
+| **SMS** | 1:1 DM | Boat Teltonika RUTX11 LTE router (host-graph HTTP/AT bridge) or Android companion bridge over local Wi-Fi/RNS. | Re-encrypted on boat bridge via `RNS.encrypt()` to T-Deck identity over local RRCP. |
+| **ActivityPub DMs** | 1:1 DM | Shore single-user AP daemon (Snac/GoToSocial, host-graph bridge) extracts `direct` visibility notes and pushes via RRCP. | Shore bridge re-encrypts plaintext with `RNS.encrypt()` to T-Deck key; decrypted only by local Factotum. |
 | **[Matrix](https://spec.matrix.org/) / [XMPP](https://xmpp.org/)** | 1:1 DM & rooms | Shore bridge (`mautrix` / `slixmpp`) terminates Olm/Megolm or SASL/OMEMO on shore node and pushes via RRCP. | Re-encrypted on shore bridge with `RNS.encrypt()` to T-Deck key. |
 | **[Meshtastic](https://meshtastic.org/)** | Broadcast channels | Local boat/handheld serial or BLE bridge to paired Meshtastic radio (`LongFast` / private PSK channels). | Native Meshtastic AES-256 PSK on RF; local serial/RNS bridge to T-Deck. |
 | **RRC / IRC / Nanochat** | Live-presence rooms | Direct RNS Link (RRC/Nanochat) or boat/shore IRC bouncer (`soju`/`ii`) **only while online**. | Ephemeral buffer (`type: live`); compose input disables when the link is offline rather than queuing stale chat into RRCP. |
