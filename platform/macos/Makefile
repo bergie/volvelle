@@ -427,6 +427,7 @@ mesh: $(HOST) $(RRCP_MINT) $(BUILD)/launcher.rom
 check: test
 	node test/core.test.mjs
 	if [ -n "$(HOST)" ]; then node test/host.test.mjs; fi
+	node test/cli.test.mjs
 	$(MAKE) cross
 
 # bridge tests open real windows in the GUI session and touch the
