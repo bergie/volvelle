@@ -64,6 +64,16 @@ Run against every composed screen, in order; a failed MUST blocks the HIG confor
 - [ ] (communication) Every visible turn carries honest delivery state; parties are readable in two-tone (§5)
 - [ ] The power-off frame is a useful picture — print it on paper; if the paper version would embarrass a printed flyer, the screen is not done (§2)
 
+### 6.1 Whole-platform scenario audit
+
+The checklist above judges screens in isolation; one scenario audits the **seams**. Walk *writing a paper end-to-end on the Compact tier* — the workflow the e-ink-computing practice is built around ([Kincaid MacDonald, *The E-ink Computing Challenge*](https://riddle.press/the-e-ink-computing-challenge/), 2026): clip sources (`read-later.rom` → `reader.rom`), highlight (reader §5.7), collect and sketch (`notes.rom`), draft by keyboard (`edit.rom`), submit or share via spool. The scenario passes when:
+
+- [ ] Every transition in the flow (read → highlight → collect → draft → submit) is one or two commands with no detour through a host UI or file manager
+- [ ] No transition blocks on network I/O or a modal (HIG §1); deferred network work appears as visible states (`[ QUEUED ]`, `[ DEFERRED ]`), never silence (`utility.md` §7.6, §7.12)
+- [ ] Every intermediate artifact is plain text in its Maildir, inspectable and diffable without Volvelle (`utility.md`)
+- [ ] The workflow is fully exercisable offline; the only network steps are spool deliveries
+- [ ] Each ROM's views along the flow pass the screen checklist above at `40 × 15`
+
 ## 7. Sources
 
 The ideas are restated above in original phrasing as checkable constraints; the sources are prose for humans and are deliberately **not** vendored (Tufte, Müller-Brockmann, and Williams are copyrighted books — only the ideas, which are free, travel):

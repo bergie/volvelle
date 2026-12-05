@@ -82,7 +82,7 @@ var/cache/
   opds/<hash>.md                # LRU cache of rendered OPDS catalog/search pages
   toc/<host_hash>.opml          # Cached /.well-known/toc.opml outlines (BonBon sites, §3.3)
   site/<host_hash>.json         # Cached /.well-known/bonbon.json site descriptors (§3.3)
-  img/<hash>.icn                # Pre-dithered 1-bit image bitmaps
+  img/<hash>.pbm                # Pre-dithered 1-bit images (Netpbm P4, §8.2)
   nomad/<dest_hash>/...         # Cached Micron-to-Markdown pages
 spool/
   out/fetch/<seq>.msg           # Outbound fetch requests awaiting custody/resolution
@@ -222,7 +222,7 @@ The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); hum
   * Dotted underline + `↗`: uncached external URL (`https://`, `gemini://`, or `opds-acq://`).
   * `✓` suffix: URL currently in PENDING state.
   * `✕` strikethrough: URL in TOMBSTONE state.
-  * Bordered `[IMG: alt text]` box: on-demand image placeholder (`✓` if the `.icn` is cached locally).
+  * Bordered `[IMG: alt text]` box: on-demand image placeholder (`✓` if the `.pbm` is cached locally).
 * All cues are glyph/two-tone legible (HIG §3) — never color alone.
 
 ### 5.3 Dynamic byte-offset pagination & reflow
@@ -310,7 +310,7 @@ When the user activates `[label](target)` or `![alt](target)`:
   * Otherwise display the bottom prompt bar: `Not downloaded. [Enter] Queue Fetch [Esc] Cancel` → pressing Enter writes a fetch job (§9.1), inserts `<url_hash>⇥8⇥PENDING:<url_hash>` into `url.tsv`, and toasts `Queued via spool`. With no spooler present (`spool/ctl` absent), the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (`app.md` §7.5, `utility.md` §7.6).
 * **Image placeholder (`![alt](target)`):**
   * Compute `<img_hash>` from the resolved local path or normalized URL.
-  * Check `var/cache/img/<img_hash>.icn` (or `sys/zim/.../I/...`, `sys/book/...`):
+  * Check `var/cache/img/<img_hash>.pbm` (or `sys/zim/.../I/...`, `sys/book/...`):
     * Present locally: full-screen 1-bit image overlay (fit-to-viewport); `Esc`, `Space`, or `q` dismisses back to the exact reading page.
     * Remote HTTP/Gemini image, uncached: `Image not downloaded. [Enter] Queue 1-bit fetch [Esc] Cancel` → fetch job with `kind: image`.
 
@@ -347,7 +347,7 @@ All virtual filesystems under `sys/` stream converted UTF-8 Markdown on demand u
 | `sys/book/<slug>/...` | EPUB (`.epub`) | Seeks the ZIP central directory (EOCD), parses OPF spine order, inflates the requested `.xhtml` entry via miniz (32 KB sliding window) into a SAX HTML→Markdown emitter. Exposes `index.md` (TOC) and `chNN.md` with `[Prev]`/`[Next]` footer links. |
 | `sys/opds/<slug>/...` | OPDS 1.2 (Atom) & 2.0 (JSON) | Translates OPDS navigation feeds, OpenSearch/templated search results (`search?q=<term>`), and publication entries into paginated Markdown pages (15 entries per page with `[Next Page]` links) and `opds-acq://` links. On T-Deck Max offline, searches local GUTINDEX / ZIM fallbacks if installed, or queues a `kind: catalog-search` spool job. |
 | `sys/zim/<archive>/...` | Kiwix ZIM (`.zim`) | Reuses Kiwix's built-in ZIM indexes directly without external index duplication (§8.1). Decompresses a single Zstd/XZ cluster as a stream (libzstd), extracts the blob slice [blob_start, blob_end], and converts HTML→Markdown, rewriting internal `<a href>` links to relative `.md` paths. |
-| `sys/doc/<path>.md` | PDF & hard-wrapped text | On big hosts: runs markitdown/PyMuPDF (+ OCR if image-only) into `var/cache/doc/<hash>.md`. On T-Deck Max: streams FlateDecode text operators (Tj/TJ) into Markdown paragraphs with `--- *Page N* ---` anchors, or queues a `spool/out/doc-convert/<seq>.msg` job if page 1 contains zero text operators. |
+| `sys/doc/<path>.md` | PDF & hard-wrapped text | Per page, per §8.3: pages passing the text-quality gate stream FlateDecode text operators (Tj/TJ) into Markdown paragraphs under `--- *Page N* ---` anchors; pages failing the gate fall back to rasterized 1-bit figures. On T-Deck Max, fallback pages emit `[IMG: Page N]` placeholders and queue a `spool/out/doc-convert/<seq>.msg` job; big hosts run PyMuPDF (+ OCR) into `var/cache/doc/<hash>.md`. |
 | `sys/nomad/<dest>/page/...` | NomadNet Micron (`.mu`) | Executed directly on-device over Reticulum: checks `var/cache/nomad/<dest>/` TTL; if stale/missing and an RNS path exists, opens an RNS Link, invokes `link.identify(factotum_id)` when permitted by Factotum's per-node policy, requests the `.mu` page, and streams Micron→Markdown (`>H1`, `!bold`!, `[label`target`). Static `[Input: field]` placeholders render for form fields. Falls back to the spool only if the destination is unreachable. |
 
 ### 8.1 Dual-tier Kiwix ZIM index reuse
@@ -363,7 +363,24 @@ Every `.zim` archive embeds uncompressed native indexes that `sys/zim/` queries 
 
 * Strip `<script>`, `<style>`, `<nav>`, `<aside>`, cookie/paywall modals, and tracking pixels (width ≤ 2 or height ≤ 2).
 * Synthesize `![alt](src)` labels using fallback order: `img[alt]` → parent `<figcaption>` → `img[title]`/`aria-label` → cleaned filename stem (dropping generic `img_001` / UUID strings).
-* Render images on demand via `var/cache/img/<hash>.icn`: converts source PNG/JPEG/WebP into Atkinson-dithered 1-bit `.icn` (`320×240` max for T-Deck Max; viewport-matched for desktop/phone).
+* Render images on demand via `var/cache/img/<hash>.pbm`: converts source PNG/JPEG/WebP into an Atkinson-dithered 1-bit **Netpbm `P4` bitmap** (`320×240` max for T-Deck Max; viewport-matched for desktop/phone).
+* **Cached raster format (normative):** Netpbm `P4` — header (`P4`, `width height`), then row-packed bitmap with each row padded to a byte boundary. The self-describing header carries the intrinsic dimensions `reader.rom` needs to size `[IMG]` boxes and fit-to-viewport overlays before drawing anything; hosts blit the file directly (HIG §7.7 — the same path as `widget.pbm`), and `reader.rom` rasterizes it row by row with no sprite-format conversion (a once-per-page-flip pass over `320×240` is trivial). The [chr format](https://wiki.xxiivv.com/site/chr_format.html) family stays reserved for what needs it: `2bpp` transparency and blending in sprites and app icons (metadata `0x83`), and headerless `.icn` tile streams for static assets compiled into ROMs (`app.md` §8) — not for cached content images, which must remain individually inspectable, dimension-carrying files. (The netpbm family leaves room for grayscale panels via `P5` should a future panel warrant it; until then `P4` is the only cached form.)
+
+### 8.3 PDF page strategy: the text-quality gate
+
+A PDF is processed **page by page** — identically for on-device streaming and host-side conversion — and each page independently passes a text-quality gate deciding between extracted text and a rasterized image. The gate tests whether extraction is *broken*, never whether the page is *short*: a chapter opener with three real words is a text page.
+
+A page **fails** the gate when any of:
+
+* it has no text operators at all (scanned or image-only page);
+* a significant fraction of extracted glyphs (≥ 10%) are unresolved CID/`.notdef` replacements, or the extracted "words" are mostly non-word symbols (broken encoding, reversed glyph maps);
+* extracted prose is under a small floor (≈ 40 words) **and** image/drawing operators cover most of the page (a scanned figure with a caption).
+
+Otherwise the page **passes**:
+
+* **Text page (default):** prose streams to Markdown under the existing `--- *Page N* ---` anchors (§8 table), so byte-offset pagination and `.pos` progress anchors (§5.3) stay exact across both representations.
+* **Figure page:** the page is rasterized at e-ink-appropriate DPI and pushed through the standard image pipeline (§8.2) — Atkinson-dithered 1-bit Netpbm `P4` under `var/cache/doc/<hash>/pNNN.pbm`, referenced as a BonBon image block `![Page N](…)`. On big hosts PyMuPDF rasterizes and OCR runs *first*; high-confidence OCR text joins the `.md` stream and the raster is dropped unless figures remain. On T-Deck Max (no on-device PDF rasterizer) the page emits a bordered `[IMG: Page N — needs host raster]` placeholder (§5.2) and queues a `doc-convert` spool job for that page range; the placeholder is replaced when custody resolves (§9.2).
+* **Mixed pages** keep both: extracted text plus figure rasters for image operators above an area threshold; header/footer furniture and decorative rules are dropped by the same delete-and-test data-ink test `design-rules.md` §3 prescribes for screens.
 
 ## 9. RRCP Spool & Multi-Stage Fetch Pipeline
 
@@ -385,7 +402,7 @@ origin_node: tdeck-max
 --end--
 ```
 
-Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `book` (EPUB/PDF → `books/<slug>.epub`), `image` (PNG/JPEG/WebP → `var/cache/img/<hash>.icn`), and `catalog-search` (OPDS query → `var/cache/opds/<hash>.md`). Custody, grading, and TTL are RRCP envelope concerns (`components.md` §6 `rrcp/Enqueue`) — not job-file keys. Host graphs consume and produce these jobs through `mailbox/Watch` / `mailbox/Publish`.
+Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `book` (EPUB/PDF → `books/<slug>.epub`), `image` (PNG/JPEG/WebP → `var/cache/img/<hash>.pbm`), and `catalog-search` (OPDS query → `var/cache/opds/<hash>.md`). Custody, grading, and TTL are RRCP envelope concerns (`components.md` §6 `rrcp/Enqueue`) — not job-file keys. Host graphs consume and produce these jobs through `mailbox/Watch` / `mailbox/Publish`.
 
 ### 9.2 RRCP custody lifecycle
 
@@ -400,15 +417,30 @@ Workers draining `fetch` jobs execute four stages in order:
 
 * **Stage 1 — fast direct / fingerprint-matched fetch:**
   * `gemini://` URLs: direct TLS request on port 1965 (`20 text/gemini` → Gemtext-to-Markdown).
-  * `https://` / `http://` URLs: curl_cffi / curl-impersonate (matching current browser TLS JA4 + HTTP/2 settings), sending `Accept: text/markdown, text/x-opml` for BonBon content negotiation (§3.3): `text/markdown` is stored losslessly (front matter → provenance ledger), `text/x-opml` is cached as a site outline, and a folder URL ending in `/` honors the `Content-Location` header when matching itself against `toc.opml`. Otherwise dispatches by `kind` and Content-Type (`application/epub+zip` → `books/`, `application/pdf` → PDF-to-Markdown, `image/*` → `.icn` ditherer).
+  * `https://` / `http://` URLs: curl_cffi / curl-impersonate (matching current browser TLS JA4 + HTTP/2 settings), sending `Accept: text/markdown, text/x-opml` for BonBon content negotiation (§3.3): `text/markdown` is stored losslessly (front matter → provenance ledger), `text/x-opml` is cached as a site outline, and a folder URL ending in `/` honors the `Content-Location` header when matching itself against `toc.opml`. Otherwise dispatches by `kind` and Content-Type (`application/epub+zip` → `books/`, `application/pdf` → PDF-to-Markdown, `image/*` → `.pbm` ditherer).
   * On first contact with a host, opportunistically requests `/.well-known/toc.opml` and `/.well-known/bonbon.json` and caches them (§3.3).
-  * Challenge heuristic check: reject HTML responses matching "Just a moment...", Anubis proof-of-work shells, HTTP 401/403/429, or prose under 250 chars when `<script>` dominates.
+  * Direct-fetch results pass the quality gate of §9.4 before storage; a gated response escalates to `state: NEEDS_BROWSER` (§9.2) instead of ever being written to `read-later/new/`.
 * **Stage 2 — browser WebExtension (reticulum-js):**
   * Runs in Firefox/Chrome on macOS and Firefox on Android, connected via WebSocket to the local Reticulum/RRCP node.
   * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links **and `<link rel="alternate" type="text/markdown">` BonBon copies (§3.3 — when present, fetch the Markdown copy instead of running Readability)**, and runs [Readability](https://github.com/mozilla/readability) + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
   * Manual toolbar capture: clicking the extension icon on any open tab captures the live DOM immediately and injects it into `spool/in/fetch/`.
 * **Stage 3 — Wayback CDX API fallback:** triggered automatically on 404, 410, DNS/connection failure, or soft-404 redirect: `GET https://web.archive.org/cdx/search/cdx?url=<encoded_url>&output=json&filter=statuscode:200&fl=timestamp,original&limit=1&closest=<from_date>&sort=closest` — fetches raw unrewritten HTML via `https://web.archive.org/web/{timestamp}id_/{original}` (60 s timeout), extracts via Readability/HTML-flatten, and records `Fetched-URL:` and `Archive-Date:` in the provenance header while indexing `<url_hash>` under the Canonical-URL.
 * **Stage 4 — tombstone generation:** if all stages fail (or the user clicks tombstone in the WebExtension / `read-later.rom`), the worker emits a signed tombstone record updating `var/cache/url.tsv` to `<url_hash>⇥9⇥TOMBSTONE:<reason>` and deletes the job file, closing RRCP custody cleanly.
+
+### 9.4 Direct-fetch quality gate: walls, challenges, broken results
+
+Stage 1 (and Stage 3 archive extracts) must never store a **broken result** — a challenge page, a paywall stub, or a login shell rendered as if it were the article. Every candidate result passes this gate before it may be written to `read-later/new/`; failure updates the job to `state: NEEDS_BROWSER` with a machine-readable reason (`reason: challenge|paywall|login|rate-limit`) and holds custody (§9.2). The WebExtension (Stage 2) refetches with the user's real session — cheap and idempotent — so **the gate is biased toward escalation**: escalating a readable page costs one redundant fetch, while storing junk costs the user's trust.
+
+Checked in order; first match wins:
+
+1. **Transport signals:** HTTP 401/403/429, rate-limit bodies with `Retry-After`, or an HTML body arriving when content negotiation promised `text/markdown` (§9.3 Stage 1).
+2. **Challenge fingerprints (matched on raw bytes, before parsing):** Cloudflare interstitials (`Just a moment…`, `challenges.cloudflare.com`, `cf-chl-` markers), Anubis proof-of-work shells, and bot-manager/captcha bootstrap markers (`PerimeterX`, `DataDome`, `kasada`, `Geetest`, `hCaptcha`/`reCAPTCHA` script hosts).
+3. **Login/paywall shells (post-extract):** Readability output under the prose floor (< 250 words) while the raw DOM carries meter-wall markers (`paywall`, `data-paywall`, `amp-access`, `metered`, "subscribe to continue", "create a free account to keep reading").
+4. **Content sanity (no DOM assumptions):** prose under 250 words while `<script>` bytes dominate; high non-word symbol density in the extracted text (minified JS or base64 leakage); text ending mid-sentence at a length well under what the page's own `<meta name="description">` or JSON-LD headline promises.
+5. **Consent-only shells:** body text under the prose floor while the only substantial containers are cookie/consent scaffolding (`gdpr`, `consent`, `onetrust`).
+
+* **Partial paywall results are still failures:** an article extracted up to a metered cut and then "subscribe to continue" is *worse* than nothing — it reads as complete and lies by truncation. The stub MAY be kept in `var/cache/` for later diffing against the browser-fetched full text, but is never surfaced as unread content.
+* `read-later.rom` renders the reason beside the existing `[Browser]` badge (§6): `[Browser: paywall]`, `[Browser: login]` — the user knows why an item waits before committing a browser roundtrip.
 
 ## 10. Deep-Link Contract (`sys/plumb`, `open`, argv)
 
