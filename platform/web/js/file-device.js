@@ -5,6 +5,10 @@
 // - name write resets the open state; the path is sandboxed to the working dir
 // - read continues chunked from the last position; success=0 marks EOF
 // - directory reads return "stat\tname[/]\n" entries, skipping . and ..
+// - within spool/ subtrees, dotfiles are host-managed state (e.g. the
+//   per-route .seq counters, components.md §4) and never appear in the
+//   ROM's directory reads; elsewhere dotfiles (.theme, .snarf) list and
+//   read like any file, by name or listing
 // - writes: first write with append clear truncates; parent dirs are created
 // - stat returns len right-aligned hex size, '-' for dirs, '!' for missing
 // - delete removes the file; success reports 1/0
@@ -96,7 +100,10 @@ export class FileDevice {
     const stat = this.fs.stat(path)
     if (stat?.dir) {
       this.open.state = 'list'
-      this.open.list = this.fs.list(path + '/') ?? []
+      // the spool's host-managed dotfiles (.seq counters) stay out of the
+      // ROM's directory reads; dotfiles elsewhere (.theme, .snarf) list
+      this.open.list = (this.fs.list(path + '/') ?? []).filter(([name]) =>
+        !(name.startsWith('.') && (path === 'spool' || path.startsWith('spool/'))))
       this.open.pos = 0
       return true
     }

@@ -321,9 +321,10 @@ JMP2r
 	"bergie 00
 	"2026-12-03 00
 	"Plain-text 20 "logbook 20 "with 20 "spool 20 "sync 00
-	03
+	04
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
+	58 0080 ( utility bundle degree, 128K )
 	83 =appicon ( 24x24 2-tone icon )
 	a0 =manifest/dat ( manifest table )
 

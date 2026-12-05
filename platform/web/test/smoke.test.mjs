@@ -98,6 +98,29 @@ async function testFileDevice() {
   check('dir read lists entries with type', listed.includes('in/\n') && listed.includes('out/\n'))
   check('dir read marks dirs with /', /\t(in|out)\/\n/.test(listed))
 
+  // host-managed spool dotfiles (the .seq counters) never appear in the
+  // ROM's directory reads; dotfiles elsewhere list like any file
+  fs.write('spool/in/.seq', new Uint8Array([48, 48, 48, 48, 48, 48, 48, 49]))
+  fs.mkdir('etc/')
+  fs.write('etc/.keeps', new Uint8Array([104, 105]))
+  deo2(0xa8, 0x0140)
+  deo2(0xaa, 0x40)
+  deo2(0xac, 0x0500)
+  const spoolListed = new TextDecoder().decode(ram.slice(0x0500, 0x0500 + (dev[0xa2] << 8 | dev[0xa3])))
+  check('spool listing hides the .seq counter', !spoolListed.includes('.seq'))
+  ram.set(new TextEncoder().encode('etc/\0'), 0x0140)
+  deo2(0xa8, 0x0140)
+  deo2(0xaa, 0x40)
+  deo2(0xac, 0x0500)
+  const etcListed = new TextDecoder().decode(ram.slice(0x0500, 0x0500 + (dev[0xa2] << 8 | dev[0xa3])))
+  check('non-spool listing still shows dotfiles', etcListed.includes('.keeps'))
+  // by-name reads of the hidden counter keep working (host tooling)
+  ram.set(new TextEncoder().encode('spool/in/.seq\0'), 0x0140)
+  deo2(0xa8, 0x0140)
+  deo2(0xaa, 8)
+  deo2(0xac, 0x0540)
+  check('dotfile read by name still works', (dev[0xa2] << 8 | dev[0xa3]) === 8)
+
   // delete: operates on the currently-set name, so set it again first
   ram.set(new TextEncoder().encode('notes.txt\0'), 0x100)
   deo2(0xa8, 0x0100)
