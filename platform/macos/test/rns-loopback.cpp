@@ -54,12 +54,16 @@ int main(int argc, char **argv)
 		printf("rns-loopback: FAIL (RNS start failed)\n");
 		return 1;
 	}
+	// this test exercises transport plumbing, not proof-of-work: drop the
+	// RNS 1.6.2 stamp costs to their floor so announce emission is
+	// immediate (the mesh-sync cross test covers the real costs)
+	RNS::Transport::set_stamp_values(1.0, 1.0, 1.0, 1.0, 1.0);
 
 	if (!sender) {
 		// receiver: verify the announce arrives with its app data
 		TestAnnounceHandler *handler = new TestAnnounceHandler("volvelle.fbp.runtime");
 		Transport::register_announce_handler(HAnnounceHandler(handler));
-		for (int i = 0; i < 200 && !announceSeen; i++) {
+		for (int i = 0; i < 1500 && !announceSeen; i++) {
 			volvelle_rns_host_loop();
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
 		}
@@ -79,7 +83,10 @@ int main(int argc, char **argv)
 		printf("rns-loopback: FAIL (announce call failed)\n");
 		return 1;
 	}
-	for (int i = 0; i < 20; i++) {
+	// the announce carries a proof-of-work stamp (RNS 1.6.2 semantics);
+	// the first announcement of a destination mines for seconds before the
+	// packet is emitted, so the sender must stay alive for the round trip
+	for (int i = 0; i < 900; i++) {
 		volvelle_rns_host_loop();
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	}
