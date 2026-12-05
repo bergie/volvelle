@@ -77,6 +77,7 @@ static char cur_appearance[8];
 static char snarf_path[1024] = ".snarf";
 static const char *data_root_override;
 static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
+static int rns_peer_port = 0; /* 0: the default pair (rns_port + 1) */
 static int rns_alive;
 static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
                                 standalone ROM owns its window instead */
@@ -1205,6 +1206,7 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
 		else if(!strcmp(argv[i], "--data-root") && argv[i + 1]) data_root_override = argv[++i];
 	else if(!strcmp(argv[i], "--rns-port") && argv[i + 1]) rns_port = atoi(argv[++i]);
+	else if(!strcmp(argv[i], "--rns-peer-port") && argv[i + 1]) rns_peer_port = atoi(argv[++i]);
 	else if(!strcmp(argv[i], "--no-rns")) rns_port = 0;
 		else if(!strcmp(argv[i], "--launcher") && argv[i + 1]) launcher_path = argv[++i];
 		else if(!strcmp(argv[i], "--apps") && argv[i + 1]) apps_dir = argv[++i];
@@ -1245,7 +1247,8 @@ main(int argc, char **argv)
 	   boots with the node identity under sys/rns; failure degrades to a
 	   standalone host (the ROM-side feature ladder, docs/app.md 7.5) */
 	if(rns_port > 0 && (shell_mode || volvelle_rom)
-	   && volvelle_rns_host_start(rns_port, rns_port + 1, "sys/rns") == 0) {
+	   && volvelle_rns_host_start(rns_port,
+	       rns_peer_port > 0 ? rns_peer_port : rns_port + 1, "sys/rns") == 0) {
 		rns_alive = 1;
 		/* the RRCP node daemon (one share, docs/utility.md §7.6):
 		   provisioning falls back to the Factotum keyring in the data

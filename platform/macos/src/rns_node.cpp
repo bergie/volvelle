@@ -35,6 +35,47 @@ NodeState nodeState;
 
 const char *gradeLetters[4] = { "0", "A", "G", "W" };
 
+/* Out-of-band provisioning (RRCP §9.4): <dataRoot>/sys/rrcp/provision,
+ * an ndb-style file placed by the provisioning tool or the user. Keys:
+ *   owner=<128 hex>  the owner's 64-byte RNS public key → provision mode
+ *   salt=<64 hex>    the namespace privacy salt
+ *   read=<token> / write=<token>  provisioned --cap tokens
+ *   node=<name> / peer=<32 hex>   version-vector name / proactive peer
+ * Lines starting with '#' are comments. A file with owner= provisions
+ * the node from another device; without it the daemon stays
+ * self-anchored (keyring-backed mint mode). */
+struct ProvisionFile {
+	bool present = false;
+	std::string owner, salt, read, write, nodeName, peer;
+};
+
+ProvisionFile
+loadProvisionFile(const std::string &dataRoot)
+{
+	ProvisionFile pf;
+	FILE *f = fopen((dataRoot + "/sys/rrcp/provision").c_str(), "r");
+	if(!f) return pf;
+	pf.present = true;
+	char line[1024];
+	while(fgets(line, sizeof line, f)) {
+		char *nl = strchr(line, '\n');
+		if(nl) *nl = 0;
+		if(line[0] == '#' || line[0] == 0) continue;
+		char *eq = strchr(line, '=');
+		if(!eq) continue;
+		*eq = 0;
+		const char *val = eq + 1;
+		if(!strcmp(line, "owner")) pf.owner = val;
+		else if(!strcmp(line, "salt")) pf.salt = val;
+		else if(!strcmp(line, "read")) pf.read = val;
+		else if(!strcmp(line, "write")) pf.write = val;
+		else if(!strcmp(line, "node")) pf.nodeName = val;
+		else if(!strcmp(line, "peer")) pf.peer = val;
+	}
+	fclose(f);
+	return pf;
+}
+
 } // namespace
 
 extern "C" int
@@ -57,12 +98,18 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 		RNS::Reticulum &reticulum = *static_cast<RNS::Reticulum *>(
 		    volvelle_rns_host_reticulum());
 		RNS::Bytes pub = identity.get_public_key();
+		ProvisionFile pf = loadProvisionFile(dataRoot);
 
-		/* the owner public key: explicitly provisioned, or this node's
-		   own RNS identity key (64 bytes, X25519 ‖ Ed25519) for the
-		   self-anchored model */
+		/* the owner public key: explicit option, then the provision
+		   file, then this node's own RNS identity key (64 bytes,
+		   X25519 ‖ Ed25519) for the self-anchored model */
+		bool provisioned = false;
 		if(o->ownerPubHex && strlen(o->ownerPubHex) == 128) {
 			(void)Rrcp::hexToBytes(std::string(o->ownerPubHex), options.ownerPublicKey);
+			provisioned = true;
+		} else if(pf.owner.size() == 128) {
+			(void)Rrcp::hexToBytes(pf.owner, options.ownerPublicKey);
+			provisioned = true;
 		} else {
 			options.ownerPublicKey.assign(pub.data(), pub.data() + pub.size());
 		}
@@ -70,24 +117,29 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 		/* mint mode: an explicit Ed25519 seed, or the Factotum keyring's
 		   owner seed (the signing half of the transport identity — the
 		   same key material the dacar grant ops in the Factotum service
-		   sign with). No keyring and no explicit seed → receive-only,
-		   fail-closed. */
+		   sign with). Provisioned nodes mint nothing: no keyring seed,
+		   no explicit seed → receive-only fail-closed until provisioned
+		   with tokens. */
 		if(o->ownerSeedHex && strlen(o->ownerSeedHex) == 64) {
 			(void)Rrcp::hexToBytes(std::string(o->ownerSeedHex), options.ownerPrivateKey);
-		} else if(!o->ownerPubHex) {
+		} else if(!provisioned) {
 			uint8_t seed[32];
 			if(factotum_keyring_owner_seed(dataRoot, seed) == 0)
 				options.ownerPrivateKey.assign(seed, seed + 32);
 			for(int i = 0; i < 32; i++) seed[i] = 0;
 		}
 
-		/* the namespace privacy salt: explicit, then the Factotum keyring
-		   (sys/factotum/ns.salt, provisioned out-of-band to peers), then
-		   the self-anchored derivation so a bare data root still gets a
-		   stable namespace */
+		/* the namespace privacy salt: explicit, then the provision file,
+		   then the Factotum keyring (sys/factotum/ns.salt, provisioned
+		   out-of-band to peers), then the self-anchored derivation so a
+		   bare data root still gets a stable namespace */
 		if(o->saltHex && strlen(o->saltHex) == 64) {
 			Rrcp::Bytes hexed;
 			if(!Rrcp::hexToBytes(std::string(o->saltHex), hexed)) return -1;
+			options.salt = hexed;
+		} else if(pf.salt.size() == 64) {
+			Rrcp::Bytes hexed;
+			if(!Rrcp::hexToBytes(pf.salt, hexed)) return -1;
 			options.salt = hexed;
 		} else {
 			uint8_t salt[32];
@@ -102,7 +154,9 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 		}
 
 		/* provision mode: --cap tokens (NUL-separated into the vector);
-		   Rrcp::Node fail-fasts when a token doesn't grant this node */
+		   Rrcp::Node fail-fasts when a token doesn't grant this node.
+		   Provision-file tokens only apply when the file provisions an
+		   owner — a token file without an owner never elevates. */
 		if(o->caps) {
 			const char *p = o->caps;
 			while(*p) {
@@ -110,9 +164,18 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 				p += strlen(p) + 1;
 			}
 		}
+		if(provisioned) {
+			if(!pf.read.empty()) options.caps.push_back("read=" + pf.read);
+			if(!pf.write.empty()) options.caps.push_back("write=" + pf.write);
+		}
 
+		/* proactive peer: explicit option, then the provision file */
 		if(o->peerHashHex && strlen(o->peerHashHex) >= 32)
 			options.peer = std::string(o->peerHashHex).substr(0, 32);
+		else if(pf.peer.size() >= 32)
+			options.peer = pf.peer.substr(0, 32);
+		if(!o->nodeName && !pf.nodeName.empty())
+			options.nodeName = pf.nodeName;
 		static Rrcp::PosixFs fs; /* default-constructed: cwd-relative paths
 		                            resolve against the data root */
 
@@ -130,14 +193,15 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 extern "C" void
 rrcp_node_tick(void)
 {
-	if(nodeState.running) {
-		try {
-			nodeState.node->runOnce();
-		} catch(const Rrcp::Error &e) {
-			fprintf(stderr, "[rrcp] runOnce: %s\n", e.what());
-		} catch(const std::exception &e) {
-			fprintf(stderr, "[rrcp] runOnce: %s\n", e.what());
-		}
+	if(!nodeState.running) {
+		return;
+	}
+	try {
+		nodeState.node->runOnce();
+	} catch(const Rrcp::Error &e) {
+		fprintf(stderr, "[rrcp] runOnce: %s\n", e.what());
+	} catch(const std::exception &e) {
+		fprintf(stderr, "[rrcp] runOnce: %s\n", e.what());
 	}
 }
 
