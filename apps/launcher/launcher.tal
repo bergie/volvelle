@@ -48,6 +48,10 @@
 	&widget-h $1 ( Interactive band height: cell-h, doubled at compact )
 	&inter $1 ( Grid rows per interactive band: 2 at compact, else 1 )
 
+( the theme module's state registers: theme/polar, theme/user-pol,
+  theme/user — declared by the consumer, see lib/theme.tal )
+@theme &polar $1 &user-pol $1 &user $6
+
 |0100 ( -> )
 	;meta #06 DEO2
 
