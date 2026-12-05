@@ -4,7 +4,7 @@
 // frame-callback wiring the renderer vtable depends on.
 
 import { spawnSync, spawn } from 'node:child_process'
-import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync, openSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -193,9 +193,12 @@ if (existsSync(stateFile)) {
 	const electDir = join(scratch, 'elect')
 	mkdirSync(join(electDir, 'apps'), { recursive: true })
 	copyFileSync(join(platformDir, 'build/launcher.rom'), join(electDir, 'apps/launcher.rom'))
+	// the election test pins the flock path: the attach-preference probe
+	// (a live shared instance on the machine) must not capture the instances
+	const electionEnv = { ...process.env, VOLVELLE_NO_SHARED_INSTANCE: '1' }
 	const owner = spawn(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42660',
 		'--restarts', '-1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
-		{ encoding: 'utf8', cwd: electDir })
+		{ encoding: 'utf8', cwd: electDir, env: electionEnv })
 	// wait until the owner holds the lock file
 	const lockPath = join(electDir, 'sys/rns/transport.lock')
 	for (let i = 0; i < 50 && !existsSync(lockPath); i++) {
@@ -207,12 +210,39 @@ if (existsSync(stateFile)) {
 	writeFileSync(join(electDir, 'launch'), 'launcher')
 	const second = spawnSync(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42660',
 		'--restarts', '1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
-		{ encoding: 'utf8', cwd: electDir, timeout: 30000 })
+		{ encoding: 'utf8', cwd: electDir, timeout: 30000, env: electionEnv })
 	check('second instance reports the transport is owned',
 		(second.stderr || '').includes('transport owned by another instance'))
 	check('second instance degrades to standalone',
 		!(second.stderr || '').includes('Binding UDP socket'))
 	owner.kill()
+}
+
+// attach preference (platform_macos.md §19): with no shared instance on
+// the elected port, the first instance wins the flock and SERVES the
+// shared-instance socket; a second instance attaches to it instead of
+// starting a competing transport
+{
+	const serveDir = join(scratch, 'serve')
+	mkdirSync(join(serveDir, 'apps'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/launcher.rom'), join(serveDir, 'apps/launcher.rom'))
+	const serveEnv = { ...process.env, VOLVELLE_SHARED_INSTANCE_PORT: '37431' }
+	const server = spawn(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42661',
+		'--restarts', '-1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
+		{ cwd: serveDir, env: serveEnv, stdio: ['ignore', 'ignore', openSync(join(serveDir, 'server.err'), 'a')] })
+	for (let i = 0; i < 50; i++) {
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+	}
+	mkdirSync(join(serveDir, 'joiner'), { recursive: true })
+	const joiner = spawnSync(host, ['--renderer', 'dummy', '--status', 'none', '--rns-port', '42662',
+		'--restarts', '1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
+		{ encoding: 'utf8', cwd: join(serveDir, 'joiner'), timeout: 30000, env: serveEnv })
+	check('first instance serves the shared-instance socket',
+		existsSync(join(serveDir, 'server.err')) &&
+		readFileSync(join(serveDir, 'server.err'), 'utf8').includes('serving shared instance on 127.0.0.1:37431'))
+	check('second instance attaches to the first instance',
+		(joiner.stderr || '').includes('attached to a running shared instance'))
+	server.kill()
 }
 
 rmSync(scratch, { recursive: true, force: true })

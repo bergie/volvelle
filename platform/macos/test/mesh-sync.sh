@@ -20,7 +20,7 @@ rm -rf "$ROOT"
 mkdir -p "$A/apps" "$B/apps"
 
 run_host() { # <dir> <local-port> <peer-port>
-	(cd "$1" && exec timeout 150 "$BIN/volvelle-host" --renderer dummy \
+	(cd "$1" && exec env VOLVELLE_NO_SHARED_INSTANCE=1 timeout 150 "$BIN/volvelle-host" --renderer dummy \
 	    --rns-port "$2" --rns-peer-port "$3" --restarts -1 --status none \
 	    --launcher "$ABS/build/launcher.rom" --apps apps --shell) > "$1/host.log" 2>&1 &
 }
