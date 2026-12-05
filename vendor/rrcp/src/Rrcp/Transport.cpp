@@ -191,6 +191,15 @@ namespace Rrcp {
 		});
 		link.set_resource_strategy(RNS::Type::Link::ACCEPT_APP);
 		link.set_resource_callback([](const RNS::ResourceAdvertisement&) {});
+		// symmetric with inboundLinkEstablished: without a concluded callback
+		// the C++ port's ACCEPT_APP handler never fires Resource::accept's
+		// completion, so envelopes arriving over an outbound link (the
+		// dialing side of a provisioned pair) are silently dropped
+		link.set_resource_concluded_callback([](const RNS::Resource& resource) {
+			if (g_active) {
+				g_active->resourceConcluded(resource);
+			}
+		});
 		// attest our identity so the peer can authorize caps against it
 		link.identify(_identity);
 	}
@@ -278,7 +287,17 @@ namespace Rrcp {
 			events.push_back({ "resource-failed", "" });
 			return;
 		}
-		RNS::Link link = _lastInboundLink;
+		// The sender identity must come from the link the resource rode
+		// in on: on the dialing side of a link (e.g. a provisioned peer
+		// receiving the owner's push), envelopes arrive over the node's
+		// OUTBOUND link, so _lastInboundLink is NONE here and the dispatch
+		// capability check would see an empty sender hash and reject every
+		// received envelope as unauthenticated. Fall back to
+		// _lastInboundLink for resources concluded without a recorded link.
+		RNS::Link link = resource.get_link();
+		if (!link) {
+			link = _lastInboundLink;
+		}
 		RNS::Bytes senderDestinationHash;
 		Rrcp::Bytes senderHash;
 		if (link) {

@@ -9,3 +9,8 @@ ArxContainer (v0.7.0), ArxTypeTraits (v0.3.2), DebugLog (v0.8.4),
 microStore. Builds as a static library via its own CMakeLists (build with
 RNS_BUILD_TESTS/EXAMPLES/INTEROP=OFF and the RNS_*_SOURCE_DIR overrides
 pointed at the vendored copies).
+- Vendored patch: Resource gains a get_link() accessor (Python
+  Resource.link) — the link a received resource is transferring over, so
+  resource-concluded callbacks can attribute the sender (mirrors the
+  existing ResourceAdvertisement::get_link; defined in Resource.cpp to
+  keep ResourceData incomplete in the header).
