@@ -360,12 +360,24 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 				changed++;
 				tr_dbg("generated %s -> %s (plist=%d stub=%d)", id, bundle, access(plist, F_OK) == 0, access(stub, F_OK) == 0);
 			}
-			/* terminal variant: CLI shim */
+			/* terminal variant: CLI shim — the shim runs from whatever cwd
+			   the user invoked it in, so the ROM path must be anchored to
+			   this root on disk (reconcile's root may be relative) */
 			snprintf(cli, sizeof cli, "%s/%s/%s-cli.rom", apps_dir, id, id);
 			if(access(cli, F_OK) == 0) {
-				char shim[1200];
+				char abscli[1400], shim[1200];
+				if(root[0] == '/') {
+					snprintf(abscli, sizeof abscli, "%s/%s", root, cli);
+				} else {
+					char resolved[1100];
+					if(realpath(root, resolved)) {
+						snprintf(abscli, sizeof abscli, "%s/%s", resolved, cli);
+					} else {
+						snprintf(abscli, sizeof abscli, "%s", cli);
+					}
+				}
 				snprintf(shim, sizeof shim, "%s/%s", bin_home, id);
-				write_shim(shim, cli);
+				write_shim(shim, abscli);
 			}
 			/* skip if the id was already indexed this pass */
 			{
