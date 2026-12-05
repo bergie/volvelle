@@ -12,7 +12,7 @@ import { parseMetadata, displayName } from '../rom-meta.js'
 import { asFsPort } from '../host-graph.js'
 import { bootRns, identityHash } from '../rns.js'
 import { bootFactotum } from '../factotum.js'
-import { ContextEngine } from '../context.js'
+import { ContextEngine, grantsFor } from '../context.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
@@ -40,6 +40,7 @@ export class VolvelleApp extends HTMLElement {
     this.rnsReady
       .then(({ identity, gateway }) => {
         this.rnsIdentity = identity
+        this.rnsGateway = gateway
         console.log(`volvelle: rns identity ${identityHash(identity)}${gateway ? ` via ${gateway}` : ' (offline)'}`)
       })
       .catch((error) => console.warn('volvelle: rns boot failed', error))
@@ -56,10 +57,20 @@ export class VolvelleApp extends HTMLElement {
     this.contextReady = Promise.resolve(this.context)
     // persist on the slow cadence and when the tab hides (context.md §4.1:
     // the durable store is ciphertext; the warm session is the working set)
-    this.contextTimer = setInterval(() => { this.context?.persist().catch(() => {}) }, 60000)
+    this.contextTimer = setInterval(() => {
+      this.context?.persist().catch(() => {})
+      if (this.contextWorkdir) this.context.consumePlumb(this.contextWorkdir, this.contextGrants)
+      this.context?.refreshViews({ link_profile: this.rnsGateway ? 'gateway' : null })
+    }, 60000)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.context?.persist().catch(() => {})
     })
+    // clean orphaned session views from a previous session (CE10) and load
+    // the host-owned privacy blacklist
+    this.context.loadIgnore()
+    for (const [id] of this.fs.listEntries ? this.fs.listEntries('apps').filter((e) => e.dir) : []) {
+      this.context.unmountViews(`apps/${id}`)
+    }
     const rnsEnv = { rns: this.rnsReady, factotum: this.factotumReady, context: this.context }
     if (this.romId) {
       await this.installSingle()
@@ -67,6 +78,7 @@ export class VolvelleApp extends HTMLElement {
       return
     }
     await this.installBundled()
+    this.contextFirstParty = (this.fs.read('apps.txt') ? new TextDecoder().decode(this.fs.read('apps.txt')).split('\n').filter(Boolean) : ['notes'])
     this.statusRom = await this.loadStatusRom()
     this.launchRom('launcher', rnsEnv)
   }
@@ -197,6 +209,19 @@ export class VolvelleApp extends HTMLElement {
       this.runner.addEventListener('launch', (event) => this.launchRom(event.detail.id, rnsEnv))
     }
     this.main.replaceChildren(this.runner)
+    // session-scoped context views for granted ROMs (context.md §4, CE10):
+    // mounted here, refreshed on the slow cadence, removed at teardown
+    this.contextGrants = grantsFor(id, this.contextFirstParty ?? ['notes'])
+    if (this.context && !this.romId) {
+      if (this.contextWorkdir && this.contextWorkdir !== `apps/${id}`) {
+        this.context.unmountViews(this.contextWorkdir)
+      }
+      this.contextWorkdir = `apps/${id}`
+      this.context.mountViews(this.contextWorkdir, this.contextGrants, {
+        link_profile: this.rnsGateway ? 'gateway' : null,
+      })
+      this.context.actor = `rom:${id}`
+    }
     await this.runner.run(bytes, `apps/${id}`, {
       fs: this.fs,
       opfs: this.opfs,
