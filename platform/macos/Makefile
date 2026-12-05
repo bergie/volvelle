@@ -314,13 +314,14 @@ app: all $(APP)
 # changed bundle on every build (icon caches key on it)
 VERSION_STAMP := $(shell date +%Y%m%d%H%M%S)
 
-$(APP): Info.plist $(HOST) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Volvelle.icns | $(BIN)
+$(APP): Info.plist $(HOST) $(CLI) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
 	plutil -replace CFBundleVersion -string $(VERSION_STAMP) $(APP)/Contents/Info.plist
 	plutil -replace CFBundleShortVersionString -string 100K-$(VERSION_STAMP) $(APP)/Contents/Info.plist
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
+	cp $(CLI) $(APP)/Contents/MacOS/volvelle-cli
 	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
 	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
@@ -437,6 +438,20 @@ dmg: app
 	if [ -n "$(SIGN_IDENTITY)" ]; then codesign --force --deep --options runtime --sign "$(SIGN_IDENTITY)" $(APP); fi
 	hdiutil create -volname Volvelle -srcfolder $(APP) -ov -format UDZO $(BUILD)/Volvelle.dmg
 	@echo "built $(BUILD)/Volvelle.dmg"
+
+# install the bundle into the user's ~/Applications (no sudo): the
+# trampoline resolution (trampoline.c) and the volvelle:// URL handler
+# both look for ~/Applications/Volvelle.app or /Applications/Volvelle.app,
+# and the ROM shims exec the bundle's volvelle-cli. Home install wins
+# unless an /Applications copy exists. Idempotent: re-copies over the
+# old bundle (Launch Services keys on the version stamp inside).
+INSTALL_HOME ?= $(HOME)/Applications
+
+install: app
+	rm -rf $(INSTALL_HOME)/Volvelle.app
+	cp -R $(APP) $(INSTALL_HOME)/Volvelle.app
+	-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $(INSTALL_HOME)/Volvelle.app
+	@echo "installed $(INSTALL_HOME)/Volvelle.app"
 
 bridge: app
 	node test/bridge.test.mjs
