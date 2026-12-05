@@ -26,10 +26,16 @@ export function getComponent() {
 
 	/** @type {ReturnType<typeof setInterval> | null} */
 	let timer = null
+	/** @type {Worker | null} */
+	let worker = null
 	/** @type {number} */
 	let intervalMs = 1000
 
 	const stop = () => {
+		if (worker !== null) {
+			worker.terminate()
+			worker = null
+		}
 		if (timer !== null) {
 			clearInterval(timer)
 			timer = null
@@ -45,7 +51,19 @@ export function getComponent() {
 
 	const start = () => {
 		stop()
-		timer = setInterval(fire, Math.max(1, intervalMs))
+		const period = Math.max(1, intervalMs)
+		if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL?.createObjectURL === 'function') {
+			// Worker timers are not throttled for hidden or occluded documents,
+			// so hosted spoolers keep draining and answering when the tab is in
+			// the background; setInterval remains for Node and MicroFlo runs
+			worker = new Worker(URL.createObjectURL(new Blob([
+				'let t=null;onmessage=(e)=>{if(e.data===0){clearInterval(t);t=null}else if(t==null)t=setInterval(()=>postMessage(0),'+period+')}'
+			], { type: 'text/javascript' })))
+			worker.onmessage = fire
+			worker.postMessage(1)
+		} else {
+			timer = setInterval(fire, period)
+		}
 	}
 
 	c.process((input, output) => {

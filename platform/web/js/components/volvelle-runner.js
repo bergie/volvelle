@@ -53,13 +53,20 @@ export class VolvelleRunner extends HTMLElement {
       this.hostGraph = handle
     })
 
-    this.timer = setInterval(() => {
-      requestAnimationFrame(() => {
-        if (!this.emu) return
-        this.emu.tick()
-        this.pollLaunch()
-      })
-    }, 1000 / 60)
+    // frame loop: a Worker ticker. Timer-based loops in the page are
+    // throttled to ~1Hz for hidden or occluded documents, which would stall
+    // the ROM's own timers (spool polls, toasts, the console); Worker
+    // timers are never throttled, so the ROM keeps ticking when the tab is
+    // in the background
+    this.ticker = new Worker(URL.createObjectURL(new Blob([
+      'let t=null;onmessage=(e)=>{if(e.data===0){clearInterval(t);t=null}else if(t==null)t=setInterval(()=>postMessage(0),'+Math.round(1000/60)+')}'
+    ], { type: 'text/javascript' })))
+    this.ticker.onmessage = () => {
+      if (!this.emu) return
+      this.emu.tick()
+      this.pollLaunch()
+    }
+    this.ticker.postMessage(1)
 
     // flush file writes to OPFS when the page is hidden or closed
     this.flush = () => { if (this.persistable && this.opfs) this.opfs.persist(env.fs) }
@@ -210,12 +217,13 @@ export class VolvelleRunner extends HTMLElement {
 
   halted() {
     // System/state written: the ROM ended. Hand control back to the shell.
-    clearInterval(this.timer)
+    this.ticker?.postMessage(0)
     this.dispatchEvent(new CustomEvent('exit'))
   }
 
   stop() {
-    clearInterval(this.timer)
+    this.ticker?.postMessage(0)
+    this.ticker?.terminate()
     clearTimeout(this.minuteTimer)
     this.resizeObserver?.disconnect()
     document.removeEventListener('visibilitychange', this.flush)
