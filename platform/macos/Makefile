@@ -84,7 +84,17 @@ RNS_C := $(shell find $(RNS) -name '*.c')
 CRYPTO_CPP := $(shell find ../../vendor/Crypto -name '*.cpp')
 RNS_LIB := $(BUILD)/libmicroReticulum.a
 CRYPTO_LIB := $(BUILD)/libCrypto.a
-RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto 
+RNS_CFLAGS := -O2 -std=c++17 -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/ArduinoJson/src -I../../vendor/Crypto -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
+
+# Vendored RRCP (spool/sync over RNS) + Dacar (capability tokens): the
+# single-transport-owner spool daemon's core (docs/platform_macos.md).
+RRCP := ../../vendor/rrcp
+DACAR := ../../vendor/dacar
+RRCP_CPP := $(shell find $(RRCP)/src -name '*.cpp' -o -name '*.c')
+DACAR_CPP := $(shell find $(DACAR)/src -name '*.cpp' -o -name '*.c')
+RRCP_LIB := $(BUILD)/librrcp.a
+DACAR_LIB := $(BUILD)/libdacar.a
+RRCP_CFLAGS := $(RNS_CFLAGS) -I$(RRCP)/src -I$(DACAR)/src
 CXX ?= c++
 CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
 
@@ -116,6 +126,20 @@ $(CRYPTO_LIB): $(CRYPTO_CPP) | $(BUILD)
 	done
 	ar rcs $@ $(BUILD)/crypto-objs/*.o
 
+$(DACAR_LIB): $(DACAR_CPP) | $(BUILD)
+	@rm -rf $(BUILD)/dacar-objs && mkdir -p $(BUILD)/dacar-objs
+	@for f in $(DACAR_CPP); do \
+		$(CXX) $(RRCP_CFLAGS) -c -o $(BUILD)/dacar-objs/$$(basename $$f .cpp).o $$f || exit 1; \
+	done
+	ar rcs $@ $(BUILD)/dacar-objs/*.o
+
+$(RRCP_LIB): $(RRCP_CPP) | $(BUILD)
+	@rm -rf $(BUILD)/rrcp-objs && mkdir -p $(BUILD)/rrcp-objs
+	@for f in $(RRCP_CPP); do \
+		$(CXX) $(RRCP_CFLAGS) -c -o $(BUILD)/rrcp-objs/$$(basename $$f .cpp).o $$f || exit 1; \
+	done
+	ar rcs $@ $(BUILD)/rrcp-objs/*.o
+
 $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 	@rm -rf $(BUILD)/rns-objs && mkdir -p $(BUILD)/rns-objs
 	@for f in $(RNS_C); do \
@@ -127,6 +151,9 @@ $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 	ar rcs $@ $(BUILD)/rns-objs/*.o
 
 .PHONY: all test check app bridge dmg clean
+
+$(BUILD):
+	mkdir -p $(BUILD)
 
 all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN)
 
@@ -189,7 +216,7 @@ test: all
 	for t in $(LOCAL_TESTS) $(ARGS_ROM); do \
 		$(UXNASM) test/roms/$$t.test.tal $(BUILD)/$$t.rom; \
 	done; \
-	for t in $(CLI_ROMS) $(HOST_ROMS); do \
+	for t in $(CLI_ROMS) $(HOST_ROMS) $(GRAPH_ROM); do \
 		$(UXNASM) test/roms/$$t.rom.tal $(BUILD)/$$t.rom; \
 	done; \
 	$(UXNASM) ../../apps/status/status.tal $(BUILD)/status.rom; \
@@ -312,34 +339,38 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
 # (platform/web/noflo/spec, components.md §10). A component contract
 # change must keep both runners green.
 FBPSPEC := $(BIN)/fbpspec-cross
-$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) | $(BUILD)
+$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) | $(BIN)
 	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS)
 
 # The volvelle-owned component groups: same suite dialect, volvelle suites
 FBPSPEC_VOLVELLE := $(BIN)/fbpspec-volvelle
-$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) | $(BUILD)
+$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/fbpspec-volvelle.cpp $(MF_OBJS)
 
 # Runner-specific storage/* conformance over a real POSIX working root
 # (the C++ mirror of platform/web/test/storage.test.mjs; the shared
 # suites stay filesystem-free per components.md §10)
 STORAGE_NATIVE := $(BIN)/storage-native
-$(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o src/fs_port_posix.h | $(BUILD)
+$(STORAGE_NATIVE): test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o src/fs_port_posix.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/storage-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
 RNS_LOOPBACK := $(BIN)/rns-loopback
-$(RNS_LOOPBACK): test/rns-loopback.cpp src/rns_host.cpp src/rns_host.h src/UDPInterface.h src/UDPInterface.cpp $(RNS_LIB) $(CRYPTO_LIB) | $(BUILD)
+$(RNS_LOOPBACK): test/rns-loopback.cpp src/rns_host.cpp src/rns_host.h src/UDPInterface.h src/UDPInterface.cpp $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -I$(VO) -o $@ test/rns-loopback.cpp src/rns_host.cpp src/UDPInterface.cpp $(RNS_LIB) $(CRYPTO_LIB)
 
+RRCP_SMOKE := $(BIN)/rrcp-smoke
+$(RRCP_SMOKE): test/rrcp-smoke.cpp $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(RRCP)/src -I$(DACAR)/src -o $@ test/rrcp-smoke.cpp $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+
 CLOCK_NATIVE := $(BIN)/clock-native
-$(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) | $(BUILD)
+$(CLOCK_NATIVE): test/clock-native.cpp $(MF_OBJS) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/clock-native.cpp $(MF_OBJS)
 
 MAILBOX_NATIVE := $(BIN)/mailbox-native
-$(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o | $(BUILD)
+$(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK)
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
