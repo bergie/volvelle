@@ -451,6 +451,9 @@ cocoa_menu_build(const char *title, const void *metap,
 		bar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
 		[NSApp setMenu:bar];
 	}
+	/* SDL3's menu object may arrive with autoenablesItems disabled — our
+	   items would all render grey */
+	bar.autoenablesItems = YES;
 	[bar removeAllItems];
 
 	NSString *nsTitle = [NSString stringWithUTF8String:title];

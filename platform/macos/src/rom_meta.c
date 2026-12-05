@@ -34,18 +34,32 @@ rom_meta_parse(const unsigned char *rom, size_t len, RomMeta *out)
 		   ROMs use four NUL-terminated strings */
 		if(i == 0) {
 			size_t q = p;
-			while(q < end) if(rom[q++] == '\n') break;
-			if(q < end) end = q - 1; /* first line only */
-		}
-		while(p < end && n < cap) dst[n++] = (char)rom[p++];
-		dst[n] = 0;
-		p = end + 1;
-		if(i == 0 && n < cap && end < len && rom[end] != 0) {
-			/* 0a-blob: skip the remaining packed lines */
+			int line = 0, last = 0;
+			/* split the packed blob on 
+: lines are name, author, date,
+			   summary — fill each field from its own line */
+			while(q < len && rom[q]) {
+				size_t ls = q;
+				while(q < len && rom[q] != 0 && rom[q] != '\n') q++;
+				dst = line == 0 ? out->name : line == 1 ? out->description
+				    : line == 2 ? out->author : out->date;
+				cap = ROM_META_STR - 1;
+				n = (size_t)(q - ls) < cap ? (size_t)(q - ls) : cap;
+				memcpy(dst, rom + ls, n);
+				dst[n] = 0;
+				line++;
+				if(line >= 4) break;
+				if(q < len && rom[q] == '\n') q++;
+			}
+			(void)last;
+			/* skip to the blob terminator */
 			while(p < len && rom[p]) p++;
 			p++;
 			break;
 		}
+		while(p < end && n < cap) dst[n++] = (char)rom[p++];
+		dst[n] = 0;
+		p = end + 1;
 	}
 	if(p < len) {
 		unsigned int count = rom[p++];
