@@ -12,6 +12,7 @@ import { parseMetadata, displayName } from '../rom-meta.js'
 import { asFsPort } from '../host-graph.js'
 import { bootRns, identityHash } from '../rns.js'
 import { bootFactotum } from '../factotum.js'
+import { ContextEngine } from '../context.js'
 import './volvelle-launcher.js'
 import './volvelle-runner.js'
 
@@ -48,7 +49,18 @@ export class VolvelleApp extends HTMLElement {
     this.factotumReady
       .then(() => {})
       .catch((error) => console.warn('volvelle: factotum boot failed', error))
-    const rnsEnv = { rns: this.rnsReady, factotum: this.factotumReady }
+    // the context engine (context.md): captures at the File-device choke
+    // point, persists ciphertext through proto=aead, restores on boot
+    this.context = new ContextEngine({ factotum: this.factotumReady, fs: this.fs })
+    this.context.restore().catch(() => {})
+    this.contextReady = Promise.resolve(this.context)
+    // persist on the slow cadence and when the tab hides (context.md §4.1:
+    // the durable store is ciphertext; the warm session is the working set)
+    this.contextTimer = setInterval(() => { this.context?.persist().catch(() => {}) }, 60000)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.context?.persist().catch(() => {})
+    })
+    const rnsEnv = { rns: this.rnsReady, factotum: this.factotumReady, context: this.context }
     if (this.romId) {
       await this.installSingle()
       this.launchRom(this.romId, rnsEnv)
@@ -190,6 +202,7 @@ export class VolvelleApp extends HTMLElement {
       opfs: this.opfs,
       persistable: this.persistable,
       rns: rnsEnv.rns,
+      context: rnsEnv.context,
       chrome: this.statusRom && !this.romId ? { rom: this.statusRom, workdir: 'apps/status' } : null
     })
     if (this.statusRom && !this.romId) this.runner.wakeChrome()

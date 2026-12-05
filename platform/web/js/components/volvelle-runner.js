@@ -37,6 +37,14 @@ export class VolvelleRunner extends HTMLElement {
 
     this.emu = new Volvelle(this.fs)
     this.emu.onHalt = () => this.halted()
+    // context capture (context.md §3.2): the host owns every File-device
+    // open; attribute them to the foreground ROM and feed the engine. The
+    // engine (and the Factotum at-rest store) arrives via env.context
+    if (env.context) {
+      const slug = workdir.startsWith('apps/') ? workdir.slice('apps/'.length) : (workdir || 'launcher')
+      this.context = env.context
+      this.emu.onFileActivity = (info) => env.context.captureFile(info, { actor: `rom:${slug}` })
+    }
     await this.emu.init()
     await this.startEmu(this.emu, romBytes, this.canvas, this.splitHeight())
 

@@ -126,6 +126,10 @@ export class FileDevice {
       const file = this.fs.read(this.open.path)
       data = file.subarray(this.open.pos, this.open.pos + len)
       this.open.pos += data.length
+      // context capture (§3.2): a content-file read of >0 bytes is an Access
+      if (this.emu.onFileActivity && data.length > 0) {
+        this.emu.onFileActivity({ path: this.open.path, mode: 'read', bytes: data.length })
+      }
     } else {
       data = this.#dirListing(this.open.list, this.open.pos, len)
       this.open.pos += data.length
@@ -181,6 +185,7 @@ export class FileDevice {
     const ram = this.emu.uxn.ram
     const data = new Uint8Array(len)
     for (let i = 0; i < len; i++) data[i] = ram[(addr + i) & 0xffff]
+    const created = this.open.state === 'create' && !this.fs.stat(this.open.path)
     if (this.open.state === 'create') {
       this.open.state = 'write'
       this.open.appendMode = append
@@ -188,6 +193,11 @@ export class FileDevice {
     } else {
       // already open for writing: keep appending regardless of the flag
       this.#setSuccess(this.fs.write(this.open.path, data, { append: true }) ? data.length : 0)
+    }
+    // context capture (§3.2): a write is a Modify, or a Create when the
+    // file did not exist
+    if (this.emu.onFileActivity && len > 0) {
+      this.emu.onFileActivity({ path: this.open.path, mode: 'write', bytes: len, existed: !created })
     }
   }
 
