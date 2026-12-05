@@ -1221,7 +1221,13 @@ main(int argc, char **argv)
 			return 2;
 		}
 		screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
-		if(uxn_eval(0x100)) deliver_args(argstart, argc, argv);
+		{
+			unsigned int halted = uxn_eval(0x100);
+			if(getenv("VOLVELLE_DEBUG"))
+				fprintf(stderr, "[args] halted=%u console_vector=%04x argstart=%d\n",
+				    halted, (dev[0x10] << 8) | dev[0x11], argstart);
+			if(halted) deliver_args(argstart, argc, argv);
+		}
 		load_menu(argv[argstart]);
 		/* a ROM that halts immediately never shows a window (upstream) */
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;

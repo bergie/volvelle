@@ -1103,9 +1103,14 @@ file_delete(unsigned int id)
 
 /* clang-format off */
 
-static void filea_deo_stat(void) { poke2(&dev[0xa2], file_stat(0, peek2(&dev[0xa4]), rL1)); }
+static const char *filea_name_of(unsigned int id) { return ufs[id].alloc ? ufs[id].alloc : (ufs[id].filepath ? ufs[id].filepath : "(none)"); }
+static void filea_deo_stat(void) {
+	if(getenv("VOLVELLE_FILE_TRACE")) fprintf(stderr, "[file] stat len=%u path=\"%s\"\n", rL1, filea_name_of(0));
+	poke2(&dev[0xa2], file_stat(0, peek2(&dev[0xa4]), rL1)); }
 static void filea_deo_delete(void) { poke2(&dev[0xa2], file_delete(0)); }
-static void filea_deo_name(void) { poke2(&dev[0xa2], file_init(0, peek2(&dev[0xa8]))); }
+static void filea_deo_name(void) {
+	poke2(&dev[0xa2], file_init(0, peek2(&dev[0xa8])));
+	if(getenv("VOLVELLE_FILE_TRACE")) fprintf(stderr, "[file] name success=%04x\n", (dev[0xa2] << 8) | dev[0xa3]); }
 static void filea_deo_length(void) { rL1 = peek2(&dev[0xaa]); }
 static void filea_deo_read(void) { poke2(&dev[0xa2], file_read(0, peek2(&dev[0xac]), rL1)); }
 static void filea_deo_write(void) { poke2(&dev[0xa2], file_write(0, peek2(&dev[0xae]), rL1, dev[0xa7])); }
@@ -1236,6 +1241,8 @@ emu_dei(const Uint8 port)
 static inline void
 emu_deo(const Uint8 port, const Uint8 value)
 {
+	if(getenv("VOLVELLE_TRACE_DEO") && port <= 0x30)
+		fprintf(stderr, "[deo] port=%02x value=%02x\n", port, value);
 	deo_handler h = deo_handlers[port];
 	dev[port] = value;
 	if(h) h();
