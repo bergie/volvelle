@@ -1,0 +1,27 @@
+{
+  "name": "math/Mul",
+  "topic": "component",
+  "component": "math/Mul",
+  "cases": [
+    {
+      "name": "multiplies a by latched b",
+      "inputs": { "b": 3, "a": 7 },
+      "expect": { "out": { "equals": 21 } }
+    },
+    {
+      "name": "defaults b to 1",
+      "inputs": { "a": 9 },
+      "expect": { "out": { "equals": 9 } }
+    },
+    {
+      "name": "saturates at int32 max",
+      "inputs": { "b": 2, "a": 2147483647 },
+      "expect": { "out": { "equals": 2147483647 } }
+    },
+    {
+      "name": "saturates at int32 min",
+      "inputs": { "b": 3, "a": -2147483648 },
+      "expect": { "out": { "equals": -2147483648 } }
+    }
+  ]
+}

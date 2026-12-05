@@ -1,0 +1,32 @@
+{
+  "name": "math/Div",
+  "topic": "component",
+  "component": "math/Div",
+  "cases": [
+    {
+      "name": "divides a by latched b, truncating toward zero",
+      "inputs": { "b": 2, "a": 7 },
+      "expect": { "out": { "equals": 3 } }
+    },
+    {
+      "name": "truncates negative quotients toward zero",
+      "inputs": { "b": 2, "a": -7 },
+      "expect": { "out": { "equals": -3 } }
+    },
+    {
+      "name": "defaults b to 1",
+      "inputs": { "a": 9 },
+      "expect": { "out": { "equals": 9 } }
+    },
+    {
+      "name": "zero divisor is a bad-input error envelope",
+      "inputs": { "b": 0, "a": 7 },
+      "expect": { "error": { "envelope": 2 } }
+    },
+    {
+      "name": "saturates at int32 min",
+      "inputs": { "b": -1, "a": -2147483648 },
+      "expect": { "out": { "equals": 2147483647 } }
+    }
+  ]
+}

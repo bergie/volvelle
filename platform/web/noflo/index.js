@@ -33,6 +33,8 @@ import { getComponent as mathInRange } from './components/math/InRange.js'
 import { getComponent as mathStrEqual } from './components/math/StrEqual.js'
 import { getComponent as mathAdd } from './components/math/Add.js'
 import { getComponent as mathSub } from './components/math/Sub.js'
+import { getComponent as mathMul } from './components/math/Mul.js'
+import { getComponent as mathDiv } from './components/math/Div.js'
 import { getComponent as mathClamp } from './components/math/Clamp.js'
 import { getComponent as mathCount } from './components/math/Count.js'
 
@@ -120,6 +122,8 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 	'math/StrEqual': mathStrEqual,
 	'math/Add': mathAdd,
 	'math/Sub': mathSub,
+	'math/Mul': mathMul,
+	'math/Div': mathDiv,
 	'math/Clamp': mathClamp,
 	'math/Count': mathCount,
 
