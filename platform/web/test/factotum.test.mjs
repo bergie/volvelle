@@ -303,3 +303,88 @@ test('factotum engine: unseal rejects foreign packets and tampering', async () =
 
 	await pair.stop()
 })
+
+test('factotum engine: proto=aead encrypt/decrypt round trip and failure modes', async () => {
+	const fs = new MemoryFs()
+	const rns = bootRns({ fs, gatewayUrl: null })
+	const engine = await bootFactotum(rns)
+	const plaintext = new TextEncoder().encode('the event ring payload at rest')
+
+	// round trip
+	const blob = await engine.encryptStore('context/ring', plaintext)
+	assert.ok(blob.length > plaintext.length, 'blob carries header + tag')
+	assert.equal(blob[0], 0x01, 'algorithm ID 0x01 = AES-256-GCM v1')
+	const plain = await engine.decryptStore(blob)
+	assert.equal(new TextDecoder().decode(plain), 'the event ring payload at rest')
+
+	// self-describing header carries the store name
+	const nameLen = blob[1]
+	assert.equal(new TextDecoder().decode(blob.subarray(2, 2 + nameLen)), 'context/ring')
+
+	// tampered ciphertext or tag: err decrypt-failed
+	const tampered = new Uint8Array(blob)
+	tampered[tampered.length - 1] ^= 0x01
+	await assert.rejects(() => engine.decryptStore(tampered), (/** @type {any} */ e) => e.reason === 'decrypt-failed')
+
+	// another store's key cannot read the blob (namespace isolation):
+	// re-header the ring blob as the counters store -> wrong key -> failure
+	const relabeled = new Uint8Array(blob)
+	const otherName = new TextEncoder().encode('context/counters')
+	relabeled[1] = otherName.length
+	relabeled.set(otherName, 2)
+	await assert.rejects(() => engine.decryptStore(relabeled), (/** @type {any} */ e) => e.reason === 'decrypt-failed')
+
+	// unrecognized algorithm suite: decrypt-failed, never a crash
+	const bogusSuite = new Uint8Array(blob)
+	bogusSuite[0] = 0x09
+	await assert.rejects(() => engine.decryptStore(bogusSuite), (/** @type {any} */ e) => e.reason === 'decrypt-failed')
+
+	// associated data binds into the header: wrong AD fails, right AD works
+	const ad = new TextEncoder().encode('session-42')
+	const bound = await engine.encryptStore('context/ring', plaintext, ad)
+	assert.ok(await engine.decryptStore(bound))
+	// flip one AD byte: the tag check fails (AD starts at 3 + nameLen + 12)
+	const adTampered = new Uint8Array(bound)
+	adTampered[3 + bound[1] + 12] ^= 0x01
+	await assert.rejects(() => engine.decryptStore(adTampered), (/** @type {any} */ e) => e.reason === 'decrypt-failed')
+
+	// unique nonces per call: two encryptions differ
+	const blob2 = await engine.encryptStore('context/ring', plaintext)
+	assert.ok(!blob2.every((b, i) => b === blob[i]), 'nonce randomness makes blobs differ')
+
+	await (await rns).rns.stop()
+})
+
+test('factotum session API: proto=aead start/encrypt/decrypt paths', async () => {
+	const fs = new MemoryFs()
+	const rns = bootRns({ fs, gatewayUrl: null })
+	const engine = await bootFactotum(rns)
+	const plaintext = new TextEncoder().encode('counters state')
+
+	const sid = engine.clone()
+	assert.equal(engine.start(sid, 'start proto=aead role=encrypt store=context/counters'), 'ok')
+	engine.write(sid, plaintext)
+	const enc = await engine.read(sid)
+	assert.equal(enc.status, 'ok')
+
+	const sid2 = engine.clone()
+	assert.equal(engine.start(sid2, 'start proto=aead role=decrypt store=context/counters'), 'ok')
+	engine.write(sid2, enc.data)
+	const dec = await engine.read(sid2)
+	assert.equal(dec.status, 'ok')
+	assert.equal(new TextDecoder().decode(dec.data), 'counters state')
+
+	// an unknown role is bad-proto
+	const sid3 = engine.clone()
+	assert.equal(engine.start(sid3, 'start proto=aead role=derive store=context/x'), 'err bad-proto')
+	engine.close(sid3)
+
+	// missing store attribute is bad-param
+	const sid4 = engine.clone()
+	assert.equal(engine.start(sid4, 'start proto=aead role=encrypt'), 'ok')
+	engine.write(sid4, plaintext)
+	const noStore = await engine.read(sid4)
+	assert.equal(noStore.status, 'err bad-param')
+
+	await (await rns).rns.stop()
+})

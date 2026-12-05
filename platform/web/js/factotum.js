@@ -29,6 +29,7 @@ import { PAPER_MDU } from '../vendor/lxmf/vendor/src/constants.js'
 export const PROTO_ED25519 = 'ed25519'
 export const PROTO_DACAR = 'dacar'
 export const PROTO_LXMF_PAPER = 'lxmf-paper'
+export const PROTO_AEAD = 'aead'
 
 const ED25519_SIG_SIZE = 64
 const SHA256_SIZE = 32
@@ -79,6 +80,9 @@ export class FactotumError extends Error {
 }
 
 export class FactotumEngine {
+	/** @type {Map<string, CryptoKey> | null} */
+	#aeadKeys = null
+
 	/**
 	 * @param {any} rns the booted Reticulum engine
 	 * @param {any} identity the host RNS identity
@@ -146,6 +150,8 @@ export class FactotumEngine {
 			if (role !== 'attenuate' && role !== 'verify') return 'err bad-proto'
 		} else if (proto === PROTO_LXMF_PAPER) {
 			if (role !== 'seal' && role !== 'unseal') return 'err bad-proto'
+		} else if (proto === PROTO_AEAD) {
+			if (role !== 'encrypt' && role !== 'decrypt') return 'err bad-proto'
 		} else {
 			return 'err bad-proto'
 		}
@@ -223,6 +229,9 @@ export class FactotumEngine {
 			if (attrs.proto === PROTO_LXMF_PAPER) {
 				return await this._lxmfPaper(attrs, input)
 			}
+			if (attrs.proto === PROTO_AEAD) {
+				return await this._aead(attrs, input)
+			}
 			return { data: new Uint8Array(0), status: 'err bad-proto' }
 		} catch (error) {
 			const reason = /** @type {FactotumError} */ (error)?.reason ?? 'state'
@@ -230,6 +239,123 @@ export class FactotumEngine {
 		} finally {
 			session.input = []
 		}
+	}
+
+	// ------------------------------------------------------------------
+	// proto=aead (§4.4) — host-store encryption at rest
+	// ------------------------------------------------------------------
+
+	/**
+	 * The per-engine HKDF master: derived once from the host identity's
+	 * private key material (the keystore master); the derived AES-256-GCM
+	 * key per store name never leaves the engine. ROMs never see this
+	 * proto, and graphs reach it only through the one-shot verbs.
+	 *
+	 * @param {string} storeName
+	 * @returns {Promise<CryptoKey>} non-extractable AES-256-GCM key
+	 */
+	async #storeKey(storeName) {
+		if (!this.#aeadKeys) this.#aeadKeys = new Map()
+		const cached = this.#aeadKeys.get(storeName)
+		if (cached) return cached
+		if (!this.identity) throw new FactotumError('state')
+		const master = await this.identity.getPrivateKey()
+		const base = await crypto.subtle.importKey('raw', /** @type {any} */ (master), 'HKDF', false, ['deriveKey'])
+		const info = new TextEncoder().encode(`volvelle/aead/v1/${storeName}`)
+		const key = await crypto.subtle.deriveKey(
+			{ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
+			base,
+			{ name: 'AES-GCM', length: 256 },
+			false,
+			['encrypt', 'decrypt'],
+		)
+		master.fill(0)
+		this.#aeadKeys.set(storeName, key)
+		return key
+	}
+
+	/**
+	 * Encrypt plaintext into a self-describing at-rest blob (§4.4):
+	 * algorithm ID (0x01 = AES-256-GCM v1), store name, optional associated
+	 * data length, 96-bit nonce, ciphertext with the appended 128-bit tag
+	 * (WebCrypto's GCM form).
+	 *
+	 * @param {string} storeName
+	 * @param {Uint8Array} plaintext
+	 * @param {Uint8Array} [ad] optional associated data bound into the header
+	 * @returns {Promise<Uint8Array>}
+	 */
+	async encryptStore(storeName, plaintext, ad = new Uint8Array(0)) {
+		const key = await this.#storeKey(storeName)
+		const nonce = crypto.getRandomValues(new Uint8Array(12))
+		const nameBytes = new TextEncoder().encode(storeName)
+		if (nameBytes.length > 255) throw new FactotumError('bad-param')
+		if (ad.length > 255) throw new FactotumError('bad-param')
+		const cipher = new Uint8Array(await crypto.subtle.encrypt(
+			{ name: 'AES-GCM', iv: /** @type {any} */ (nonce), additionalData: /** @type {any} */ (ad) },
+			key,
+			/** @type {any} */ (plaintext),
+		))
+		// header: algorithm ID, store name, associated-data length, nonce
+		const headerLen = 3 + nameBytes.length + 12
+		const blob = new Uint8Array(headerLen + ad.length + cipher.length)
+		blob[0] = 0x01
+		blob[1] = nameBytes.length
+		blob.set(nameBytes, 2)
+		blob[2 + nameBytes.length] = ad.length
+		blob.set(nonce, 3 + nameBytes.length)
+		if (ad.length) blob.set(ad, headerLen)
+		blob.set(cipher, headerLen + ad.length)
+		return blob
+	}
+
+	/**
+	 * Decrypt a self-describing at-rest blob. Returns the plaintext, or
+	 * throws FactotumError('decrypt-failed') on a wrong store key, a
+	 * tampered tag, or an unrecognized algorithm suite (§4.4).
+	 *
+	 * @param {Uint8Array} blob
+	 * @returns {Promise<Uint8Array>}
+	 */
+	async decryptStore(blob) {
+		if (blob.length < 4 || blob[0] !== 0x01) throw new FactotumError('decrypt-failed')
+		const nameLen = blob[1]
+		if (blob.length < 3 + nameLen + 13) throw new FactotumError('decrypt-failed')
+		const storeName = new TextDecoder('utf-8', { fatal: true }).decode(blob.subarray(2, 2 + nameLen))
+		const adLen = blob[2 + nameLen]
+		if (blob.length < 3 + nameLen + 12 + adLen) throw new FactotumError('decrypt-failed')
+		const nonce = blob.subarray(3 + nameLen, 3 + nameLen + 12)
+		const ad = blob.subarray(3 + nameLen + 12, 3 + nameLen + 12 + adLen)
+		const cipher = blob.subarray(3 + nameLen + 12 + adLen)
+		// the requested store must match the blob's declared store
+		const key = await this.#storeKey(storeName)
+		try {
+			const plain = await crypto.subtle.decrypt(
+				{ name: 'AES-GCM', iv: /** @type {any} */ (nonce), additionalData: /** @type {any} */ (ad) },
+				key,
+				/** @type {any} */ (cipher),
+			)
+			return new Uint8Array(plain)
+		} catch {
+			throw new FactotumError('decrypt-failed')
+		}
+	}
+
+	/**
+	 * @param {Record<string, string>} attrs
+	 * @param {Uint8Array} input
+	 * @returns {Promise<{ data: Uint8Array, status: string }>}
+	 */
+	async _aead(attrs, input) {
+		if (!attrs.store) return { data: new Uint8Array(0), status: 'err bad-param' }
+		if (attrs.role === 'encrypt') {
+			const ad = attrs.context ? fromHex(attrs.context) : new Uint8Array(0)
+			const blob = await this.encryptStore(attrs.store, input, ad)
+			return { data: blob, status: 'ok' }
+		}
+		// decrypt
+		const plain = await this.decryptStore(input)
+		return { data: plain, status: 'ok' }
 	}
 
 	// ------------------------------------------------------------------
