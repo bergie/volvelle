@@ -611,6 +611,7 @@ static MenuEntry *menuEntry(unsigned int routine, unsigned char mod, unsigned ch
 	e->mod = mod;
 	e->key = key;
 	e->label = [NSString stringWithUTF8String:label];
+	if(!e->label) e->label = @"";
 	return e;
 }
 
@@ -676,7 +677,11 @@ collectEntry(void *ctx, const char *cat, unsigned char mod, unsigned char key,
 	    (__bridge NSDictionary<NSString *, id> *)ctx;
 	NSMutableDictionary *cats = state[@"cats"];
 	NSMutableArray *catOrder = state[@"order"];
-	NSString *c = [NSString stringWithUTF8String:cat];
+	/* best-effort: a ROM manifest may carry raw bytes that aren't valid
+	   UTF-8; stringWithUTF8String yields nil and a nil dictionary key
+	   throws — skip such entries instead of aborting the boot */
+	NSString *c = cat ? [NSString stringWithUTF8String:cat] : nil;
+	if(!c) return;
 	if(!cats[c]) {
 		cats[c] = [NSMutableArray array];
 		[catOrder addObject:c]; /* the table's own order */
