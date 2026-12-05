@@ -76,9 +76,12 @@ int host_graph_boot(const char *appRoot)
 	if ((size_t)snprintf(rootBuf, sizeof rootBuf, "%s", appRoot) >= sizeof rootBuf) {
 		return -1;
 	}
+	static char rootStore[1024];
+	snprintf(rootStore, sizeof rootStore, "%s", rootBuf);
 	env.fs = fs_port_posix(rootBuf);
 	env.clock = clock_port_posix();
 	env.rns = (const VolvelleRns *)volvelle_rns_seam();
+	env.rootPath = rootStore;
 	volvelle_set_env(&env);
 
 	state_.queue = new FixedMessageQueue();

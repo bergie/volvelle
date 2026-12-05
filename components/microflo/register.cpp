@@ -12,6 +12,7 @@
 #include "clock.hpp"
 #include "mailbox.hpp"
 #include "rns.hpp"
+#include "rrcp.hpp"
 
 #include "components/components.hpp"
 
@@ -43,6 +44,15 @@ bool registerVolvelleComponents(ComponentRegistry &registry)
 	           })
     && registry.add(&Volvelle::Components::AnnounceMeta, []() -> Component * {
 		           return new Volvelle::Components::Announce();
+	           })
+    && registry.add(&Volvelle::Components::EnqueueMeta, []() -> Component * {
+		           return new Volvelle::Components::Enqueue();
+	           })
+    && registry.add(&Volvelle::Components::ReceiveMeta, []() -> Component * {
+		           return new Volvelle::Components::Receive();
+	           })
+    && registry.add(&Volvelle::Components::DrainMeta, []() -> Component * {
+		           return new Volvelle::Components::Drain();
 	           });
 	return ok;
 }

@@ -204,7 +204,13 @@ static long long seamAnnounce(void *ud, const char *aspect, const char *nodeName
 	return volvelle_rns_host_announce(aspect, nodeName);
 }
 
-static const VolvelleRns seamRns = { 0, seamAnnounce };
+static int seamIdentityHash(void *ud, char *out, long cap)
+{
+	(void)ud;
+	return volvelle_rns_host_identity_hash(out, cap);
+}
+
+static const VolvelleRns seamRns = { 0, seamAnnounce, seamIdentityHash };
 
 extern "C" const VolvelleRns *volvelle_rns_seam(void)
 {

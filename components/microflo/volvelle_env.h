@@ -81,12 +81,21 @@ typedef struct VolvelleRns {
 	 * seconds of the announce, or negative when Reticulum is unavailable
 	 * (components map that to an error envelope, never a crash). */
 	long long (*announce)(void *ud, const char *aspect, const char *nodeName);
+	/* The host identity's hash as 32 lowercase hex chars (NUL-terminated
+	 * into out, cap bytes). Returns 0 on success, negative when RNS is
+	 * unavailable. The rrcp/* components use it as the envelope src. */
+	int (*identityHash)(void *ud, char *out, long cap);
 } VolvelleRns;
 
 typedef struct VolvelleEnv {
 	const VolvelleFs *fs;
 	const VolvelleClock *clock;
 	const VolvelleRns *rns;
+	/* The native working-root path (NUL-terminated, host-owned): for
+	 * libraries that need real filesystems (the RRCP spool's atomic
+	 * rename, fsync and mtime semantics exceed the vtable). Hosts
+	 * without a native FS leave it NULL. */
+	const char *rootPath;
 } VolvelleEnv;
 
 /* Binds the process environment before the network starts; passing NULL
