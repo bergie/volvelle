@@ -285,7 +285,7 @@ test: all
 		echo "FAIL host-graph"; exit 1; \
 	fi; \
 	mkdir -p $(BUILD)/t/rnshost/apps/graphapp/graphs; \
-	if (cd $(BUILD)/t/rnshost && rm -rf apps/graphapp/.kv sys launch && cp ../../graphapp.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && (../../bin/rns-loopback recv 42621 42620 >/dev/null 2>&1 & p=$$!; sleep 1; timeout 12 ../../bin/volvelle-host --renderer dummy --restarts -1 --status none --launcher launcher.rom --apps apps --shell >/dev/null 2>&1; sleep 1; kill $$p 2>/dev/null; wait $$p; echo $$? > peer.rc) && [ "`cat peer.rc`" = 0 ] && [ "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph ]); then \
+	if (cd $(BUILD)/t/rnshost && rm -rf apps/graphapp/.kv sys launch && cp ../../graphapp.rom apps/graphapp.rom && cp ../../../test/roms/graphapp.graph.json apps/graphapp/graphs/host.json && printf graphapp > launch && (../../bin/rns-loopback recv 42621 42620 >/dev/null 2>&1 & p=$$!; sleep 1; VOLVELLE_TEST_STAMP_COST=1 timeout 12 ../../bin/volvelle-host --renderer dummy --restarts -1 --status none --launcher launcher.rom --apps apps --shell >/dev/null 2>&1; sleep 1; kill $$p 2>/dev/null; wait $$p; echo $$? > peer.rc) && [ "`cat peer.rc`" = 0 ] && [ "`tail -c +2 apps/graphapp/.kv/boot/graph`" = hello-from-the-graph ]); then \
 		echo "PASS host-rns"; \
 	else \
 		echo "FAIL host-rns"; exit 1; \

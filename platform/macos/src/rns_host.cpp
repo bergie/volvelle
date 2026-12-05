@@ -128,6 +128,13 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 		if (persistent && !acquireTransportLock(storageBuf)) {
 			return -1;
 		}
+		// test support: drop the RNS 1.6.2 stamp costs to their floor when
+		// explicitly asked (env-gated; production keeps the real costs —
+		// stamp mining is also persisted per destination, so first-boot
+		// announces are the only slow ones)
+		if (getenv("VOLVELLE_TEST_STAMP_COST")) {
+			RNS::Transport::set_stamp_values(1.0, 1.0, 1.0, 1.0, 1.0);
+		}
 
 		// microReticulum's persistence lands wherever its storagepath
 		// points (the default is ~/.reticulum in the user's home — never
