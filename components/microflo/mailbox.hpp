@@ -86,6 +86,11 @@ public:
 	virtual void onTrigger(Packet in, MicroFlo::PortId port) {
 		(void)in;
 		(void)port;
+		if(getenv("VOLVELLE_MAILBOX_DEBUG")) {
+			const Packet dbgP = latched(0, Packet::makeStr(""));
+			fprintf(stderr, "[watch] trigger port=%d route='%.*s'\n", (int)port,
+			    dbgP.isStr() ? (int)dbgP.strLength() : 0, dbgP.isStr() ? dbgP.asStr() : "");
+		}
 		const Packet route = latched(0, Packet::makeStr(""));
 		const Packet schema = latched(1, Packet::makeStr(""));
 		if (!route.isStr() || !validRoute(route.asStr(), route.strLength())) {
@@ -115,9 +120,11 @@ public:
 			}
 		}
 		if (!picked) {
+			if(getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[watch] empty\n");
 			send(Packet::bang(), outPortIndex("empty"));
 			return;
 		}
+		if(getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[watch] picked %s\n", picked);
 
 		char path[256];
 		snprintf(path, sizeof path, "%s/%s", dir, picked);

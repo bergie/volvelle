@@ -16,6 +16,8 @@
 #include "microflo/msgpack.hpp"
 #include "microflo/packet.hpp"
 #include "volvelle_env.h"
+#include <stdio.h>
+#include <stdlib.h>
 
 namespace Volvelle {
 namespace Components {
@@ -173,6 +175,14 @@ public:
 	WriteKV() : TriggeredComponent<3>(WriteKVMeta) {}
 	virtual void onTrigger(Packet in, MicroFlo::PortId port) {
 		(void)port;
+		if(getenv("VOLVELLE_STORAGE_DEBUG")) {
+			const Packet dbgNs = latched(0, Packet::makeStr(""));
+			const Packet dbgKey = latched(1, Packet::makeStr(""));
+			fprintf(stderr, "[writekv] trigger ns='%.*s' key='%.*s' value_type=%d\n",
+			    dbgNs.isStr() ? (int)dbgNs.strLength() : 0, dbgNs.isStr() ? dbgNs.asStr() : "",
+			    dbgKey.isStr() ? (int)dbgKey.strLength() : 0, dbgKey.isStr() ? dbgKey.asStr() : "",
+			    (int)in.type());
+		}
 		const Packet ns = latched(0, Packet::makeStr(""));
 		const Packet key = latched(1, Packet::makeStr(""));
 		if (!validSegment(ns)) {
