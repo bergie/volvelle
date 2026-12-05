@@ -80,6 +80,8 @@ var/cache/
   hl/<doc_hash>.tsv             # Highlight byte ranges (start_byte⇥end_byte)
   doc/<hash>.md                 # LRU cache of converted EPUB/ZIM/PDF Markdown (32 MB cap)
   opds/<hash>.md                # LRU cache of rendered OPDS catalog/search pages
+  toc/<host_hash>.opml          # Cached /.well-known/toc.opml outlines (BonBon sites, §3.3)
+  site/<host_hash>.json         # Cached /.well-known/bonbon.json site descriptors (§3.3)
   img/<hash>.icn                # Pre-dithered 1-bit image bitmaps
   nomad/<dest_hash>/...         # Cached Micron-to-Markdown pages
 spool/
@@ -136,11 +138,24 @@ Proper raw-water flow depends on impeller condition and heat-exchanger cleanline
 
 * **Source-URL vs. Canonical-URL vs. Fetched-URL:** Source-URL preserves the original tapped link; Canonical-URL is the normalized primary key in `url.tsv`; Fetched-URL records the actual retrieval source when different (such as a Wayback `id_` snapshot or Gemini mirror).
 * **Feed-URL & OPDS-URL:** populated automatically by the ingest worker from `<link rel="alternate">` tags in `<head>` (or from the feed/catalog MIME type itself), enabling 1-key subscription in `reader.rom`.
+* **[BonBon](https://github.com/scripting/BonBon/blob/main/docs/readme.md) front-matter compatibility (§3.3):** when a fetched Markdown page carries BonBon front matter, the ingest worker maps its fields into the provenance ledger 1:1 and preserves unknown BonBon keys verbatim (degrade-to-plain-text rule, `utility.md` §14): `title` → `Title:`, `description` → `Description:`, `author` → `Author:`, `pubDate` (RFC 822) → `Published-At:`, `link` → `Canonical-URL:`, `image` → `Image-URL:`, and `urlPrev`/`urlNext` are retained for document-level prev/next navigation (§5.4). Markdown clipped to `notes/clippings/` keeps the original front matter block so BonBon and Obsidian both read it unchanged.
 
 ### 3.2 Canonical [OPML](http://opml.org/spec2.opml) lists (`notes/feeds.opml` & `notes/catalogs.opml`)
 
 * `notes/feeds.opml` (RSS/Atom): nested `<outline text="Category">` folders map to `feed/<category>/<slug>/`; top-level `<outline type="rss" xmlUrl="..." htmlUrl="..." />` items map to `feed/<slug>/`. Projected to `var/cache/feeds.tsv` (`<slug>⇥<category>⇥<title>⇥<xmlUrl>⇥<htmlUrl>`).
 * `notes/catalogs.opml` (OPDS book catalogs): stores `<outline type="opds" text="Project Gutenberg" xmlUrl="https://m.gutenberg.org/ebooks.opds/" />` entries separately so the background RSS poller never floods Maildirs with tens of thousands of catalog entries. Projected to `var/cache/catalogs.tsv` (`<slug>⇥<title>⇥<xmlUrl>`).
+* BonBon site outlines (`toc.opml`, §3.3) are **never** written into `notes/` — they are server-owned navigation metadata, cached read-only under `var/cache/toc/<host_hash>.opml`.
+
+### 3.3 BonBon-native Markdown web support
+
+The reader treats [BonBon](https://github.com/scripting/BonBon/blob/main/docs/readme.md)-style Markdown sites as first-class citizens from the start: when a server publishes Markdown directly, the ingest pipeline bypasses HTML flattening entirely and stores the page losslessly. All BonBon interactions are **fetch-pipeline and link-resolution concerns** — `reader.rom` itself only ever sees plain Markdown and the provenance ledger, so no Uxn-side HTTP/OPML parsers are added.
+
+* **Content negotiation (fetch Stage 1, §9.3):** every `https://`/`http://` fetch sends `Accept: text/markdown, text/x-opml` alongside the browser-fingerprint headers. A response of `text/markdown; charset=utf-8` is stored verbatim into `read-later/new/` (skipping Readability), with provenance keys derived from BonBon front matter per §3.1. A response of `text/x-opml` is treated as a site outline and cached to `var/cache/toc/<host_hash>.opml`.
+* **Alternate Markdown copies (fetch Stage 2, §9.3):** during `<head>` discovery the WebExtension records `<link rel="alternate" type="text/markdown" href="...">`; when present, the extension fetches the Markdown copy instead of running Readability. The original HTML URL remains the `Source-URL`/`url.tsv` key, so links from HTML-era pages still resolve.
+* **`bon://` scheme (§5.8):** links of the form `bon://<host>/<path>` are normalized by replacing the scheme with `https://` before the canonical normalization and `<url_hash>` computation (§4), so a `bon://` link and its `https://` twin share one `url.tsv` row. On hosts that also run BonBon, a `bon://` link may alternatively be plumbed to the native app via the host open contract — the spool queue remains the fallback path.
+* **`/.well-known/toc.opml` (document-level prev/next):** the first time any page from a host is fetched, Stage 1 requests `https://<host>/.well-known/toc.opml` once (the way a browser asks for `favicon.ico`) and caches it to `var/cache/toc/<host_hash>.opml`. *Include* nodes are resolved recursively at cache-fill time (bounded depth 4) so the flattened outline covers the whole domain. When the current page's URL (or its `Content-Location`, for folder URLs ending in `/`) appears in the outline, `[` / `]` navigate to the previous/next entry; this also supplies a site TOC view for the Links drawer (`l`). The reader's own page-turn model (§5.3) is untouched — `[`/`]` move between *documents*, `Space`/`b` still turn *pages*.
+* **`/.well-known/bonbon.json`:** cached alongside the outline at `var/cache/site/<host_hash>.json`. `urlSearch` is offered as a search entry in the Links drawer (query appended as `?q=`, result page fetched like any article); `urlMirrorOf` registers a reverse prefix in `sys/url/prefixes.tsv` so a link to the HTML site resolves to the cached Markdown mirror when present; `urlUpdateSocket` is out of scope for the mesh-first reader (live push assumes an always-on socket) — offline freshness is the existing fetch/refetch workflow (§5.6).
+* **Markdown image extensions (§5.2):** the two BonBon layout conventions — a paragraph consisting of a single picture rendering as a centered image with its caption, and a picture at the head of a paragraph floating beside the text — are part of the supported subset. On the 1-bit `320×240` e-ink viewport the floating variant degrades to the standard `[IMG: alt]` placeholder flow followed by the paragraph text; on larger viewports the reader honors the float when the glyph-width layout allows it.
 
 ## 4. Unified URL Normalization & Resolution (`var/cache/url.tsv`)
 
@@ -201,6 +216,7 @@ The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); hum
 
 * **Block elements:** ATX headings (`#`–`####`), paragraphs, bullet/numbered lists (`*`, `-`, `1.`), blockquotes (`>`), fenced code blocks (```` ``` ````), horizontal rules (`---`), and simple pipe tables (`| a | b |`, collapsed to stacked key-value blocks when viewport width is less than 50 columns).
 * **Inline elements:** `**bold**`, `*italic*`, `` `code` ``, `[label](target)`, `![alt](target)`.
+* **BonBon image layout extensions (§3.3):** a paragraph containing only `![alt](target)` renders as a centered image with `alt` as caption; `![alt](target)` at the head of a paragraph floats beside the text (degrading to placeholder-then-text on the 1-bit e-ink viewport).
 * **Visual link cues:**
   * Solid underline: local relative link or external URL already cached (prio 1–4 in `url.tsv` or prefix match).
   * Dotted underline + `↗`: uncached external URL (`https://`, `gemini://`, or `opds-acq://`).
@@ -231,6 +247,7 @@ Canonical keys per `app.md` §4.4 and HIG §5.1/§5.3; the volume rocker is synt
 | Highlight mode | `h` or Softkey 2 (`#f2`) | Long-press word, or Softkey 2 | `h` or `#f2` |
 | Document back / quit | `Backspace` (pop doc history), `q` (return to index) | `q` / back gesture | `Backspace`, `q` |
 | Toggle status strip | `Alt+Space` (HIG §5.2 — never `Esc`) | `Alt+Space` | `Alt+Space` |
+| Previous / next document | `[` / `]` (via `urlPrev`/`urlNext` or cached `toc.opml`, §3.3) | `[` / `]` | `[` / `]` |
 | Back / dismiss (HIG §5.2) | `Esc` — closes overlay, image, drawer, highlight mode | `Esc` | `Esc` |
 
 Printable keys not listed type nothing in the reader (it is a read-only paginated view — there is no filter to feed, `app.md` §4.4).
@@ -281,6 +298,7 @@ When the user activates `[label](target)` or `![alt](target)`:
     * Exists (size > 0): push (current_path, byte_offset) onto the document stack, open the resolved path, jump to `#sec` if present.
     * Missing (size = 0) and under `notes/`: plumb `to: edit` with `path: <resolved>` to create the note.
 * **NomadNet URL (`nomad://<dest>/page/...` or `<32-hex>:/page/...`):** map directly to `sys/nomad/<dest>/page/<path>.md` (stripping `.mu` or appending `.md`) and open via the streaming adapter.
+* **BonBon URL (`bon://<host>/<path>`):** normalize the scheme to `https://` (§3.3) and fall through to the external-URL path below; if the host's `bonbon.json` (`var/cache/site/<host_hash>.json`) is present, prefer its `urlMirrorOf` mapping when the page is already mirrored locally.
 * **OPDS acquisition link (`opds-acq://<url>`):** normalize and compute `<url_hash>`. If already in `url.tsv` (prio 4), open `sys/book/<slug>/index.md`. Otherwise prompt `Download EPUB to books/? [Enter] Queue Book [Esc] Cancel` → write a fetch job (§9.1) with `kind: book`.
 * **External URL (`https://`, `http://`, `gemini://`):**
   * Normalize the URL and compute `<url_hash>`.
@@ -382,11 +400,12 @@ Workers draining `fetch` jobs execute four stages in order:
 
 * **Stage 1 — fast direct / fingerprint-matched fetch:**
   * `gemini://` URLs: direct TLS request on port 1965 (`20 text/gemini` → Gemtext-to-Markdown).
-  * `https://` / `http://` URLs: curl_cffi / curl-impersonate (matching current browser TLS JA4 + HTTP/2 settings). Dispatches by `kind` and Content-Type (`application/epub+zip` → `books/`, `application/pdf` → PDF-to-Markdown, `image/*` → `.icn` ditherer).
+  * `https://` / `http://` URLs: curl_cffi / curl-impersonate (matching current browser TLS JA4 + HTTP/2 settings), sending `Accept: text/markdown, text/x-opml` for BonBon content negotiation (§3.3): `text/markdown` is stored losslessly (front matter → provenance ledger), `text/x-opml` is cached as a site outline, and a folder URL ending in `/` honors the `Content-Location` header when matching itself against `toc.opml`. Otherwise dispatches by `kind` and Content-Type (`application/epub+zip` → `books/`, `application/pdf` → PDF-to-Markdown, `image/*` → `.icn` ditherer).
+  * On first contact with a host, opportunistically requests `/.well-known/toc.opml` and `/.well-known/bonbon.json` and caches them (§3.3).
   * Challenge heuristic check: reject HTML responses matching "Just a moment...", Anubis proof-of-work shells, HTTP 401/403/429, or prose under 250 chars when `<script>` dominates.
 * **Stage 2 — browser WebExtension (reticulum-js):**
   * Runs in Firefox/Chrome on macOS and Firefox on Android, connected via WebSocket to the local Reticulum/RRCP node.
-  * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links, and runs [Readability](https://github.com/mozilla/readability) + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
+  * Background worker: opens NEEDS_BROWSER (or local NEW) URLs in a dedicated background tab, waits for `status === 'complete'` + 2.5 s JS/Anubis settle window, extracts `<head>` feed/OPDS discovery links **and `<link rel="alternate" type="text/markdown">` BonBon copies (§3.3 — when present, fetch the Markdown copy instead of running Readability)**, and runs [Readability](https://github.com/mozilla/readability) + DOM capture using the user's real browser session and cookies. If still gated by login/CAPTCHA, pins the tab and increments the extension's Pending Saves badge for manual 1-click capture or tombstone.
   * Manual toolbar capture: clicking the extension icon on any open tab captures the live DOM immediately and injects it into `spool/in/fetch/`.
 * **Stage 3 — Wayback CDX API fallback:** triggered automatically on 404, 410, DNS/connection failure, or soft-404 redirect: `GET https://web.archive.org/cdx/search/cdx?url=<encoded_url>&output=json&filter=statuscode:200&fl=timestamp,original&limit=1&closest=<from_date>&sort=closest` — fetches raw unrewritten HTML via `https://web.archive.org/web/{timestamp}id_/{original}` (60 s timeout), extracts via Readability/HTML-flatten, and records `Fetched-URL:` and `Archive-Date:` in the provenance header while indexing `<url_hash>` under the Canonical-URL.
 * **Stage 4 — tombstone generation:** if all stages fail (or the user clicks tombstone in the WebExtension / `read-later.rom`), the worker emits a signed tombstone record updating `var/cache/url.tsv` to `<url_hash>⇥9⇥TOMBSTONE:<reason>` and deletes the job file, closing RRCP custody cleanly.
