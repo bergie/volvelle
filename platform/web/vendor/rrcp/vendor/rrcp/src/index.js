@@ -11,6 +11,9 @@ export {
   decodeCap,
   encodeCap,
   INFRASTRUCTURE_COMMANDS,
+  ownerHashFromPublicKey,
+  ProvisionedCaps,
+  parseCaps,
   RELATION_EXECUTE,
   RELATION_READ,
   RELATION_WRITE,
@@ -21,7 +24,23 @@ export {
   shareObject,
 } from "./auth.js";
 export {
+  ACCEPTED_TITLES,
+  buildLxmHandler,
+  sealPolicyPayload,
+} from "./commands/lxm.js";
+export {
+  buildRecord,
+  buildReport,
+  ccsPayload,
+  emitAcknowledgements,
+  INFRASTRUCTURE_CAP,
+  parseCcs,
+  RECORD_TTL,
+  reportPayload,
+} from "./custody.js";
+export {
   ArgumentError,
+  CommandRejected,
   Dispatcher,
   parseArgs,
   Receipt,
@@ -39,15 +58,48 @@ export {
 } from "./envelope.js";
 export { nodeFs } from "./fs/node.js";
 export {
-  buildHandlers,
-  DEFAULT_TTL,
-  ShareMount,
-} from "./handlers.js";
-export {
   gradeKey,
   isEligible,
   isValidGrade,
   STANDARD_GRADES,
 } from "./grades.js";
+export {
+  buildHandlers,
+  DEFAULT_TTL,
+  ShareMount,
+} from "./handlers.js";
+export {
+  DELIVERY_FULL_NAME,
+  deliveryDestinationHash,
+  MIN_PACKET_LENGTH,
+  PaperError,
+  parsePayload,
+  seal,
+  sealUri,
+  TITLE_DACAR_BATCH,
+  TITLE_DACAR_DELTA,
+  UnsealedPaper,
+  unseal,
+} from "./paper.js";
 export { sha256Hex } from "./sha256.js";
+export {
+  Exchange,
+  inDir,
+  LoadResult,
+  ledgerDir,
+  stagingDir,
+  UnloadResult,
+} from "./sneakernet.js";
 export { SEEN_HORIZON_SECONDS, Spool, SpoolError } from "./spool.js";
+export {
+  ANCHORS_FILE,
+  SALT_FILE,
+  ProvisioningError,
+  anchorsPath,
+  loadAnchors,
+  loadSalt,
+  policyFromSpool,
+  saltPath,
+  writeAnchors,
+  writeSalt,
+} from "./provisioning.js";

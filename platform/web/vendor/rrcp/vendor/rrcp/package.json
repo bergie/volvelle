@@ -1,6 +1,6 @@
 {
   "name": "@reticulum/rrcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "JavaScript implementation of RRCP, a delay-tolerant store-and-forward spooling and remote execution protocol for Reticulum",
   "type": "module",
   "main": "src/index.js",
@@ -9,7 +9,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "src"
+    "src",
+    "bin"
   ],
   "scripts": {
     "test": "node --test --test-isolation=none --test-force-exit test/*.test.js",
@@ -38,7 +39,16 @@
   },
   "dependencies": {
     "@reticulum/core": "^0.10.0",
-    "@reticulum/dacar": "^1.6.1",
+    "@reticulum/dacar": "^1.8.1",
     "@reticulum/node": "^0.10.0"
+  },
+  "devDependencies": {
+    "@reticulum/lxmf": "^0.10.2"
+  },
+  "bin": {
+    "rrcp": "bin/rrcp.js",
+    "rrcpd": "bin/rrcpd.js",
+    "rrcp-gateway": "bin/rrcp-gateway.js",
+    "rrcp-provision": "bin/rrcp-provision.js"
   }
 }

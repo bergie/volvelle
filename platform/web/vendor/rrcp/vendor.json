@@ -4,11 +4,11 @@
   "packages": [
     {
       "name": "@reticulum/rrcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "path": "rrcp",
       "license": "CC0-1.0",
-      "source": "https://registry.npmjs.org/@reticulum/rrcp/-/rrcp-0.1.0.tgz",
-      "sha256": "b8127b5f903e5e36c4d27d27ed3729d811741359d371b7f561613b38a9f15b79",
+      "source": "https://registry.npmjs.org/@reticulum/rrcp/-/rrcp-0.2.0.tgz",
+      "sha256": "9023d75c8c861997b3c6b904064470d25ad33b76840aab78f4f288a4c493e5c4",
       "justification": "RRCP spool, share index, scanner, and sync engine for the rrcp/* platform components (docs/components.md section 6)"
     }
   ]

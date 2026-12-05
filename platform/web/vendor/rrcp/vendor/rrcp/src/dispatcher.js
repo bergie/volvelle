@@ -8,7 +8,11 @@
 // capability for the authenticated sender.
 
 import { AuthorizationError, authorizationTarget } from "./auth.js";
-import { EnvelopeError, MAX_ENVELOPE_BYTES, parse as parseEnvelope } from "./envelope.js";
+import {
+  EnvelopeError,
+  MAX_ENVELOPE_BYTES,
+  parse as parseEnvelope,
+} from "./envelope.js";
 import { joinPath } from "./paths.js";
 import { sha256Hex } from "./sha256.js";
 
@@ -17,6 +21,19 @@ export class ArgumentError extends Error {}
 
 /** No allowlisted handler exists for the command. */
 export class UnknownCommandError extends Error {}
+
+/**
+ * A handler rejects the job; `reason` becomes the xferlog disposition.
+ * Handlers use this for terminal rejections the dispatcher itself cannot
+ * judge (e.g. the §9 `lxm` handler's `unseal-failed` and `title-denied`).
+ */
+export class CommandRejected extends Error {
+  /** @param {string} reason */
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 /**
  * Bearers whose carrier itself vouches for delivery integrity, so a
@@ -57,7 +74,11 @@ export class Receipt {
    * @param {string} status delivered|duplicate|expired|rejected
    * @param {{ reason?: string, size?: number, durationMs?: number }} [detail]
    */
-  constructor(envelope, status, { reason, size = 0, durationMs = 0 } = {}) {
+  constructor(
+    envelope,
+    status,
+    { reason, size = 0, durationMs = 0, senderDestinationHash = null } = {},
+  ) {
     this.id = envelope.id;
     this.src = envelope.fields.src;
     this.cmd = envelope.cmd;
@@ -69,6 +90,15 @@ export class Receipt {
     this.custody = envelope.hasFlag("custody");
     this.reportDelivery = envelope.hasFlag("report-deliv");
     this.reportDeletion = envelope.hasFlag("report-del");
+    // the sender's routable transport destination hash, provided by
+    // link-based convergence layers so CCS/report records reach the
+    // peer instead of an unroutable identity hash
+    this.senderDestinationHash = senderDestinationHash;
+    // for §9 cmd=lxm jobs the handler surfaces the unsealed paper
+    // contents here: {title, source, content} — hosts whose policy
+    // store lives above the dispatcher apply the same verified
+    // operations themselves (§5 receipt, §9.1)
+    this.paper = arguments[2]?.paper ?? {};
   }
 
   toString() {
@@ -216,6 +246,7 @@ export class Dispatcher {
         durationMs,
       });
     }
+    const context = { senderHash, senderDestinationHash, paper: null };
     const { status, reason } = await this._run(
       envelope,
       path,
@@ -223,6 +254,7 @@ export class Dispatcher {
       bearer,
       senderHash,
       senderDestinationHash,
+      context,
     );
     const durationMs = Date.now() - started;
     // every terminal state consumes the job from rx/
@@ -236,7 +268,13 @@ export class Dispatcher {
       status,
       reason,
     );
-    return new Receipt(envelope, status, { reason, size, durationMs });
+    return new Receipt(envelope, status, {
+      reason,
+      size,
+      durationMs,
+      senderDestinationHash,
+      paper: context.paper ?? undefined,
+    });
   }
 
   /**
@@ -249,7 +287,7 @@ export class Dispatcher {
    * @param {Uint8Array|null} senderHash
    * @returns {Promise<{ status: string, reason?: string }>}
    */
-  async _run(envelope, _path, now, bearer, senderHash, senderDestinationHash) {
+  async _run(envelope, _path, now, bearer, senderHash, senderDestinationHash, context) {
     // Replay marker: digest over the FULL serialized envelope, not just
     // the payload. A retransmitted job has byte-identical serialization
     // and is deduplicated; a new job that merely carries an identical
@@ -327,11 +365,20 @@ export class Dispatcher {
     // 4. Allowlisted handler execution; handler failures are contained.
     // Handlers receive the connection context (link-attested sender
     // identity hash and the sender's transport destination hash) so
-    // reply jobs are addressed to a routable destination.
-    const context = { senderHash, senderDestinationHash };
+    // reply jobs are addressed to a routable destination; handlers may
+    // deposit per-job receipt fields (the §9 unsealed paper) into it.
     try {
       await handler(envelope, args, context);
-    } catch {
+    } catch (error) {
+      if (error instanceof CommandRejected) {
+        return { status: "rejected", reason: error.reason };
+      }
+      // contained, but never silent: an unlogged handler failure is
+      // undiagnosable on a headless node; stderr may be absent in a
+      // browser, so the sink is optional
+      globalThis.process?.stderr?.write(
+        `rrcpd: handler ${cmd} failed on job ${envelope.id}: ${error?.stack ?? error}\n`,
+      );
       return { status: "rejected", reason: "handler-error" };
     }
 

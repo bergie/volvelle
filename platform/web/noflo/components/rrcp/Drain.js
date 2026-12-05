@@ -14,6 +14,10 @@ import { slotRecord } from '../../lib/rns-env.js'
 import { Component } from '../../lib/noflo.js'
 
 const GRADE_RANK = { '0': 0, A: 1, G: 2, W: 3 }
+/* The §4.2 custody retransmit timeout: the engine's canonical default
+   (vendor/rrcp transport.js CUSTODY_RETRY_SECONDS), mirrored here rather
+   than imported — the vendored transport module stays untouched. */
+const CUSTODY_RETRY_SECONDS = 300
 
 /**
  * @param {{ rns?: Promise<{ rns: any, identity: any }>, fs?: import('../../lib/fs-port.js').FsPort, rrcpSpools?: any, linkTable?: any }} env
@@ -77,15 +81,15 @@ export function getComponent(env) {
 				if (accepted.length === 0 && rejected.length === 0) {
 					return { error: errorFromException(new Error('CCS carries no receipt ids'), 'rrcp/Drain', 2) }
 				}
-				// release custody: accepted = delivered; terminal rejections drop
-				// the job rather than looping the route
+				// release custody through the engine's canonical clear (SPEC
+				// §4.2): accepted and terminal rejections both clear the queue
 				const jobs = await spool.jobs('custody')
+				const removed = await spool.clearCustody([...accepted, ...rejected])
 				/** @type {Array<{ id: string, grade: string, status: string, filename: string }>} */
 				const states = []
-				for (const id of [...accepted, ...rejected]) {
+				for (const id of removed) {
 					const job = jobs.find((j) => j.envelope.id === id)
 					if (!job) continue
-					await spool.fs.unlink(job.path)
 					states.push({ id, grade: job.envelope.grade, status: rejected.includes(id) ? 'rejected' : 'delivered', filename: job.envelope.filename })
 				}
 				// one outbox-item per packet, per the state port contract
@@ -106,6 +110,13 @@ export function getComponent(env) {
 			const now = Math.trunc(Date.now() / 1000)
 			const run = async () => {
 				const spool = await rrcpSpool(env, spoolDir)
+				// the §4.2 retry clock: unacknowledged custody jobs past the
+				// retransmit timeout requeue for another pass (the engine's
+				// canonical default, 300 s; mtime-based, so re-sends reset it)
+				const retried = await spool.retryStaleCustody(now, CUSTODY_RETRY_SECONDS)
+				for (const envelope of retried) {
+					output.send({ state: { id: envelope.id, grade: envelope.grade, status: 'requeued', filename: envelope.filename } })
+				}
 				const availRank = GRADE_RANK[gradeLetter(/** @type {number} */ (availGrade))] ?? 3
 				const jobs = (await spool.jobs('tx')).filter((job) => (GRADE_RANK[job.envelope.grade] ?? 3) <= availRank)
 				if (jobs.length === 0) {

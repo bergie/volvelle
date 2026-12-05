@@ -10,6 +10,8 @@
 // work over any inbound link regardless of any configured peer.
 
 import { RELATION_READ, RELATION_WRITE, ShareAuthority } from "./auth.js";
+import { buildLxmHandler } from "./commands/lxm.js";
+import { parseCcs } from "./custody.js";
 import { Envelope } from "./envelope.js";
 
 /** One week (§3.1 ttl default for daemon-issued jobs). */
@@ -87,7 +89,10 @@ export class ShareMount {
  *        already evaluated the job against the claimed `rrcp:sync:<share>`
  * @param {import('./spool.js').Spool} spool
  * @param {Uint8Array} identityHash this node's identity hash (envelope src)
- * @param {{ ttl?: number, now?: number|(() => number) }} [options]
+ * @param {{ ttl?: number, now?: number|(() => number), policy?: import('./auth.js').SharePolicy|null, identity?: import('@reticulum/core').Identity|null, identityResolver?: (sourceHash: Uint8Array) => Promise<any|null>|any|null }} [options]
+ *        When `policy` and `identity` are provided the §9 `cmd=lxm`
+ *        sealed-paper handler is also allowlisted: it unseals with the
+ *        node's own RNS identity and merges verified deltas into `policy`.
  */
 export function buildHandlers(mounts, spool, identityHash, options = {}) {
   const ttl = options.ttl ?? DEFAULT_TTL;
@@ -150,7 +155,7 @@ export function buildHandlers(mounts, spool, identityHash, options = {}) {
     return mount;
   }
 
-  return {
+  const handlers = {
     /**
      * @param {any} envelope
      * @param {Record<string, string>} _args
@@ -164,7 +169,14 @@ export function buildHandlers(mounts, spool, identityHash, options = {}) {
         const pullPayload = new TextEncoder().encode(
           `${decision.pull.join("\n")}\n`,
         );
-        await enqueue(mount, "sync-pull", "A", pullPayload, RELATION_READ, replyTo);
+        await enqueue(
+          mount,
+          "sync-pull",
+          "A",
+          pullPayload,
+          RELATION_READ,
+          replyTo,
+        );
       }
       if (decision.delta.length) {
         await enqueue(
@@ -221,7 +233,58 @@ export function buildHandlers(mounts, spool, identityHash, options = {}) {
       const mount = mountFor(args);
       await mount.engine.applyDelta(envelope.payload);
     },
+
+    /**
+     * Reconcile our `custody/` queue against a received CCS (§4.2).
+     * Only jobs actually addressed to the CCS sender are cleared, so a
+     * hostile peer cannot wave away custody for jobs bound elsewhere:
+     * the custody envelope's `dst` must match the attested sender's
+     * transport destination hash (link bearers) or the CCS `src`
+     * (self-attested physical-media bearers, §4.3). Terminal rejections
+     * clear the queue too — retrying a cap-denied or handler-error job
+     * is pointless.
+     *
+     * @param {any} envelope
+     * @param {Record<string, string>} _args
+     * @param {{ senderHash?: Uint8Array|null, senderDestinationHash?: Uint8Array|null }} context
+     */
+    "rrcp-ccs": async (envelope, _args, context) => {
+      if (
+        context?.senderHash &&
+        envelope.fields.src !== bytesToHex(context.senderHash)
+      ) {
+        // the record did not originate with the peer that sent it
+        return;
+      }
+      const dstHex = context?.senderDestinationHash
+        ? bytesToHex(context.senderDestinationHash)
+        : envelope.fields.src;
+      const { accepted, rejected } = parseCcs(envelope.payload);
+      const wanted = new Set([...accepted, ...rejected.map(([id]) => id)]);
+      const ours = (await spool.jobs("custody"))
+        .filter(
+          (job) =>
+            job.envelope.fields.dst === dstHex && wanted.has(job.envelope.id),
+        )
+        .map((job) => job.envelope.id);
+      await spool.clearCustody(ours);
+    },
+
+    /**
+     * Accept a disposition report (§3.1). The dispatcher's xferlog
+     * already accounts the record; nothing further to do.
+     *
+     * @param {any} _envelope
+     */
+    "rrcp-report": async (_envelope) => {},
   };
+
+  if (options.policy && options.identity) {
+    handlers.lxm = buildLxmHandler(options.policy, options.identity, {
+      identityResolver: options.identityResolver,
+    });
+  }
+  return handlers;
 }
 
 /** @returns {string} */
