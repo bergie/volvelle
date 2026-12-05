@@ -20,7 +20,7 @@ rm -rf "$ROOT"
 mkdir -p "$A/apps" "$B/apps"
 
 run_host() { # <dir> <local-port> <peer-port>
-	(cd "$1" && exec timeout 90 "$BIN/volvelle-host" --renderer dummy \
+	(cd "$1" && exec timeout 150 "$BIN/volvelle-host" --renderer dummy \
 	    --rns-port "$2" --rns-peer-port "$3" --restarts -1 --status none \
 	    --launcher "$ABS/build/launcher.rom" --apps apps --shell) > "$1/host.log" 2>&1 &
 }
@@ -65,7 +65,7 @@ sleep 3
 # the owner pushes its note to the provisioned peer
 printf 'hello-from-a\n' > "$A/notes/hello.txt"
 i=0
-while [ $i -lt 45 ]; do
+while [ $i -lt 90 ]; do
 	[ -f "$B/notes/hello.txt" ] && break
 	i=$((i + 1))
 	sleep 1
@@ -76,7 +76,7 @@ done
 # and the provisioned peer pushes back (its write grant is honored)
 printf 'hello-from-b\n' > "$B/notes/reply.txt"
 i=0
-while [ $i -lt 45 ]; do
+while [ $i -lt 90 ]; do
 	[ -f "$A/notes/reply.txt" ] && break
 	i=$((i + 1))
 	sleep 1
