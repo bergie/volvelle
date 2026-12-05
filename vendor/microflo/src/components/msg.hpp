@@ -13,6 +13,8 @@
 
 #include "microflo/component.hpp"
 #include "microflo/msgpack.hpp"
+#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace MicroFlo {
@@ -262,12 +264,16 @@ const ComponentMeta SetFieldMeta = {
 class SetField : public TriggeredComponent<3> {
 public:
     SetField() : TriggeredComponent<3>(SetFieldMeta) {}
+    virtual unsigned waitsForLatches() const { return 1u << 1; } /* key (port 1); the record latch is optional-with-default */
     virtual void onTrigger(Packet in, MicroFlo::PortId port) {
+        if (getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[setfield] trigger port=%d type=%d\n", (int)port, (int)in.type());
         if (port != 2) {
             return; // value is the only trigger
         }
         const Packet keyPacket = latched(1, Packet());
+        if (getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[setfield] key latched=%d type=%d\n", (int)keyPacket.isStr(), (int)keyPacket.type());
         if (!keyPacket.isStr() || keyPacket.strLength() == 0) {
+            if(getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[setfield] key empty -> error\n");
             emitError(ErrorCode::ERR_BAD_INPUT, "key must be a non-empty string");
             return;
         }
@@ -369,11 +375,13 @@ public:
             emitError(ErrorCode::ERR_LIMIT, "record exceeds the packet limit");
             return;
         }
+        if (getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[setfield] record sent %zu bytes\n", w.size());
         send(Packet::makeBytes(outBuf_, w.size()), outPortIndex("record"));
     }
 
 private:
     void emitError(uint8_t code, const char *message) {
+        if (getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[msg] error %s: %s\n", metaTable().name, message);
         send(Packet::makeError(code, metaTable().name, message), outPortIndex("error"));
     }
 
@@ -445,6 +453,7 @@ private:
         count_ = 0;
     }
     void emitError(uint8_t code, const char *message) {
+        if (getenv("VOLVELLE_MSG_DEBUG")) fprintf(stderr, "[msg] error %s: %s\n", metaTable().name, message);
         send(Packet::makeError(code, metaTable().name, message), outPortIndex("error"));
     }
 

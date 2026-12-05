@@ -19,6 +19,8 @@
 #ifndef MICROFLO_COMPONENT_H
 #define MICROFLO_COMPONENT_H
 
+#include <stdio.h>
+#include <stdlib.h>
 #include "microflo.h"
 
 namespace MicroFlo {
@@ -158,6 +160,18 @@ public:
             latches_[port] = in;
             latched_[port] = true;
             onLatched(port, in);
+            dispatchPending(waitsForLatches());
+            return;
+        }
+        /* Latch-gating (vendored patch): NoFlo-authored graphs rely on
+           the component firing only when its latch/config ports hold
+           values. Opt-in via waitsForLatches(): a trigger arriving while
+           a latch port is still empty stashes and dispatches when the
+           last latch lands — the same graphs run on both variants.
+           Components whose latches are optional must NOT opt in. */
+        const unsigned gateMask = waitsForLatches();
+        if (gateMask && anyLatchPending(gateMask)) {
+            stashTrigger(in, port);
             return;
         }
         onTrigger(in, port);
@@ -170,6 +184,54 @@ public:
         (void)port;
         (void)in;
     }
+
+    // Latch-gating opt-in (see process()). Default off. Returns a
+    // bitmask over inport indexes: gate on those latch ports only —
+    // ports whose latch is optional-with-default (SetField's record)
+    // must be excluded.
+    virtual unsigned waitsForLatches() const {
+        return 0;
+    }
+
+private:
+    // Latch-gating state: stashed triggers awaiting the last latch
+    Packet pendingPackets_[8];
+    MicroFlo::PortId pendingPorts_[8];
+    int pendingCount_ = 0;
+
+    bool anyLatchPending(unsigned gateMask) const {
+        if (!meta_) return false;
+        for (int i = 0; i < meta_->inPortCount; i++) {
+            if ((gateMask & (1u << i))
+                && meta_->ports[i].disposition == MicroFlo::PortDisposition::Latch && !latched_[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+    void stashTrigger(const Packet &in, MicroFlo::PortId port) {
+        if (getenv("VOLVELLE_GATE_DEBUG")) fprintf(stderr, "[gate] stashed port=%d pending=%d\n", (int)port, pendingCount_);
+        if (pendingCount_ >= 8) {
+            return; // bounded: overflow drops (backpressure upstream)
+        }
+        pendingPackets_[pendingCount_] = in;
+        pendingPorts_[pendingCount_] = port;
+        pendingCount_++;
+    }
+    void dispatchPending(unsigned gateMask) {
+        while (pendingCount_ > 0 && !anyLatchPending(gateMask)) {
+            const Packet p = pendingPackets_[0];
+            const MicroFlo::PortId port = pendingPorts_[0];
+            for (int i = 1; i < pendingCount_; i++) {
+                pendingPackets_[i - 1] = pendingPackets_[i];
+                pendingPorts_[i - 1] = pendingPorts_[i];
+            }
+            pendingCount_--;
+            onTrigger(p, port);
+        }
+    }
+
+public:
 
     // The latched value of a control port; defaultVal when never latched
     Packet latched(MicroFlo::PortId port, const Packet &defaultVal = Packet()) const {

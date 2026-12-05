@@ -101,7 +101,7 @@ CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/mf_components.o: $(MF)/src/components/components.cpp | $(BUILD)
+$(BUILD)/mf_components.o: $(MF)/src/components/components.cpp $(MF)/src/components/*.hpp $(MF)/src/microflo/component.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/clock.hpp $(VO)/mailbox.hpp $(VO)/rns.hpp $(VO)/rrcp.hpp $(VO)/volvelle_env.h | $(BUILD)

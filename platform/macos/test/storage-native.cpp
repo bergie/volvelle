@@ -166,7 +166,8 @@ int main(int argc, char **argv)
 	{
 		const char *wouts[] = { "written", "error" };
 		auto w = drive("storage/WriteKV", registry, io,
-			{ { "key", Packet::makeStr("bare") },
+			{ { "ns", Packet::makeStr("") },
+			    { "key", Packet::makeStr("bare") },
 			    { "value", Packet::makeStr("root") } },
 			wouts, 2);
 		CHECK(w[1].packets.size() == 1 && w[1].packets[0].isBytes(),

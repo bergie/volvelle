@@ -173,6 +173,7 @@ const MicroFlo::ComponentMeta WriteKVMeta = {
 class WriteKV : public TriggeredComponent<3> {
 public:
 	WriteKV() : TriggeredComponent<3>(WriteKVMeta) {}
+	virtual unsigned waitsForLatches() const { return (1u << 0) | (1u << 1); } /* ns + key */
 	virtual void onTrigger(Packet in, MicroFlo::PortId port) {
 		(void)port;
 		if(getenv("VOLVELLE_STORAGE_DEBUG")) {

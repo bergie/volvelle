@@ -14,3 +14,14 @@ Upstream notes:
   conformance contract (components.md §10).
 - fbpruntime/RnsTransport and UDPInterface defer to the microReticulum
   vendoring; the pure component layer compiles without them.
+- Vendored patch: msg/GetStr (msg.hpp runRaw) emits Str-typed fields as
+  plain Str packets — the port's declared wire type — instead of the raw
+  MsgPack frame, so graph consumers (WriteKV etc.) read plain strings on
+  the MicroFlo side the same way NoFlo graphs read decoded values.
+- Vendored patch: TriggeredComponent latch-gating — triggers arriving
+  while a latch inport is still empty stash and dispatch when the last
+  latch lands (NoFlo-authored graphs rely on all-inputs-present firing;
+  the race otherwise fires components with empty latches).
+- The latch-gating is opt-in via waitsForLatches(): msg/SetField opts in
+  (its record/key/value arrive from different graph upstreams); the
+  components with optional latches (Switch/Demux defaults) must not.

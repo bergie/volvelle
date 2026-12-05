@@ -189,6 +189,7 @@ const MicroFlo::ComponentMeta EnqueueMeta = {
 class Enqueue : public TriggeredComponent<4> {
 	public:
 		Enqueue() : TriggeredComponent<4>(EnqueueMeta) {}
+
 		virtual void onTrigger(Packet in, MicroFlo::PortId port) {
 			(void)port;
 			const Packet spoolDir = latched(0, Packet::makeStr(RRCP_DEFAULT_SPOOL));

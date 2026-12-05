@@ -235,6 +235,7 @@ public:
 			return;
 		}
 		if (!in.isBytes()) {
+			if(getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[publish] record is not Bytes (type %d)\n", (int)in.type());
 			send(Packet::makeError(ErrorCode::ERR_BAD_INPUT, "mailbox/Publish",
 			     "payload is not a MsgPack map"), outPortIndex("error"));
 			return;
@@ -288,8 +289,10 @@ public:
 
 		char path[256];
 		snprintf(path, sizeof path, "%s/%s.msg", dir, seq);
-		if (fs.write(fs.ud, seqPath, seqText, stlen) != 0
-		    || fs.write(fs.ud, path, (const uint8_t *)text, (long)tlen) != 0) {
+		const int seqW = fs.write(fs.ud, seqPath, seqText, stlen);
+		const int msgW = fs.write(fs.ud, path, (const uint8_t *)text, (long)tlen);
+		if (getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[publish] seqW=%d msgW=%d path=%s\n", seqW, msgW, path);
+		if (seqW != 0 || msgW != 0) {
 			send(Packet::makeError(ErrorCode::ERR_UNKNOWN, "mailbox/Publish",
 			     "write failed"), outPortIndex("error"));
 			return;

@@ -104,6 +104,12 @@ int host_graph_boot(const char *appRoot)
 	state_.network->runTick();
 	state_.network->runTick();
 	state_.booted = true;
+	if(getenv("VOLVELLE_GRAPH_DEBUG")) {
+		for(int i = 1; i < MICROFLO_MAX_NODES; i++) {
+			/* nodes[] is private; skip — the loader debug is enough */
+			break;
+		}
+	}
 	fprintf(stderr, "[graph] booted %s\n", path);
 	return 1;
 }
