@@ -31,6 +31,8 @@
 	&font-scale $1
 	&cell-w $1
 	&cell-h $1
+	&widget-h $1
+	&inter $1
 
 |0100
 	;tap-init JSR2
