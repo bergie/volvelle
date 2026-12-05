@@ -96,7 +96,7 @@ export async function bootRns({ fs = null, gatewayUrl: gateway = undefined } = {
 	const identity = await Identity.loadOrGenerate(fs ? identityKeyAdapter(fs) : undefined)
 	/** @type {WebSocketClientInterface | null} */
 	let iface = null
-	const url = gateway ?? gatewayUrl()
+	const url = gateway !== undefined ? gateway : gatewayUrl()
 	if (url) {
 		iface = new WebSocketClientInterface({ url, name: 'gateway' })
 		try {

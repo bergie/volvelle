@@ -167,3 +167,77 @@ export function keyResolver(env) {
 		return null
 	}
 }
+
+/**
+ * The outbox ledger for grant sync (dacar/SyncDelta, components.md §6.1):
+ * locally-minted signed operation payloads recorded beside the store at
+ * `<storePath>.outbox`, one JSON line `{hlc, payload}` per mint. The peer
+ * set and the sent-watermark are per store; re-sending is idempotent by
+ * HLC, so a lost paper message only costs a re-send.
+ *
+ * @param {import('./fs-port.js').FsPort} fs
+ * @param {string} storePath
+ * @returns {{ hlc: string, payload: Uint8Array }[]}
+ */
+export function readOutbox(fs, storePath) {
+	const bytes = fs.read(`${storePath}.outbox`)
+	if (!bytes || bytes.length === 0) return []
+	/** @type {{ hlc: string, payload: Uint8Array }[]} */
+	const ops = []
+	for (const line of new TextDecoder('utf-8', { fatal: false }).decode(bytes).split('\n')) {
+		if (!line) continue
+		try {
+			const parsed = JSON.parse(line)
+			if (typeof parsed.hlc === 'string' && typeof parsed.payload === 'string') {
+				ops.push({ hlc: parsed.hlc, payload: Uint8Array.from(atob(parsed.payload), (c) => c.charCodeAt(0)) })
+			}
+		} catch {
+			// a malformed line is skipped; the ledger is append-only host state
+		}
+	}
+	return ops
+}
+
+/**
+ * Record a locally-minted Dacar operation into the store's outbox and ingest
+ * it into the local state (the store must know the grants it issued). The
+ * operation is already signed by the caller (e.g. the Factotum engine).
+ *
+ * @param {Record<string, any>} env
+ * @param {DacarNode} node
+ * @param {import('../../vendor/dacar/vendor/src/operation.js').Operation} operation
+ * @returns {Promise<void>}
+ */
+export async function recordOutboxOp(env, node, operation) {
+	if (!env.fs) throw new Error('dacar grant sync requires env.fs (the outbox ledger)')
+	const existing = readOutbox(env.fs, node.storePath)
+	const b64 = (bytes) => btoa([...bytes].map((b) => String.fromCharCode(b)).join(''))
+	const line = JSON.stringify({ hlc: String(operation.hlc), payload: b64(operation.toPayload()) })
+	const text = [...existing.map((op) => JSON.stringify({ hlc: op.hlc, payload: b64(op.payload) })), line].join('\n') + '\n'
+	env.fs.write(`${node.storePath}.outbox`, new TextEncoder().encode(text))
+	// the local state carries the grant it minted; the resolver verifies the
+	// host identity's own signature like any other issuer's
+	const applied = await node.state.ingest(operation, keyResolver(env))
+	if (applied) saveDacarStore(env.fs, node)
+}
+
+/**
+ * The LXMF delivery destination hash for a peer identity: RNS derives
+ * destination hashes as SHA-256(nameHash ‖ identityHash)[:16] with
+ * nameHash = SHA-256(full app name)[:10]; LXMF's delivery app name is
+ * `lxmf.delivery` (vendor/lxmf constants: APP_NAME "lxmf" + ".delivery").
+ *
+ * @param {Uint8Array} peerIdentityHash 32-byte identity hash
+ * @returns {Promise<string>} 32-hex destination hash
+ */
+export async function lxmfDeliveryDest(peerIdentityHash) {
+	const encoder = new TextEncoder()
+	const nameHashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode('lxmf.delivery'))
+	const nameHash = new Uint8Array(nameHashBuffer.slice(0, 10))
+	const combined = new Uint8Array(nameHash.length + peerIdentityHash.length)
+	combined.set(nameHash, 0)
+	combined.set(peerIdentityHash, nameHash.length)
+	const destBuffer = await crypto.subtle.digest('SHA-256', /** @type {any} */ (combined))
+	const dest = new Uint8Array(destBuffer.slice(0, 16))
+	return [...dest].map((b) => b.toString(16).padStart(2, '0')).join('')
+}

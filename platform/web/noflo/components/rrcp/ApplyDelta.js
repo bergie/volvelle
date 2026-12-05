@@ -1,125 +1,133 @@
 // SPDX-License-Identifier: EUPL-1.2
-// rrcp/ApplyDelta — the local half of folder sync: applies inbound sync
-// deliveries to a share with atomic staging and .conflict-loser
-// preservation (docs/components.md section 6; SPEC.md section 6 via the
-// vendored @reticulum/rrcp engine).
-//
-// Three delivery kinds are dispatched by payload shape:
-//   sync delta  — `#! rncp-file` / `#! rncp-del` records: applied to the
-//                 share; the applied file count goes to `synced`
-//   sync pull   — newline-delimited relative paths: answered with the
-//                 outbound file delta on `enqueue`
-//   sync manifest — `path=` ndb lines: compared against the local index;
-//                 missing files produce a pull request on `enqueue`, local
-//                 newer changes produce a push delta on `enqueue`, and
-//                 incomparable version vectors land on `conflict`
-//
-// Share state convention: the share index persists at <root>/.rrcp-index.
-//
-// Platform component set, docs/components.md section 6.
+// rrcp/ApplyDelta — the share-side half of folder sync (docs/components.md
+// §6, RRCP SPEC §6.2 via the vendored @reticulum/rrcp sync engine). One
+// delivery in, three shapes dispatched:
+//  - `#! rncp-file` / `#! rncp-del` delta records are applied to the share
+//    (synced = applied files, `.sync-conflict-*` losers on `conflict`);
+//  - a newline-delimited path list is a sync-pull request, answered with
+//    the file delta on `enqueue`;
+//  - `path=` manifest lines are compared against the local index,
+//    producing a sync-pull request and/or a push delta on `enqueue` (one
+//    job per packet) and incomparable version vectors on `conflict`.
+// The share index persists at `<root>/.rrcp-index`; applying a delta adopts
+// the incoming version vector verbatim and never bumps the local counter.
 
 // @ts-check
+import { errorFromException, ERR_BAD_INPUT } from '../../lib/err.js'
 import { adaptFsPort } from '../../lib/rrcp-fs.js'
-import { DEFAULT_IGNORE, SyncIndex } from '../../../vendor/rrcp/vendor/rrcp/src/sync/index.js'
+import { SyncIndex } from '../../../vendor/rrcp/vendor/rrcp/src/sync/index.js'
 import { SyncEngine } from '../../../vendor/rrcp/vendor/rrcp/src/sync/engine.js'
-import { errorEnvelope, ERR_BAD_INPUT, errorFromException } from '../../lib/err.js'
 import { Component } from '../../lib/noflo.js'
 
+const decoder = new TextDecoder()
+const encoder = new TextEncoder()
+
 /**
- * Load or create the durable share index under the fs port.
- *
- * @param {ReturnType<typeof adaptFsPort>} fs
+ * @param {import('../../lib/fs-port.js').FsPort} fs
  * @param {string} root
  * @param {string} nodeId
- * @returns {Promise<SyncIndex>}
+ * @returns {{ engine: import('../../../vendor/rrcp/vendor/rrcp/src/sync/engine.js').SyncEngine, persist: () => void }}
  */
-async function loadIndex(fs, root, nodeId) {
-	const raw = await fs.readFile(`${root}/.rrcp-index`).catch(() => null)
-	if (raw !== null) return SyncIndex.parse(new TextDecoder().decode(raw))
-	const share = root.split('/').filter(Boolean).pop() ?? root
-	return new SyncIndex(share, root, nodeId, 0, 65536, [...DEFAULT_IGNORE])
+function openShare(fs, root, nodeId) {
+	const stored = fs.read(`${root}/.rrcp-index`)
+	const share = root.split('/').filter(Boolean).pop() ?? ''
+	const index = stored && stored.length ? SyncIndex.parse(decoder.decode(stored)) : new SyncIndex(share, root, nodeId)
+	const engine = new SyncEngine(index, root, adaptFsPort(fs))
+	return {
+		engine,
+		persist: () => fs.write(`${root}/.rrcp-index`, encoder.encode(index.serialize())),
+	}
 }
 
 /**
- * @param {{ fs: import('../../lib/fs-port.js').FsPort }} env
+ * Classify a delivery payload into its §6.2 shape.
+ *
+ * @param {Uint8Array} payload
+ * @returns {'delta' | 'manifest' | 'pull'}
+ */
+function deliveryShape(payload) {
+	const text = decoder.decode(payload)
+	const firstLine = text.split('\n', 1)[0] ?? ''
+	if (firstLine.startsWith('#! ')) return 'delta'
+	if (firstLine.startsWith('path=')) return 'manifest'
+	return 'pull'
+}
+
+/**
+ * @param {{ fs?: import('../../lib/fs-port.js').FsPort }} env
  * @returns {import('../../lib/noflo.js').Component}
  */
 export function getComponent(env) {
-	if (!env?.fs) throw new Error('rrcp/ApplyDelta requires env.fs')
-	const fs = adaptFsPort(env.fs)
-
 	const c = new Component({
-		description: 'Applies inbound sync deliveries to a share (side effects: writes share files and index)',
-		forwardBrackets: { delivery: [] },
+		description: 'Applies inbound folder-sync deliveries and answers with sync jobs',
 		inPorts: {
-			root: { datatype: 'string', control: true, default: '', description: 'Share root path under the working directory (latched)' },
-			nodeId: { datatype: 'string', control: true, default: '', description: 'Local node name for version vectors (latched)' },
-			delivery: { datatype: 'buffer', description: 'Sync delta, pull request, or manifest payload' },
+			root: { datatype: 'string', control: true, description: 'Share root under the working root (latched)' },
+			nodeId: { datatype: 'string', control: true, description: 'This node\u2019s name in the version vectors (latched)' },
+			delivery: { datatype: 'buffer', description: 'One delivery payload from rrcp/Receive' },
 		},
 		outPorts: {
-			enqueue: { datatype: 'buffer', description: 'Outbound payload for rrcp/Enqueue (pull request, push delta, or file delta)' },
-			conflict: { datatype: 'all', description: 'MsgPack array of preserved conflict paths' },
-			synced: { datatype: 'int', description: 'Files applied by an inbound delta' },
+			enqueue: { datatype: 'buffer', description: 'MsgPack map {cmd: sync-delta|sync-pull, share, payload} for rrcp/Enqueue' },
+			conflict: { datatype: 'buffer', description: 'MsgPack array of conflicted or preserved paths' },
+			synced: { datatype: 'int', description: 'Files applied from a delta delivery' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
 
 	c.process((input, output) => {
-		if (!input.hasData('root', 'nodeId', 'delivery')) return
-		const root = input.getData('root')
-		const nodeId = input.getData('nodeId')
+		if (!input.hasData('delivery')) return output.done()
 		const delivery = input.getData('delivery')
-		if (!(delivery instanceof Uint8Array)) {
-			return output.sendDone({ error: errorEnvelope(ERR_BAD_INPUT, 'rrcp/ApplyDelta', 'delivery must be raw Bytes') })
-		}
+		const root = input.hasData('root') ? input.getData('root') : ''
+		const nodeId = input.hasData('nodeId') ? input.getData('nodeId') : ''
 		const run = async () => {
-			const index = await loadIndex(fs, root, nodeId)
-			const engine = new SyncEngine(index, root, fs)
-			/** @type {Uint8Array[]} */
-			const jobs = []
-			/** @type {Record<string, unknown>} */
-			const result = {}
-			const head = new TextDecoder().decode(delivery.subarray(0, 10))
-			if (head.startsWith('#! rncp-')) {
-				// sync delta: apply and report
-				const applied = await engine.applyDelta(delivery)
-				await fs.writeFile(`${root}/.rrcp-index`, new TextEncoder().encode(index.serialize()))
-				result.synced = applied.written.length + applied.deleted.length
-				result.conflict = applied.conflicts.map(([path]) => path)
-			} else if (!new TextDecoder().decode(delivery).startsWith('path=')) {
-				// sync pull: newline-delimited relative paths → file delta
-				const paths = new TextDecoder().decode(delivery).split('\n').map((line) => line.trim()).filter(Boolean)
-				if (paths.length > 0) {
-					jobs.push(await engine.buildPullDelta(paths))
-				}
-				await fs.writeFile(`${root}/.rrcp-index`, new TextEncoder().encode(index.serialize()))
-			} else {
-				// sync manifest: pull requests, push delta, conflicts
-				const decision = await engine.receiveManifest(delivery)
-				await fs.writeFile(`${root}/.rrcp-index`, new TextEncoder().encode(index.serialize()))
-				result.conflict = decision.conflicts
+			if (!(delivery instanceof Uint8Array) || delivery.length === 0) {
+				throw Object.assign(new Error('delivery must be a non-empty payload'), { code: ERR_BAD_INPUT })
+			}
+			if (typeof root !== 'string' || root === '' || root.split('/').includes('..')) {
+				throw Object.assign(new Error('root must be a non-empty path without traversal'), { code: ERR_BAD_INPUT })
+			}
+			if (!env.fs) throw new Error('rrcp/ApplyDelta requires env.fs (the working filesystem port)')
+			const share = openShare(env.fs, root, nodeId)
+			const shareName = root.split('/').filter(Boolean).pop() ?? ''
+			const shape = deliveryShape(delivery)
+			if (shape === 'delta') {
+				const result = await share.engine.applyDelta(delivery)
+				share.persist()
+				/** @type {unknown[] | undefined} */
+				let conflicts
+				if (result.conflicts.length > 0) conflicts = result.conflicts.map(([, preserved]) => preserved)
+				return { synced: result.written.length + result.deleted.length, ...(conflicts ? { conflict: conflicts } : {}) }
+			}
+			if (shape === 'manifest') {
+				const decision = await share.engine.receiveManifest(delivery)
+				/** @type {Record<string, unknown>[]} */
+				const jobs = []
 				if (decision.pull.length > 0) {
-					jobs.push(new TextEncoder().encode(`${decision.pull.join('\n')}\n`))
+					jobs.push({ cmd: 'sync-pull', share: shareName, payload: encoder.encode(`${decision.pull.join('\n')}\n`) })
 				}
 				if (decision.delta.length > 0) {
-					jobs.push(decision.delta)
+					jobs.push({ cmd: 'sync-delta', share: shareName, payload: decision.delta })
 				}
+				return { jobs, ...(decision.conflicts.length > 0 ? { conflict: decision.conflicts } : {}) }
 			}
-			return { jobs, result }
+			// sync-pull request: answer with the file delta for the paths
+			const paths = decoder.decode(delivery).split('\n').map((line) => line.trim()).filter(Boolean)
+			if (paths.length === 0) {
+				throw Object.assign(new Error('pull delivery carries no paths'), { code: ERR_BAD_INPUT })
+			}
+			const delta = await share.engine.buildPullDelta(paths)
+			if (delta.length === 0) return {}
+			return { jobs: [{ cmd: 'sync-delta', share: shareName, payload: delta }] }
 		}
 		return run()
-			.then(async ({ jobs, result }) => {
-				// each job is a separate outbound payload for rrcp/Enqueue;
-				// fan-out awaits edge admission per the NoFlo backpressure rules
-				const sendAll = async () => {
-					for (const job of jobs) {
-						await output.send({ enqueue: job })
-					}
-					output.sendDone(result)
+			.then((result) => {
+				const jobs = /** @type {Record<string, unknown>[] | undefined} */ (result.jobs)
+				if (jobs) {
+					for (const job of jobs) output.send({ enqueue: job })
+					delete result.jobs
 				}
-				sendAll().catch((error) => output.done(error))
+				output.sendDone(/** @type {any} */ (result))
 			})
-			.catch((error) => output.done(error))
+			.catch((error) => output.sendDone({ error: errorFromException(/** @type {Error} */ (error), 'rrcp/ApplyDelta') }))
 	})
 
 	return c

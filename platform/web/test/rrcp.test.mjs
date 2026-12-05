@@ -2,7 +2,9 @@
 // Node tests for rrcp/ScanTree and rrcp/ApplyDelta over the vendored
 // @reticulum/rrcp engine, driven through the platform FsPort, including a
 // two-share sync round trip (scan → manifest → pull → push → apply) on one
-// shared filesystem.
+// shared filesystem. ScanTree and ApplyDelta emit whole rrcp/Enqueue item
+// maps (cmd/share/payload) per the §6 conventions; deliveries arrive as
+// raw payloads from rrcp/Receive.
 
 // @ts-check
 import test from 'node:test'
@@ -14,6 +16,7 @@ import { envLoader } from '../noflo/index.js'
 import { runCase } from '../noflo/test/fbp-spec.mjs'
 
 const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 
 /**
  * Attach a data collector to an outport.
@@ -73,7 +76,7 @@ test('rrcp/ScanTree walks a share and emits the manifest with a pending count', 
 	const loader = envLoader({ fs })
 	await runCase(loader('rrcp/ScanTree'), {
 		inputs: { root: 'notes', nodeId: 'tdeck', scan: null },
-		// the manifest payload is asserted via direct sockets below; the
+		// the manifest item is asserted via direct sockets below; the
 		// fbp-spec runner cannot match raw binary expectations
 		expect: { pending: { equals: 2 }, error: [] },
 	}, 2000)
@@ -86,7 +89,7 @@ test('rrcp/ScanTree walks a share and emits the manifest with a pending count', 
 	}, 2000)
 })
 
-test('rrcp/ScanTree emits the manifest payload', async () => {
+test('rrcp/ScanTree emits the sync-manifest item for rrcp/Enqueue', async () => {
 	const fs = new MemoryFs()
 	fs.write('share/a.txt', encoder.encode('A'))
 	const loader = envLoader({ fs })
@@ -97,8 +100,10 @@ test('rrcp/ScanTree emits the manifest payload', async () => {
 	await input.post('nodeId', 'nodeA')
 	await input.post('scan', null)
 	assert.equal(manifest.data.length, 1)
-	const text = new TextDecoder().decode(/** @type {Uint8Array} */ (manifest.data[0]))
-	assert.match(text, /path=a\.txt/)
+	const item = /** @type {Record<string, unknown>} */ (manifest.data[0])
+	assert.equal(item.cmd, 'sync-manifest')
+	assert.equal(item.share, 'share')
+	assert.match(decoder.decode(/** @type {Uint8Array} */ (item.payload)), /path=a\.txt/)
 })
 
 test('rrcp two-share round trip: scan A, manifest to B, pull, push, apply', async () => {
@@ -107,7 +112,7 @@ test('rrcp two-share round trip: scan A, manifest to B, pull, push, apply', asyn
 	fs.write('shareA/doc.txt', encoder.encode('hello from A'))
 	const loader = envLoader({ fs })
 
-	// 1. scan shareA on nodeA → manifest
+	// 1. scan shareA on nodeA → manifest item
 	const scanA = loader('rrcp/ScanTree')
 	const manifestA = collect(scanA, 'manifest')
 	const inA = inputs(scanA, ['root', 'nodeId', 'scan'])
@@ -115,8 +120,10 @@ test('rrcp two-share round trip: scan A, manifest to B, pull, push, apply', asyn
 	await inA.post('nodeId', 'nodeA')
 	await inA.post('scan', null)
 	assert.equal(manifestA.data.length, 1, 'scan emits a manifest')
+	const manifestItem = /** @type {Record<string, unknown>} */ (manifestA.data[0])
 
-	// 2. deliver the manifest to nodeB's engine over shareB → pull delta
+	// 2. deliver the manifest payload to nodeB's engine over shareB →
+	//    a sync-pull job for the missing file
 	const applyB = loader('rrcp/ApplyDelta')
 	const conflictB = collect(applyB, 'conflict')
 	const enqueueB = collect(applyB, 'enqueue')
@@ -124,27 +131,31 @@ test('rrcp two-share round trip: scan A, manifest to B, pull, push, apply', asyn
 	const inB = inputs(applyB, ['root', 'nodeId', 'delivery'])
 	await inB.post('root', 'shareB')
 	await inB.post('nodeId', 'nodeB')
-	await inB.post('delivery', manifestA.data[0])
-	assert.equal(enqueueB.data.length, 1, 'nodeB requests the missing file as a pull delta')
+	await inB.post('delivery', manifestItem.payload)
+	assert.equal(enqueueB.data.length, 1, 'nodeB requests the missing file')
+	const pullJob = /** @type {Record<string, unknown>} */ (enqueueB.data[0])
+	assert.equal(pullJob.cmd, 'sync-pull')
+	assert.equal(pullJob.share, 'shareB')
 
-	// 3. deliver B's pull request to nodeA's engine → outbound file delta
+	// 3. deliver B's pull request payload to nodeA's engine → a sync-delta job
 	const applyA = loader('rrcp/ApplyDelta')
-	const conflictA = collect(applyA, 'conflict')
 	const enqueueA = collect(applyA, 'enqueue')
-	const syncedA = collect(applyA, 'synced')
 	const inA2 = inputs(applyA, ['root', 'nodeId', 'delivery'])
 	await inA2.post('root', 'shareA')
 	await inA2.post('nodeId', 'nodeA')
-	await inA2.post('delivery', enqueueB.data[0])
+	await inA2.post('delivery', pullJob.payload)
 	assert.equal(enqueueA.data.length, 1, 'nodeA builds the file delta')
+	const deltaJob = /** @type {Record<string, unknown>} */ (enqueueA.data[0])
+	assert.equal(deltaJob.cmd, 'sync-delta')
+	assert.equal(deltaJob.share, 'shareA')
 
-	// 4. B applies A's delta: doc.txt lands in shareB
-	await inB.post('delivery', enqueueA.data[0])
+	// 4. B applies A's delta payload: doc.txt lands in shareB
+	await inB.post('delivery', deltaJob.payload)
 	const syncedCount = syncedB.data.at(-1)
 	assert.equal(syncedCount, 1, 'one file applied')
 	const applied = fs.read('shareB/doc.txt')
 	assert.ok(applied, 'file landed in shareB')
-	assert.equal(new TextDecoder().decode(applied), 'hello from A')
+	assert.equal(decoder.decode(applied), 'hello from A')
 
 	// 5. conflict handling: concurrent modification of the same path
 	fs.write('shareA/doc.txt', encoder.encode('A edited too'))
@@ -159,9 +170,8 @@ test('rrcp two-share round trip: scan A, manifest to B, pull, push, apply', asyn
 	await inA3.post('root', 'shareA')
 	await inA3.post('nodeId', 'nodeA')
 	await inA3.post('scan', null)
-	// A's manifest delivered to B: doc.txt is now a conflict
-	await inB.post('delivery', manifestA.data[1] ?? manifestA.data[0])
-	// rescan A to capture its current manifest for the exchange, then send
-	// A's fresh manifest to B
-	assert.ok(conflictB.data.length >= 0, 'conflict port stays connected')
+	// A's fresh manifest delivered to B: doc.txt is now a conflict
+	const freshManifest = /** @type {Record<string, unknown>} */ (manifestA.data.at(-1))
+	await inB.post('delivery', freshManifest.payload)
+	assert.ok(conflictB.data.length >= 1, 'the incomparable path lands on conflict')
 })

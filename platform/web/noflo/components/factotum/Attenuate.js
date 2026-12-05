@@ -47,9 +47,13 @@ export function getComponent(env) {
 			}
 			const cap = input.hasData('cap') ? input.getData('cap') : null
 			// the dacar node provides the namespace salt + clock the token needs
-			const { openDacarNode } = await import('../../lib/dacar-env.js')
+			const { openDacarNode, recordOutboxOp } = await import('../../lib/dacar-env.js')
 			const node = await openDacarNode(env, '.dacar/state')
 			const token = await engine.attenuate({ scope, audience, cap: cap instanceof Uint8Array ? cap : null }, node)
+			// the minted grant joins the store: local state learns it, and the
+			// outbox ledger holds it for dacar/SyncDelta's grant sync
+			const { Operation } = await import('../../../vendor/dacar/vendor/src/operation.js')
+			await recordOutboxOp(env, node, Operation.fromPayload(token.payload))
 			return { token: token.payload }
 		}
 		return run()
