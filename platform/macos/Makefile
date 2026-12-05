@@ -104,7 +104,7 @@ $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 $(BUILD)/mf_components.o: $(MF)/src/components/components.cpp $(MF)/src/components/*.hpp $(MF)/src/microflo/component.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/clock.hpp $(VO)/mailbox.hpp $(VO)/rns.hpp $(VO)/rrcp.hpp $(VO)/math_ext.hpp $(VO)/volvelle_env.h | $(BUILD)
+$(BUILD)/mf_register.o: $(VO)/register.cpp $(VO)/storage.hpp $(VO)/clock.hpp $(VO)/mailbox.hpp $(VO)/rns.hpp $(VO)/rrcp.hpp $(VO)/math_ext.hpp $(VO)/rrcp_sync.hpp $(VO)/volvelle_env.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/mf_env.o: $(VO)/volvelle_env.c $(VO)/volvelle_env.h | $(BUILD)
@@ -362,6 +362,10 @@ RRCP_SMOKE := $(BIN)/rrcp-smoke
 $(RRCP_SMOKE): test/rrcp-smoke.cpp $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -I$(RRCP)/src -I$(DACAR)/src -o $@ test/rrcp-smoke.cpp $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
+RRCP_SYNC_NATIVE := $(BIN)/rrcp-sync-native
+$(RRCP_SYNC_NATIVE): test/rrcp-sync-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -o $@ test/rrcp-sync-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+
 RRCP_NATIVE := $(BIN)/rrcp-native
 $(RRCP_NATIVE): test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/rrcp-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
@@ -374,7 +378,7 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE)
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE)
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
@@ -385,6 +389,8 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(MAILBO
 	$(RRCP_SMOKE)
 	rm -rf $(BUILD)/t/rrcproot && mkdir -p $(BUILD)/t/rrcproot
 	$(RRCP_NATIVE) $(BUILD)/t/rrcproot
+	rm -rf $(BUILD)/t/rrcpsync && mkdir -p $(BUILD)/t/rrcpsync
+	$(RRCP_SYNC_NATIVE) $(BUILD)/t/rrcpsync
 
 check: test
 	node test/core.test.mjs
