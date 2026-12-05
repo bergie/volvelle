@@ -48,11 +48,31 @@
 			;mp LDA2 LDA DUP ?&lm-flag-ch
 			POP !&lm-done
 			&lm-flag-ch
+			#09 EQU ?&lm-flag-tab
 			#0a EQU ?&lm-flag-end
 			;mp LDA2 INC2 ;mp STA2
 			!&lm-flag
+		&lm-flag-tab
+			#00 ;mp LDA2 STA ( NUL-terminate the flag field )
+			;mp LDA2 INC2 ;mp STA2
+			( description field: everything to end of line )
+			;mp LDA2 ;meta-desc ;meta-n LDA #00 SWP #0002 MUL2 ADD2 STA2
+			&lm-desc
+				;mp LDA2 LDA DUP ?&lm-desc-ch
+				POP !&lm-done
+				&lm-desc-ch
+				#0a EQU ?&lm-desc-end
+				;mp LDA2 INC2 ;mp STA2
+				!&lm-desc
+			&lm-desc-end
+			#00 ;mp LDA2 STA ( NUL-terminate the description field )
+			;mp LDA2 INC2 ;mp STA2
+			!&lm-entry
 		&lm-flag-end
+		( no description field: a null pointer records that )
+		#0000 ;meta-desc ;meta-n LDA #00 SWP #0002 MUL2 ADD2 STA2
 		;mp LDA2 INC2 ;mp STA2
+		&lm-entry
 		;meta-n LDA INC ;meta-n STA
 		!&lm-line
 	&lm-done
@@ -77,4 +97,22 @@ JMP2r
 	&ei-hit
 		;meta-name ;mi LDA #00 SWP #0002 MUL2 ADD2 LDA2
 		;meta-warn ;mi LDA #00 SWP ADD2 LDA
+JMP2r
+
+@apps-entry-desc ( idx* -- desc* )
+	( the metadata description for an entry index, or null when absent )
+	;entry-ptr OVR2 #0002 MUL2 ADD2 LDA2 ;nf-id STA2
+	POP2
+	#00 ;mi STA
+	&ed-loop
+		;mi LDA #00 SWP ;meta-n LDA #00 SWP LTH2 ?&ed-cmp
+		#0000 JMP2r
+		&ed-cmp
+		;meta-id ;mi LDA #00 SWP #0002 MUL2 ADD2 LDA2
+		;nf-id LDA2 str-eq ?&ed-hit
+		POP2
+		;mi LDA INC ;mi STA
+		!&ed-loop
+	&ed-hit
+		;meta-desc ;mi LDA #00 SWP #0002 MUL2 ADD2 LDA2
 JMP2r

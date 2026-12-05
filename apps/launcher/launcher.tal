@@ -82,7 +82,7 @@
 	( unless something is dirty )
 	;on-frame .Screen/vector DEO2
 	;on-key .Controller/vector DEO2
-	;ui/on-ptr .Mouse/vector DEO2
+	;on-ptr .Mouse/vector DEO2
 	load-apps
 	apps-rebuild
 	sug-load
@@ -311,8 +311,19 @@ JMP2r
 		&sug-copy
 			;sug-n LDA #0f LTH ?&sug-copy-go !&sug-copied
 			&sug-copy-go
-			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA DUP ?&sug-store
-			POP !&sug-copied
+			( the id ends at NUL or at the score column's tab — the focus )
+			( view carries the score in the same row, per context.md §4 )
+			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA DUP
+			DUP #00 EQU ?&sug-done
+			DUP #09 EQU ?&sug-done
+			STH
+			;sug-id ;sug-n LDA #00 SWP ADD2
+			STHr STA
+			;sug-n LDA INC ;sug-n STA
+			!&sug-copy
+			&sug-done
+			POP POP
+			!&sug-copied
 			&sug-store
 			;sug-id ;sug-n LDA #00 SWP ADD2 STA
 			;sug-n LDA INC ;sug-n STA
@@ -346,6 +357,22 @@ JMP2r
 		!&sv-loop
 	&sv-hit
 JMP2r
+
+@on-ptr ( -> )
+	( a release inside the suggestion band launches it — the row is )
+	( ROM-drawn, outside the toolkit's hit-test walk; the press must )
+	( have started here too, so a drag ending over the row never )
+	( launches )
+	;sug-flag LDA #00 EQU ?&op-fall
+	;buf-filter INC2 LDA #00 NEQ ?&op-fall
+	.Mouse/state DEI #00 NEQ ?&op-fall
+	.Mouse/y DEI2 #000f GTH2 ?&op-fall
+	.ui-zp/down-y* LDZ2 #000f GTH2 ?&op-fall
+	sug-launch
+	BRK
+	&op-fall
+	ui/on-ptr
+BRK
 
 ( sug-eq: NUL-terminated string equality, field-driven. ( a* b* -- flag ) )
 @sug-eq ( a* b* -- flag )
@@ -441,6 +468,13 @@ JMP2r
 @sug-ea $2
 @sug-eb $2
 
+~../../lib/ui.tal
+~../../lib/theme.tal
+~../../lib/context.tal
+~lib/apps.tal
+~lib/meta.tal
+~lib/str.tal
+
 @meta
 	00
 	"Volvelle 00
@@ -450,10 +484,3 @@ JMP2r
 	02
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
-
-~../../lib/ui.tal
-~../../lib/theme.tal
-~../../lib/context.tal
-~lib/apps.tal
-~lib/meta.tal
-~lib/str.tal

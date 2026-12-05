@@ -25,6 +25,7 @@
 @mp $2
 @meta-id $20 ( 16 x 2-byte id pointers )
 @meta-name $20 ( 16 x 2-byte display-name pointers )
+@meta-desc $20 ( 16 x 2-byte description pointers )
 @meta-warn $10
 
 @list-count $1
