@@ -74,6 +74,11 @@ static char snarf_path[1024] = ".snarf";
 static const char *data_root_override;
 static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
 static int rns_alive;
+static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
+                                standalone ROM owns its window instead */
+static unsigned char menurom[262144];
+static size_t menulen;
+static int menuPending, menuPumps;
 static int install_auto;
 static int debug_log;
 static void dbglog(const char *fmt, ...);
@@ -215,19 +220,33 @@ menu_invoke(void *ctx, unsigned int routine)
 	uxn_eval(routine);
 }
 
-/* The macOS menu bar from the foreground ROM's manifest (hig.md §8.1) */
+/* The macOS menu bar from the foreground ROM's manifest (hig.md §8.1).
+   SDL installs its own default menu when the renderer initializes and
+   when the window first activates, so the build is deferred: the ROM
+   bytes are cached and the menu is (re)asserted from the event pump
+   until SDL has settled. */
 static void
 load_menu(const char *rom_path)
 {
-	static unsigned char menurom[262144];
 	FILE *rf;
-	size_t rlen;
 	if(ren != &volvelle_renderer_sdl2) return;
 	rf = fopen(rom_path, "rb");
 	if(!rf) return;
-	rlen = fread(menurom, 1, sizeof menurom, rf);
+	menulen = fread(menurom, 1, sizeof menurom, rf);
 	fclose(rf);
-	cocoa_menu_load(menurom, rlen, menu_invoke, 0);
+	menuPending = 1;
+	menuPumps = 0;
+}
+
+static void
+pump_menu(void)
+{
+	if(!menuPending || menuPumps >= 8) {
+		menuPending = 0;
+		return;
+	}
+	cocoa_menu_load(menurom, menulen, menu_invoke, 0);
+	menuPumps++;
 }
 
 static void
@@ -662,16 +681,26 @@ app_redraw(void)
 	app_dirty = 1;
 }
 
-/* The pane is host-owned (W × H-16 with the strip, per launcher.md §1.1):
-   a ROM's size request is clamped back to it and the ROM re-reads the
-   size ("request, then trust what we read back", app.md §3.2). */
+/* The pane is host-owned in shell mode (W × H-16 with the strip, per
+   launcher.md §1.1): a ROM's size request is clamped back to it and the
+   ROM re-reads the size ("request, then trust what we read back",
+   app.md §3.2). A standalone ROM owns its window instead: upstream ROMs
+   like turye never re-read the size, so the clamp would leave a
+   half-honored surface (the width sticks, the height does not) and
+   renders displaced. */
 static void
 app_resize(int width, int height)
 {
-	int pw = shell_w, ph = app_viewport_height();
-	if(width != pw || height != ph) {
-		screen_width = screen_height = 0;
-		screen_resize(pw, ph);
+	if(!pane_clamped) {
+		app_dirty = 1;
+		return;
+	}
+	{
+		int pw = SHELL_W, ph = app_viewport_height();
+		if(width != pw || height != ph) {
+			screen_width = screen_height = 0;
+			screen_resize(pw, ph);
+		}
 	}
 	app_dirty = 1;
 }
@@ -694,6 +723,7 @@ present(void)
 {
 	ren->present(comp, shell_w, shell_h, zoom);
 	if(dump_file) {
+		dbglog("present shell=%dx%d screen=%dx%d", shell_w, shell_h, screen_width, screen_height);
 		fwrite(comp, sizeof(uint32_t), (size_t)shell_w * shell_h, dump_file);
 		fflush(dump_file);
 	}
@@ -1141,6 +1171,7 @@ main(int argc, char **argv)
 			if(dev[0x0f]) return 2; /* launcher halted at boot */
 		}
 	} else {
+		pane_clamped = 0;
 		if(!system_boot(argv[argstart], argc > argstart + 1)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
 			return 2;
@@ -1173,6 +1204,7 @@ main(int argc, char **argv)
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
 		}
+		pump_menu();
 		pump_stdin();
 		screen_update();
 		if(status_alive) svm_update();
