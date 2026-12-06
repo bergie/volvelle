@@ -51,7 +51,7 @@
 		&half-loop
 			;&glyph-half-run JSR2
 			;&half LDA INC DUP ;&half STA
-			;&halves LDA LTH ,&half-loop JCN
+			;&halves LDA LTH ?&half-loop
 		( advance one cell )
 		;&x-text-clip LDA2 .ui-zp/cell-w LDZ #00 SWP ADD2 ;&x-text-clip STA2
 		;&cnt LDA INC ;&cnt STA
@@ -79,14 +79,14 @@ JMP2r
 		&ink-zero POP #00
 		&ink-deo .Screen/sprite DEO
 		;&glyph-strip LDA INC DUP ;&glyph-strip STA
-		;&strips LDA LTH ,&glyph-strip-loop JCN
+		;&strips LDA LTH ?&glyph-strip-loop
 JMP2r
 
 &x-text-clip $2 &y-text-clip $2 &max $1 &color-text-clip $1 &cnt $1 &font-text-clip $2
 &halves $1 &strips $1 &half $1 &glyph-strip $1 &glyph-base $2 &half-base $2
 @str/len ( str* -> len* )
 	DUP2
-	&loop-len LDAk #00 EQU ,&done-len JCN INC2 ,&loop-len JMP
+	&loop-len LDAk #00 EQU ?&done-len INC2 ,&loop-len JMP
 	&done-len SWP2 SUB2
 JMP2r
 
@@ -107,8 +107,8 @@ JMP2r
 @str/eq-p ( a* b* -> flag )
 	&loop-eq-p
 		LDAk ROT2 LDAk ROT
-		NEQ ,&neq JCN
-		LDAk #00 EQU ,&eq JCN
+		NEQ ?&neq
+		LDAk #00 EQU ?&eq
 		INC2 SWP2 INC2
 		,&loop-eq-p JMP
 	&neq POP2 POP2 #00 JMP2r
@@ -121,7 +121,7 @@ JMP2r
 		DUP2 #000a DIV2k MUL2 SUB2 NIP #30 ADD STH2kr STA
 		#000a DIV2
 		STH2r #0001 SUB2 STH2
-		DUP2 #0000 NEQ2 ,&loop-fmt-dec JCN
+		DUP2 #0000 NEQ2 ?&loop-fmt-dec
 	POP2
 	STH2r INC2
 JMP2r
@@ -129,8 +129,8 @@ JMP2r
 @num/parse-dec ( str* -> val* )
 	#0000 STH2
 	&loop-parse-dec
-		LDAk DUP #30 LTH ,&done JCN
-		DUP #39 GTH ,&done JCN
+		LDAk DUP #30 LTH ?&done
+		DUP #39 GTH ?&done
 		#30 SUB #00 SWP
 		STH2r #000a MUL2 ADD2 STH2
 		INC2 ,&loop-parse-dec JMP
@@ -139,7 +139,7 @@ JMP2r
 JMP2r
 
 @abs16 ( val* -> abs* )
-	DUP2 #8000 LTH2 ,&pos JCN
+	DUP2 #8000 LTH2 ?&pos
 	#0000 SWP2 SUB2
 	&pos
 JMP2r

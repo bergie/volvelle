@@ -72,8 +72,8 @@ JMP2r
 	( resize watch: hosts change Screen/width/height on window resize and
 	  after font-scale changes; re-derive the viewport so cell-derived
 	  chrome follows — docs/hig.md §2.1 )
-	.Screen/width DEI2 ;ui/vp-w LDA2 NEQ2 ,&vp-chg JCN
-	.Screen/height DEI2 ;ui/vp-h LDA2 NEQ2 ,&vp-chg JCN
+	.Screen/width DEI2 ;ui/vp-w LDA2 NEQ2 ?&vp-chg
+	.Screen/height DEI2 ;ui/vp-h LDA2 NEQ2 ?&vp-chg
 	!&vp-ok
 	&vp-chg
 		.Screen/width DEI2 ;ui/vp-w STA2
@@ -90,10 +90,10 @@ JMP2r
 		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&no-toast
 
-	.ui-zp/ptr-down LDZ #00 EQU ,&no-hold JCN
-		.ui-zp/ptr-drag LDZ #00 NEQ ,&no-hold JCN
+	.ui-zp/ptr-down LDZ #00 EQU ?&no-hold
+		.ui-zp/ptr-drag LDZ #00 NEQ ?&no-hold
 		.ui-zp/ptr-hold LDZ INC DUP .ui-zp/ptr-hold STZ
-		#18 NEQ ,&no-hold JCN
+		#18 NEQ ?&no-hold
 		#01 .ui-zp/ctx-open STZ
 		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&no-hold
@@ -262,7 +262,7 @@ JMP2r
 	POP2
 	.Mouse/state DEI #00 EQU ?&ptr-up
 
-	.ui-zp/ptr-down LDZ #00 NEQ ,&ptr-move JCN
+	.ui-zp/ptr-down LDZ #00 NEQ ?&ptr-move
 		#01 .ui-zp/ptr-down STZ
 		#00 .ui-zp/ptr-hold STZ
 		#00 .ui-zp/ptr-drag STZ
@@ -272,10 +272,10 @@ JMP2r
 
 	&ptr-move
 		.Mouse/y DEI2 .ui-zp/down-y* LDZ2 SUB2 abs16
-		#0006 LTH2 ,&check-drag JCN
+		#0006 LTH2 ?&check-drag
 			#01 .ui-zp/ptr-drag STZ
 		&check-drag
-		.ui-zp/ptr-drag LDZ #00 EQU ,&ptr-end JCN
+		.ui-zp/ptr-drag LDZ #00 EQU ?&ptr-end
 			.ui-zp/last-y* LDZ2 .Mouse/y DEI2 SUB2
 			.ui-zp/scroll-y LDZ2 ADD2 .ui-zp/scroll-y STZ2
 			.Mouse/y DEI2 .ui-zp/last-y* STZ2
@@ -284,19 +284,19 @@ JMP2r
 		JMP2r
 
 	&ptr-up
-		.ui-zp/ptr-down LDZ #00 EQU ,&up-done JCN
+		.ui-zp/ptr-down LDZ #00 EQU ?&up-done
 		#00 .ui-zp/ptr-down STZ
-		.ui-zp/ptr-drag LDZ #00 NEQ ,&up-done JCN
-		.ui-zp/ctx-open LDZ #00 NEQ ,&ctx-tap JCN
+		.ui-zp/ptr-drag LDZ #00 NEQ ?&up-done
+		.ui-zp/ctx-open LDZ #00 NEQ ?&ctx-tap
 		ui/hit-test
 		&up-done
 JMP2r
 
 &ctx-tap
 	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 .ui-zp/cell-w LDZ #00 SWP ui/div16 NIP
-	DUP #0a LTH ,&act-copy JCN
-	DUP #14 LTH ,&act-paste JCN
-	DUP #1e LTH ,&act-clear JCN
+	DUP #0a LTH ?&act-copy
+	DUP #14 LTH ?&act-paste
+	DUP #1e LTH ?&act-clear
 	POP ui/cmd-plumb ,&ctx-close JMP
 	&act-copy POP ui/cmd-copy ,&ctx-close JMP
 	&act-paste POP ui/cmd-paste ,&ctx-close JMP
@@ -427,14 +427,14 @@ JMP2r
 	POP
 	ui/num-commit
 	&nc-skip
-	.Controller/key DEI DUP #00 EQU ,&nav-btn JCN
-	DUP #09 EQU ,&tab JCN
-	DUP #13 EQU ,&ctrl-s JCN
-	DUP #03 EQU ,&ctrl-c JCN
-	DUP #16 EQU ,&ctrl-v JCN
-	DUP #10 EQU ,&ctrl-p JCN
-	DUP #0d EQU ,&enter JCN
-	DUP #1b EQU ,&esc JCN
+	.Controller/key DEI DUP #00 EQU ?&nav-btn
+	DUP #09 EQU ?&tab
+	DUP #13 EQU ?&ctrl-s
+	DUP #03 EQU ?&ctrl-c
+	DUP #16 EQU ?&ctrl-v
+	DUP #10 EQU ?&ctrl-p
+	DUP #0d EQU ?&enter
+	DUP #1b EQU ?&esc
 	ui/widget-key
 	JMP2r
 
@@ -450,10 +450,10 @@ JMP2r
 	&nav-btn
 	POP
 	.Controller/button DEI
-	DUP #10 AND #00 NEQ ,&up JCN
-	DUP #20 AND #00 NEQ ,&down JCN
-	DUP #40 AND #00 NEQ ,&left JCN
-	DUP #80 AND #00 NEQ ,&right JCN
+	DUP #10 AND #00 NEQ ?&up
+	DUP #20 AND #00 NEQ ?&down
+	DUP #40 AND #00 NEQ ?&left
+	DUP #80 AND #00 NEQ ?&right
 	POP
 	JMP2r
 	&alt-key
@@ -553,12 +553,12 @@ JMP2r
 JMP2r
 
 @ui/activate-focused ( -> )
-	.ui-zp/focus* LDZ2 DUP2 #0000 EQU2 ,&done-activate-focused JCN
+	.ui-zp/focus* LDZ2 DUP2 #0000 EQU2 ?&done-activate-focused
 	LDAk
-	DUP #03 EQU ,&toggle JCN
-	DUP #04 EQU ,&cycle JCN
-	DUP #06 EQU ,&button JCN
-	DUP #07 EQU ,&list-step JCN
+	DUP #03 EQU ?&toggle
+	DUP #04 EQU ?&cycle
+	DUP #06 EQU ?&button
+	DUP #07 EQU ?&list-step
 	POP POP2 JMP2r
 
 	&toggle
@@ -725,7 +725,7 @@ JMP2r
 ( --- Clipboard & Context Commands --- )
 
 @ui/cmd-copy ( -> )
-	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-copy JCN
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&done-cmd-copy
 	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 #0003 ADD2
 	;clip-path ui/plumb
 	;msg-copied ui/toast
@@ -733,7 +733,7 @@ JMP2r
 JMP2r
 
 @ui/cmd-paste ( -> )
-	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-paste JCN
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&done-cmd-paste
 	;clip-path .File/name DEO2
 	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 STH2
 	STH2kr LDA #00 SWP .File/length DEO2
@@ -745,7 +745,7 @@ JMP2r
 JMP2r
 
 @ui/cmd-clear ( -> )
-	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-clear JCN
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&done-cmd-clear
 	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2
 	#00 OVR2 #0001 ADD2 STA
 	#00 ROT ROT #0003 ADD2 STA
@@ -754,7 +754,7 @@ JMP2r
 JMP2r
 
 @ui/cmd-plumb ( -> )
-	.ui-zp/focus* LDZ2 LDA #02 NEQ ,&done-cmd-plumb JCN
+	.ui-zp/focus* LDZ2 LDA #02 NEQ ?&done-cmd-plumb
 	.ui-zp/focus* LDZ2 #0004 ADD2 LDA2 #0003 ADD2
 	;plumb-path-ui ui/plumb
 	;msg-plumbed ui/toast
@@ -769,9 +769,9 @@ JMP2r
 	;kv-buf ,&ptr STR2
 
 	&loop-kv-save
-		STH2kr LDA #00 EQU ,&flush JCN
+		STH2kr LDA #00 EQU ?&flush
 		STH2kr #0008 ADD2 LDA2
-		DUP2 #0000 EQU2 ,&next-kv-save JCN
+		DUP2 #0000 EQU2 ?&next-kv-save
 		DUP2 ;&emit-str JSR2
 		;kv-sep ;&emit-str JSR2
 		STH2kr ;&emit-val JSR2
@@ -793,7 +793,7 @@ JMP2r
 
 &emit-str ( str* -> )
 	&sloop
-		LDAk DUP #00 EQU ,&send JCN
+		LDAk DUP #00 EQU ?&send
 		,&ptr LDR2 STA
 		,&ptr LDR2 INC2 ,&ptr STR2
 		INC2 ,&sloop JMP
@@ -804,10 +804,10 @@ JMP2r
 &emit-val ( widget* -> )
 	STH2
 	STH2kr LDA
-	DUP #02 EQU ,&v-text JCN
-	DUP #03 EQU ,&v-bool JCN
-	DUP #04 EQU ,&v-enum JCN
-	DUP #05 EQU ,&v-num JCN
+	DUP #02 EQU ?&v-text
+	DUP #03 EQU ?&v-bool
+	DUP #04 EQU ?&v-enum
+	DUP #05 EQU ?&v-num
 	POP POP2r JMP2r
 	&v-text POP STH2kr #0004 ADD2 LDA2 #0003 ADD2 ;&emit-str JSR2 POP2r JMP2r
 	&v-bool POP STH2kr #0004 ADD2 LDA2 LDA #30 ADD ,&ptr LDR2 STA ,&ptr LDR2 INC2 ,&ptr STR2 POP2r JMP2r
@@ -819,7 +819,7 @@ JMP2r
 	.File/name DEO2
 	#0400 .File/length DEO2
 	;kv-buf .File/read DEO2
-	.File/success DEI2 DUP2 #0000 EQU2 ,&abort JCN
+	.File/success DEI2 DUP2 #0000 EQU2 ?&abort
 	;kv-buf ADD2 #00 ROT ROT STA
 	;kv-buf STH2r kv/parse
 	JMP2r
@@ -830,25 +830,25 @@ JMP2r
 @kv/parse ( buf* form* -> )
 	,&form STR2
 	&line
-		LDAk #00 EQU ,&done JCN
+		LDAk #00 EQU ?&done
 		( Scan for ':' separator )
 		DUP2 ,&kstart STR2
 		&find-colon
-			LDAk DUP #00 EQU ,&done-pop JCN
-			DUP #0a EQU ,&next-line JCN
-			#3a EQU ,&got-colon JCN
+			LDAk DUP #00 EQU ?&done-pop
+			DUP #0a EQU ?&next-line
+			#3a EQU ?&got-colon
 			INC2 ,&find-colon JMP
 		&got-colon
 		#00 OVR2 STA ( null-terminate key )
 		INC2
 		&skip-sp
-			LDAk #20 NEQ ,&vstart-ok JCN
+			LDAk #20 NEQ ?&vstart-ok
 			INC2 ,&skip-sp JMP
 		&vstart-ok
 		DUP2 ,&vstart STR2
 		&find-nl
-			LDAk DUP #00 EQU ,&apply JCN
-			#0a EQU ,&term-val JCN
+			LDAk DUP #00 EQU ?&apply
+			#0a EQU ?&term-val
 			INC2 ,&find-nl JMP
 		&term-val
 		#00 OVR2 STA
@@ -869,9 +869,9 @@ JMP2r
 
 @kv/apply-field ( key* val* form* -> )
 	&loop
-		LDAk #00 EQU ,&miss JCN
-		DUP2 #0008 ADD2 LDA2 DUP2 #0000 EQU2 ,&next JCN
-		,&key-req LDR2 str/eq-p #00 EQU ,&next JCN
+		LDAk #00 EQU ?&miss
+		DUP2 #0008 ADD2 LDA2 DUP2 #0000 EQU2 ?&next
+		,&key-req LDR2 str/eq-p #00 EQU ?&next
 		( Matched widget* on top of stack )
 		,&val-req LDR2 ROT2 kv/set-widget
 		JMP2r
@@ -885,16 +885,16 @@ JMP2r
 @kv/set-widget ( val* widget* -> )
 	STH2
 	STH2kr LDA
-	DUP #02 EQU ,&s-text JCN
-	DUP #03 EQU ,&s-bool JCN
-	DUP #05 EQU ,&s-num JCN
+	DUP #02 EQU ?&s-text
+	DUP #03 EQU ?&s-bool
+	DUP #05 EQU ?&s-num
 	POP POP2 POP2r JMP2r
 	&s-text
 		POP STH2kr #0004 ADD2 LDA2 STH2
 		#00
 		&cp
-			DUP STH2kr LDA EQU ,&cp-end JCN
-			ROT2 LDAk DUP #00 EQU ,&cp-z JCN
+			DUP STH2kr LDA EQU ?&cp-end
+			ROT2 LDAk DUP #00 EQU ?&cp-z
 			ROT ROT STH2kr #0003 ADD2 #00 ROT ADD2 STA
 			INC2 ROT INC ,&cp JMP
 		&cp-z POP ROT
