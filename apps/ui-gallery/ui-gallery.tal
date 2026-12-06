@@ -75,6 +75,9 @@ BRK
 	  the same verbs) and compresses the rows )
 	( the scale byte is POPped on every path so ui/tick is never
   entered with a stray operand )
+	( the split demo owns form*/focus* while registered: skip the
+	  Large-grid form swap, the split panes are their own forms )
+	;ui/split-rec* LDA2 #0000 NEQ2 ?&split-live
 	.ui-zp/font-scale LDZ DUP ;last-scale LDA EQU ?&scale-eq
 	DUP ;last-scale STA
 	#02 EQU ?&to-large
@@ -87,6 +90,8 @@ BRK
 	&form-swapped
 	POP
 	#03 ui/mark-dirty
+	!&scale-done
+	&split-live
 	!&scale-done
 	&scale-eq
 	POP
@@ -166,6 +171,53 @@ BRK
 	  host intercepts Alt+T and drives ui/set-scale directly )
 	ui/scale-cycle
 BRK
+
+@on-split ( -> )
+	( split demo, hig.md §10: master catalog + detail editor; the verb
+	  toggles between the gallery form and the split view )
+	.ui-zp/form* LDZ2 ;split-master EQU2 ?&leave-split
+	;split-master .ui-zp/form* STZ2
+	;split-title .ui-zp/title* STZ2
+	;hints-split .ui-zp/hints* STZ2
+	;split-rec ui/split
+JMP2r
+	&leave-split
+	;split-rec LDA2 LDA2 ( the widget the split last focused )
+	;gallery-form .ui-zp/form* STZ2
+	#0000 ;ui/split-rec* STA2
+	;title-str .ui-zp/title* STZ2
+	#0000 .ui-zp/hints* STZ2
+	;w-text ui/focus
+	#03 ui/mark-dirty
+JMP2r
+
+@on-split-back ( -> ) ui/split-back JMP2r
+
+( --- Split Demo Forms: catalog master + editor detail --- )
+
+@split-master
+	01 01 00 14 =hdr-cat 0000 0000 0000
+	07 02 01 12 =val-list 0000 0000 0000
+	00
+
+@split-detail
+	01 01 00 0c =hdr-edit 0000 0000 0000
+	02 02 01 0a =buf-text 0000 0000 0000
+	06 03 01 06 =btn-back =on-split-back 0000 0000
+	00
+
+@split-rec
+	=split-master
+	=split-detail
+	14 ( S: 20-cell master column at the Large tier )
+	00 ( pane: master )
+	=split-title
+
+@hdr-cat "Catalog 00
+@hdr-edit "Editor 00
+@split-title "Catalog 00
+@hints-split "Tab 20 "cycle 2c 20 "Enter 20 "open 00
+@btn-back "Done 00
 
 ( --- 7-Widget Showcase Descriptor Table --- )
 ( 12-byte descriptors: type row col width val* sub* key* pad )
@@ -282,6 +334,7 @@ BRK
 @cat-main _{ =dict/main
 	02 "d =on-save =dict/dump
 	02 "r =on-reset =dict/reset
+	02 "s =on-split =dict/split
 	02 "q =on-quit =dict/quit
 	02 "t =on-zoom =dict/zoom
 	}
@@ -290,6 +343,7 @@ BRK
 @dict/main "Main 00
 	&dump "Dump 20 "KV 00
 	&reset "Reset 00
+	&split "Split 00
 	&zoom "Zoom 00
 	&quit "Quit 00
 

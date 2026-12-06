@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementation)
-* **Scope:** The `lib/ui/` zero-allocation, declarative widget toolkit for Uxntal ROMs — module organization, the three-step HIG font zoom, grid-form layout, the event contract, and per-widget contracts. It **implements** the HIG, it never redefines it: viewport tiers follow `hig.md` §2/§3.4, the palette follows HIG §3, font cuts follow HIG §4.2 (`fonts.md`), and the interaction grammar follows `app.md` §4. Apps vendor the toolkit pinned per `utility.md` §6.6.
+* **Scope:** The `lib/ui/` zero-allocation, declarative widget toolkit for Uxntal ROMs — module organization, the three-step HIG font zoom, grid-form layout, the event contract, and per-widget contracts. It **implements** the HIG, it never redefines it: viewport tiers follow `hig.md` §2, the palette follows HIG §3, font cuts follow HIG §4.2 (`fonts.md`), and the interaction grammar follows `app.md` §4. Apps vendor the toolkit pinned per `utility.md` §6.6.
 
 ---
 
@@ -17,7 +17,7 @@ The toolkit serves the platform's primary constraints — a 64 KB ROM address sp
 
 ### 1.1 Relationship to `lib/ui.tal` and the HIG
 
-The toolkit is the module organization the former single-file `lib/ui.tal` grew into; the monolith was split verbatim into `lib/ui/` and removed (no compatibility shim — repo rule: no legacy paths). `apps/ui-gallery` is the showcase ROM and `lib/ui-layout.test.tal`, `lib/ui-text.test.tal`, `lib/ui-bisect.test.tal` are the invariant tests. Assembly uses the vendored Drifblim fork under plain `make` (`app.md` §8) — never a build-time flattener or Node tooling.
+The toolkit is the module organization the former single-file `lib/ui.tal` grew into; the monolith was split verbatim into `lib/ui/` and removed (no compatibility shim — repo rule: no legacy paths). `apps/ui-gallery` is the showcase ROM and `lib/ui-layout.test.tal`, `lib/ui-text.test.tal`, `lib/ui-bisect.test.tal`, `lib/ui-split.test.tal` are the invariant tests. Assembly uses the vendored Drifblim fork under plain `make` (`app.md` §8) — never a build-time flattener or Node tooling.
 
 ---
 
@@ -40,10 +40,12 @@ lib/ui/
 ├── number.tal        (Clamped integer stepper with scratch entry)
 ├── button.tal        (Action trigger: rounded outline, solid ink when focused)
 ├── list.tal          (Item selector with sibling-band pagination clamp, warning badges)
+├── split.tal         (Master-detail container: split record, pane regions, Esc/back,
+│                      wide divider, pane-routed hit-testing — hig.md §2 tier table, §5 Esc semantics)
 └── all.tal           (Module bundle: core, draw, font, and all widgets)
 ```
 
-**Planned modules** (not yet built — tracked as future scope, §10): `box-split.tal` (master-detail container), `topbar.tal`/`softkeys.tal` (chrome beyond the built-in title/hint rows), `slip.tal` (modal overlay), `segmented.tal`, `gauge.tal`, and the picker's modal dropdown.
+Remaining planned modules (not yet built — tracked as future scope, §10): `topbar.tal`/`softkeys.tal` (chrome beyond the built-in title/hint rows), `slip.tal` (modal overlay), `segmented.tal`, `gauge.tal`, and the picker's modal dropdown.
 
 ### Inclusion Rules
 
@@ -66,7 +68,35 @@ All widget measurements are derived from the active HIG font-zoom step so layout
 
 ### 3.2 Layout Model
 
-The toolkit lays out **single-column grid forms**: one descriptor table, one widget per row band, full viewport width (fitted, never clipped past the right edge). Master-detail splits, multi-column rows, and the Compact/Wide mode switch are the planned `box-split.tal` scope (§10); today a ROM that wants a split ships two descriptor tables and swaps them, as the gallery does.
+The toolkit lays out **single-column grid forms**: one descriptor table, one widget per row band, full viewport width (fitted, never clipped past the right edge). ROMs that need master-detail navigation register a split record (§3.3); at the Wide tier both panes lay out side by side with a hairline divider, below it the panes stack as single-pane navigation with an automatic `< Back` title.
+
+### 3.3 Split Container (`lib/ui/split.tal`)
+
+A ROM registers a **split record** in its own RAM — an 8-byte table the application fills, never the toolkit:
+
+```text
++00 master*  2B  master pane descriptor table
++02 detail*  2B  detail pane descriptor table
++04 S        1B  split column (master pane width in cells at the Wide tier)
++05 pane     1B  active pane in Compact mode: 00 master, 01 detail
++06 title*   2B  compact detail title (0000 renders "< Back")
+```
+
+Registration and navigation:
+
+* `ui/split ( rec* -> )` — register the record and focus the master pane's first focusable widget; re-derives `form*` for the current tier.
+* `ui/split-open` / `ui/split-back` — compact: swap `form*` to the other pane and focus its first widget; wide: move focus only, both panes stay visible.
+* `ui/split-esc` — Esc routes here from `ui/on-key` (§6.2): back out of a compact detail pane, or from the wide detail pane's focus; otherwise the key bubbles to the ROM.
+* `ui/split-reflow ( -> )` — re-derives `form*` from the active tier; `ui/calc-viewport` calls it on every viewport or scale change, so a live tier switch re-flows the split (HIG §2 Large tier).
+* `ui/split-backtitle ( -- flag )` — compact detail only: composes the automatic `< <title>` string into an internal buffer and draws it above the pane (`< Back` when the record has no title).
+
+**Pane regions** drive layout and input. `ui/split-reg-master` / `ui/split-reg-detail` ( `-- table*` ) set the active region — the region origin (`ui/reg-x*`) and column count (`ui/reg-cols`) — to columns `0..S-1` / `S..end` and return the pane's table; `ui/reg-full` restores the whole-viewport default that single-form ROMs get implicitly. At the Wide tier `ui/split-divider` draws the vertical hairline at the pane boundary, and `ui/split-hit-reg` routes a tap by pointer x against that boundary. `ui/in-detail` and `ui/reg-for-focus` keep the focus ring and single-widget redraws pane-correct.
+
+The **unified focus ring**: at the Wide tier `ui/focus-next`/`ui/focus-prev` walk the master table then the detail table (via `ui/focus-tables`) as one ring, wrapping at the end; below the Wide tier each pane walks itself. The sibling-band clamp (§7.10) always bounds the list inside its own region.
+
+Single-form ROMs are unaffected: with no registered record every region helper defaults to the full viewport, hit-testing and redraws behave exactly as before.
+
+Host wiring (`apps/ui-gallery/ui-gallery.tal`): fill the record, call `ui/split` when the ROM wants the split view and park `form*` back with the gallery form (clearing the record pointer) when it leaves; keep `ui/calc-viewport` free to reflow on tier changes.
 
 ---
 
@@ -264,7 +294,7 @@ A single-form utility linking the full bundle spends well under 4 KB of ROM on t
 
 Tracked future scope, in dependency order:
 
-1. **`box-split.tal`** — master-detail container for the HIG Large tier; Compact stacks panes, Wide splits them; `Esc`/`< Back` navigation per HIG §3.4.
+1. **`topbar.tal` / `softkeys.tal`** — chrome beyond the built-in title/hint rows: function/softkey strip docking bottom (compact) or right edge (wide); the compact split's automatic `< Back` title ships with the split container today (§3.3).
 2. **`topbar.tal` / `softkeys.tal`** — chrome beyond the built-in title/hint rows: automatic `< Back` in compact detail mode, function/softkey strip docking bottom (compact) or right edge (wide).
 3. **`slip.tal`** — modal overlay card with background repaint on dismiss; the picker's dropdown and form-level dialogs build on it.
 4. **`segmented.tal` / `gauge.tal`** — horizontal pushbutton strip and progress/signal/battery bar.
