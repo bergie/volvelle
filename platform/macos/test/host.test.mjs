@@ -247,6 +247,53 @@ if (existsSync(stateFile)) {
 
 rmSync(scratch, { recursive: true, force: true })
 
+// ---- sys/ policy gating (launcher.md §12): system ROMs see the full
+// shared tree; app ROMs see a per-ROM view of granted entries only, and
+// writes through the view's control-file symlinks land in the shared tree
+{
+	const gateDir = join(scratch, 'gated')
+	mkdirSync(join(gateDir, 'apps', 'notes'), { recursive: true })
+	mkdirSync(join(gateDir, 'apps', 'hello'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/launcher.rom'), join(gateDir, 'launcher.rom'))
+	copyFileSync(join(platformDir, 'build/args.rom'), join(gateDir, 'apps', 'notes', 'notes.rom'))
+	copyFileSync(join(platformDir, 'build/hello.rom'), join(gateDir, 'apps', 'hello', 'hello.rom'))
+	writeFileSync(join(gateDir, 'launch'), 'notes')
+	const genv = { ...process.env, HOME: gateDir }
+	// session-scoped observation: the context views are removed at ROM
+	// teardown (CE10), so the checks run while the host is alive
+	await new Promise((resolve) => {
+		const p = spawn(host, ['--renderer', 'dummy', '--restarts', '-1', '--status', 'none',
+			'--launcher', 'launcher.rom', '--apps', 'apps', '--shell'],
+			{ cwd: gateDir, env: genv, stdio: ['ignore', 'ignore', 'ignore'] })
+		setTimeout(() => {
+			// the launcher (system ROM) keeps the full shared tree
+			check('launcher retains the full shared tree',
+				existsSync(join(gateDir, 'sys', 'clock')) && existsSync(join(gateDir, 'sys', 'rns')))
+			// the app view: granted control files + ui, everything else absent
+			check('app view grants the control channels',
+				existsSync(join(gateDir, 'apps', 'notes', 'sys', 'plumb')) &&
+				existsSync(join(gateDir, 'apps', 'notes', 'sys', 'buzz')) &&
+				existsSync(join(gateDir, 'apps', 'notes', 'sys', 'ui')))
+			check('app view withholds system state',
+				!existsSync(join(gateDir, 'apps', 'notes', 'sys', 'clock')) &&
+				!existsSync(join(gateDir, 'apps', 'notes', 'sys', 'factotum')) &&
+				!existsSync(join(gateDir, 'apps', 'notes', 'sys', 'rns')))
+			// first-party app: capability-gated context views in its own tree
+			check('first-party app mounts context views per grants',
+				existsSync(join(gateDir, 'apps', 'notes', 'sys', 'context', 'focus')))
+			// an unsigned app mounts nothing
+			check('unsigned app mounts no context views',
+				!existsSync(join(gateDir, 'apps', 'hello', 'sys', 'context', 'focus')))
+			// a write through the view lands in the shared tree (host-consumed)
+			writeFileSync(join(gateDir, 'apps', 'notes', 'sys', 'plumb'), 'to: notes\n')
+			check('control writes through the view reach the shared tree',
+				readFileSync(join(gateDir, 'sys', 'plumb'), 'utf8').includes('to: notes'))
+			p.kill('SIGKILL')
+			resolve()
+		}, 8000)
+	})
+}
+
 rmSync(scratch, { recursive: true, force: true })
 
 console.log(failures === 0 ? '\nall host tests passed' : `\n${failures} test(s) failed`)
