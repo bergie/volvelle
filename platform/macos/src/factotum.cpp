@@ -38,6 +38,49 @@ namespace {
 /* ------------------------------------------------------------------ */
 /* Session model (factotum-like.md §3)                                */
 
+/* Host-facing key derivation — the same master/store scheme the
+   ROM-facing aead proto uses, callable without a service handle so
+   host modules (the context engine, §4.1) seal their own stores. */
+bool
+hostMasterKey(const std::string &dataRoot, uint8_t out[32])
+{
+	std::string dir = dataRoot + "/sys/factotum";
+	std::string path = dir + "/master.key";
+	FILE *f = fopen(path.c_str(), "rb");
+	if(f) {
+		size_t n = fread(out, 1, 32, f);
+		fclose(f);
+		if(n == 32) return true;
+	}
+	/* the chain: hosts always have <root>/sys, but standalone users of
+	   the seal API (tests, fresh data roots) may not */
+	mkdir(dataRoot.c_str(), 0755);
+	mkdir((dataRoot + "/sys").c_str(), 0755);
+	mkdir(dir.c_str(), 0755);
+	uint8_t fresh[32];
+	RNG.rand(fresh, sizeof fresh);
+	f = fopen(path.c_str(), "wb");
+	if(!f) return false;
+	fwrite(fresh, 1, 32, f);
+	fclose(f);
+	chmod(path.c_str(), 0600);
+	std::memcpy(out, fresh, 32);
+	for(int i = 0; i < 32; i++) fresh[i] = 0;
+	return true;
+}
+
+bool
+hostStoreKey(const std::string &dataRoot, const std::string &store, uint8_t out[32])
+{
+	uint8_t mk[32];
+	if(!hostMasterKey(dataRoot, mk)) return false;
+	HKDF<SHA256> hkdf;
+	hkdf.setKey(mk, 32, store.data(), store.size());
+	hkdf.extract(out, 32, "volvelle/aead/v1", 16);
+	for(int i = 0; i < 32; i++) mk[i] = 0;
+	return true;
+}
+
 enum SessionState {
 	S_INIT = 0,
 	S_STARTED,
@@ -357,39 +400,12 @@ private:
 
 	/* the aead master key: 32 bytes at sys/factotum/master.key, created
 	   on first use (CryptoLib RNG) */
-	bool masterKey(uint8_t out[32])
-	{
-		std::string dir = _dataRoot + "/sys/factotum";
-		std::string path = dir + "/master.key";
-		FILE *f = fopen(path.c_str(), "rb");
-		if(f) {
-			size_t n = fread(out, 1, 32, f);
-			fclose(f);
-			if(n == 32) return true;
-		}
-		mkdir(dir.c_str(), 0755);
-		uint8_t fresh[32];
-		RNG.rand(fresh, sizeof fresh);
-		f = fopen(path.c_str(), "wb");
-		if(!f) return false;
-		fwrite(fresh, 1, 32, f);
-		fclose(f);
-		chmod(path.c_str(), 0600);
-		std::memcpy(out, fresh, 32);
-		for(int i = 0; i < 32; i++) fresh[i] = 0;
-		return true;
-	}
+	bool masterKey(uint8_t out[32]) { return hostMasterKey(_dataRoot, out); }
 
 	/* per-store key: HKDF-SHA256(master, salt=store name, info) */
 	bool storeKey(const std::string &store, uint8_t out[32])
 	{
-		uint8_t mk[32];
-		if(!masterKey(mk)) return false;
-		HKDF<SHA256> hkdf;
-		hkdf.setKey(mk, 32, store.data(), store.size());
-		hkdf.extract(out, 32, "volvelle/aead/v1", 16);
-		for(int i = 0; i < 32; i++) mk[i] = 0;
-		return true;
+		return hostStoreKey(_dataRoot, store, out);
 	}
 
 	/* the dacar namespace salt: SHA-256 of the identity public key.
@@ -731,82 +747,34 @@ private:
 		/* blob: magic "VLT1" | suite 0x01 (AES-256-GCM) | store-len u8 |
 		   store | ad-len u16 BE | ad | nonce(12) | ciphertext+tag(16) */
 		if(s->role == "encrypt") {
-			uint8_t key[32];
-			if(!storeKey(st->second, key)) { fail(s, "state"); return; }
-			uint8_t nonce[12];
-			RNG.rand(nonce, sizeof nonce);
-			std::vector<uint8_t> header;
-			header.push_back('V'); header.push_back('L'); header.push_back('T'); header.push_back('1');
-			header.push_back(0x01);
-			header.push_back((uint8_t)st->second.size());
-			header.insert(header.end(), st->second.begin(), st->second.end());
-			header.push_back((uint8_t)(ad.size() >> 8));
-			header.push_back((uint8_t)(ad.size() & 0xff));
-			header.insert(header.end(), ad.begin(), ad.end());
-			GCM<AES256> gcm;
-			gcm.setKey(key, 32);
-			gcm.setIV(nonce, sizeof nonce);
-			gcm.addAuthData(header.data(), header.size());
-			std::vector<uint8_t> ct(input.size());
-			gcm.encrypt(ct.data(), input.data(), input.size());
-			uint8_t tag[16];
-			gcm.computeTag(tag, sizeof tag);
-			s->output = header;
-			s->output.insert(s->output.end(), nonce, nonce + sizeof nonce);
-			s->output.insert(s->output.end(), ct.begin(), ct.end());
-			s->output.insert(s->output.end(), tag, tag + sizeof tag);
-			for(int i = 0; i < 32; i++) key[i] = 0;
+			uint8_t *blob = NULL;
+			size_t bn = 0;
+			if(!factotum_aead_seal(_dataRoot.c_str(), st->second.c_str(),
+			    ad.empty() ? NULL : ad.data(), ad.size(), input.data(), input.size(),
+			    &blob, &bn)) {
+				fail(s, "state");
+				return;
+			}
+			s->output.assign(blob, blob + bn);
+			free(blob);
 			okStatus(s);
 			return;
 		}
-		/* decrypt */
-		if(input.size() < 4 + 1 + 1 + 2 + 12 + 16 ||
-		    std::memcmp(input.data(), "VLT1", 4) != 0 ||
-		    input[4] != 0x01) {
-			fail(s, "decrypt-failed");
-			return;
+		/* decrypt: the declared store must match the requested key, and
+		   the caller's context must match the AD bound at encrypt time */
+		{
+			uint8_t *pt = NULL;
+			size_t pn = 0;
+			if(!factotum_aead_open(_dataRoot.c_str(), st->second.c_str(),
+			    ad.empty() ? NULL : ad.data(), ad.size(), input.data(), input.size(),
+			    &pt, &pn)) {
+				fail(s, "decrypt-failed");
+				return;
+			}
+			s->output.assign(pt, pt + pn);
+			free(pt);
+			okStatus(s);
 		}
-		size_t o = 5;
-		uint8_t storeLen = input[o++];
-		if(o + storeLen + 2 > input.size()) { fail(s, "decrypt-failed"); return; }
-		std::string blobStore((const char *)&input[o], storeLen);
-		o += storeLen;
-		if(blobStore != st->second) {
-			/* the declared store must match the requested key */
-			fail(s, "decrypt-failed");
-			return;
-		}
-		uint16_t adLen = (uint16_t)((input[o] << 8) | input[o + 1]);
-		o += 2;
-		if(o + adLen + 12 + 16 > input.size()) { fail(s, "decrypt-failed"); return; }
-		/* the caller's context must match the AD bound at encrypt time */
-		if(ad.size() != adLen ||
-		    (adLen && std::memcmp(ad.data(), &input[o], adLen) != 0)) {
-			fail(s, "decrypt-failed");
-			return;
-		}
-		std::vector<uint8_t> header(input.begin(), input.begin() + o + adLen);
-		const uint8_t *nonce = &input[o + adLen];
-		size_t ctLen = input.size() - (o + adLen) - 12 - 16;
-		const uint8_t *ct = nonce + 12;
-		const uint8_t *tag = ct + ctLen;
-		uint8_t key[32];
-		if(!storeKey(blobStore, key)) { fail(s, "state"); return; }
-		GCM<AES256> gcm;
-		gcm.setKey(key, 32);
-		gcm.setIV(nonce, 12);
-		gcm.addAuthData(header.data(), header.size());
-		std::vector<uint8_t> pt(ctLen);
-		gcm.decrypt(pt.data(), ct, ctLen);
-		bool okTag = gcm.checkTag(tag, 16);
-		for(int i = 0; i < 32; i++) key[i] = 0;
-		if(!okTag) {
-			zeroize(pt);
-			fail(s, "decrypt-failed");
-			return;
-		}
-		s->output.swap(pt);
-		okStatus(s);
 	}
 };
 
@@ -865,4 +833,102 @@ extern "C" const struct UxnSynthetic *
 factotum_vtable(void)
 {
 	return &theVtable;
+}
+
+/* ---- host-facing at-rest seal/open (factotum-like.md §4.4 aead) --- */
+/* The same VLT1 blob format and per-store key derivation the ROM-facing
+ * proto uses, callable without a service handle: the context engine
+ * (context.md §4.1) persists its store as ciphertext through these.
+ * ad (additional data) is optional; a non-NULL ad must match at open. */
+extern "C" int
+factotum_aead_seal(const char *dataRoot, const char *store,
+    const uint8_t *ad, size_t adn, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn)
+{
+	if(!dataRoot || !store || !in || !out || !outn) return 0;
+	try {
+		uint8_t key[32];
+		if(!hostStoreKey(dataRoot, store, key)) return 0;
+		uint8_t nonce[12];
+		RNG.rand(nonce, sizeof nonce);
+		std::vector<uint8_t> header;
+		header.push_back('V'); header.push_back('L'); header.push_back('T'); header.push_back('1');
+		header.push_back(0x01);
+		header.push_back((uint8_t)strlen(store));
+		header.insert(header.end(), store, store + strlen(store));
+		header.push_back((uint8_t)(adn >> 8));
+		header.push_back((uint8_t)(adn & 0xff));
+		if(adn) header.insert(header.end(), ad, ad + adn);
+		GCM<AES256> gcm;
+		gcm.setKey(key, 32);
+		gcm.setIV(nonce, sizeof nonce);
+		gcm.addAuthData(header.data(), header.size());
+		std::vector<uint8_t> ct(n);
+		gcm.encrypt(ct.data(), in, n);
+		uint8_t tag[16];
+		gcm.computeTag(tag, sizeof tag);
+		std::vector<uint8_t> blob;
+		blob.reserve(header.size() + sizeof nonce + ct.size() + sizeof tag);
+		blob.insert(blob.end(), header.begin(), header.end());
+		blob.insert(blob.end(), nonce, nonce + sizeof nonce);
+		blob.insert(blob.end(), ct.begin(), ct.end());
+		blob.insert(blob.end(), tag, tag + sizeof tag);
+		for(int i = 0; i < 32; i++) key[i] = 0;
+		*out = (uint8_t *)malloc(blob.size());
+		if(!*out) return 0;
+		std::memcpy(*out, blob.data(), blob.size());
+		*outn = blob.size();
+		return 1;
+	} catch(...) {
+		return 0;
+	}
+}
+
+extern "C" int
+factotum_aead_open(const char *dataRoot, const char *store,
+    const uint8_t *ad, size_t adn, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn)
+{
+	if(!dataRoot || !store || !in || !out || !outn) return 0;
+	try {
+		if(n < 4 + 1 + 1 + 2 + 12 + 16 ||
+		    std::memcmp(in, "VLT1", 4) != 0 || in[4] != 0x01)
+			return 0;
+		size_t o = 5;
+		uint8_t storeLen = in[o++];
+		if(o + storeLen + 2 > n) return 0;
+		std::string blobStore((const char *)&in[o], storeLen);
+		o += storeLen;
+		/* the declared store must match the requested key */
+		if(blobStore != store) return 0;
+		uint16_t adLen = (uint16_t)((in[o] << 8) | in[o + 1]);
+		o += 2;
+		if(o + adLen + 12 + 16 > n) return 0;
+		/* the caller's context must match the AD bound at encrypt time */
+		if(adLen != adn || (adLen && std::memcmp(ad, &in[o], adLen) != 0))
+			return 0;
+		std::vector<uint8_t> header(in, in + o + adLen);
+		const uint8_t *nonce = &in[o + adLen];
+		size_t ctLen = n - (o + adLen) - 12 - 16;
+		const uint8_t *ct = nonce + 12;
+		const uint8_t *tag = ct + ctLen;
+		uint8_t key[32];
+		if(!hostStoreKey(dataRoot, blobStore, key)) return 0;
+		GCM<AES256> gcm;
+		gcm.setKey(key, 32);
+		gcm.setIV(nonce, 12);
+		gcm.addAuthData(header.data(), header.size());
+		std::vector<uint8_t> pt(ctLen);
+		gcm.decrypt(pt.data(), ct, ctLen);
+		bool okTag = gcm.checkTag(tag, 16);
+		for(int i = 0; i < 32; i++) key[i] = 0;
+		if(!okTag) return 0;
+		*out = (uint8_t *)malloc(ctLen ? ctLen : 1);
+		if(!*out) return 0;
+		if(ctLen) std::memcpy(*out, pt.data(), ctLen);
+		*outn = ctLen;
+		return 1;
+	} catch(...) {
+		return 0;
+	}
 }

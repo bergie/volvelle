@@ -45,6 +45,18 @@ int factotum_keyring_identity(const char *dataRoot, uint8_t out[64]);
  * that sync the namespace). */
 int factotum_keyring_salt(const char *dataRoot, uint8_t out[32]);
 
+/* Host-facing at-rest seal/open through the aead proto's VLT1 format
+ * (factotum-like.md §4.4; the context engine's §4.1 store). The caller
+ * frees *out. ad is bound as additional data; NULL/0 = none. Returns 1
+ * on success, 0 on failure (open also fails on foreign key, tampered
+ * tag, or store-name mismatch — restore paths treat that as empty). */
+int factotum_aead_seal(const char *dataRoot, const char *store,
+    const uint8_t *ad, size_t adn, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn);
+int factotum_aead_open(const char *dataRoot, const char *store,
+    const uint8_t *ad, size_t adn, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn);
+
 /* The owner Ed25519 seed (32 bytes): the signing half of the identity —
  * mints Dacar/RRCP grants in the self-anchored provisioning model. */
 int factotum_keyring_owner_seed(const char *dataRoot, uint8_t out[32]);
