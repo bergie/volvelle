@@ -56,6 +56,7 @@
 #include "cocoa_bridge.h"
 #include "frame_state.h"
 #include "context.h"
+#include "notify.h"
 #include <mach-o/dyld.h>
 
 #define SHELL_W 320
@@ -1046,10 +1047,15 @@ pump_appearance(void)
 
 /* --- compositing -------------------------------------------------------- */
 
+/* the attention pulse (notifications.md §6): the strip inverts for a
+   few frames when a buzz request fulfills */
+static int attention_frames;
+
 static void
 compose(void)
 {
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
+	int pulse = attention_frames > 0;
 	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
 		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
 			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100], svm_pixels()[0], screen_reqdraw, screen_vector);
@@ -1061,7 +1067,7 @@ compose(void)
 		for(y = 0; y < sh; y++) {
 			uint32_t *dst = comp + (size_t)y * shell_w;
 			const uint32_t *src = svm_pixels() + (size_t)y * sw;
-			for(x = 0; x < sw && x < shell_w; x++) dst[x] = src[x];
+			for(x = 0; x < sw && x < shell_w; x++) dst[x] = pulse ? (src[x] ^ 0x00ffffff) : src[x];
 			for(; x < shell_w; x++) dst[x] = 0xffffffff;
 		}
 	}
@@ -1075,6 +1081,7 @@ compose(void)
 		}
 	}
 	st_dirty = app_dirty = 0;
+	if(pulse) attention_frames--;
 }
 
 /* --- frame callbacks (per instance) ------------------------------------- */
@@ -1739,6 +1746,21 @@ main(int argc, char **argv)
 			if(now - lastContext >= 60) {
 				lastContext = now;
 				context_tick();
+			}
+		}
+		{
+			static time_t lastNotify;
+			const time_t now = time(0);
+			if(now - lastNotify >= 5) {
+				lastNotify = now;
+				notify_stat_update("sys", apps_dir);
+				{
+					/* the attention actuator (notifications.md §6): a ROM's
+					   sys/buzz request fulfills per the global mode; the
+					   macOS actuator is the status-strip visual pulse */
+					int cadence = buzz_consume("sys");
+					if(cadence > 0) attention_frames = notify_pulse_frames(cadence);
+				}
 			}
 		}
 		if(st_dirty || app_dirty) {
