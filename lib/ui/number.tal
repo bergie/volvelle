@@ -4,8 +4,8 @@
 	POP
 	( field: dotted border, mono value, caret when focused )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
-	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	;&w-fit LDA #00 SWP ui/col-px
+	;&vrow LDA #00 SWP ui/row-px #0001 ADD2
+	;&w-fit LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe
@@ -23,8 +23,8 @@
 	draw/text-mono
 	.ui-zp/focus* LDZ2 STH2kr EQU2 #00 EQU ?&done-t-number
 	STH2kr #0002 ADD2 LDA INC #00 SWP ui/col-px
-	;&str-num LDA2 str/len ui/col-px ADD2
-	;&vrow LDA #00 SWP ui/row-px #0004 ADD2 .ui-zp/off-y LDZ2 ADD2
+	;&str-num LDA2 str/len .ui-zp/cell-w LDZ #00 SWP MUL2 ADD2
+	;&vrow LDA #00 SWP ui/row-px #0004 ADD2
 	.ui-zp/widget-h LDZ #06 SUB #00 SWP #01 draw/vline
 	&done-t-number
 	POP2r

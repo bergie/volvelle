@@ -4,8 +4,8 @@
 	POP
 	( selector field: dotted border, value padded one cell )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
-	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	;&w-fit LDA #00 SWP ui/col-px
+	;&vrow LDA #00 SWP ui/row-px #0001 ADD2
+	;&w-fit LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#02
 	draw/dotframe

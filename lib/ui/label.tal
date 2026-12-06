@@ -12,7 +12,7 @@
 	( the rule sits on the row's last pixel: at compact the glyphs fill
 	  the whole cell and a higher line would strike through the text )
 	;&vrow LDA #00 SWP ui/row-px .ui-zp/widget-h LDZ #01 SUB #00 SWP ADD2
-	;&w-fit LDA #00 SWP ui/col-px
+	;&w-fit LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 	#02 draw/hline
 	POP2r
 JMP2r

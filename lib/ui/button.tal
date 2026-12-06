@@ -5,8 +5,8 @@
 	;&fg LDA #00 EQU ?&btn-focus
 	( unfocused: rounded outline + ink label )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
-	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	;&w-fit LDA #00 SWP ui/col-px
+	;&vrow LDA #00 SWP ui/row-px #0001 ADD2
+	;&w-fit LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/frame
@@ -17,8 +17,8 @@ JMP2r
 	&btn-focus
 	( focused: solid rounded ink, light label: hig 2.5 )
 	STH2kr #0002 ADD2 LDA #00 SWP ui/col-px
-	;&vrow LDA #00 SWP ui/row-px #0001 ADD2 .ui-zp/off-y LDZ2 ADD2
-	;&w-fit LDA #00 SWP ui/col-px
+	;&vrow LDA #00 SWP ui/row-px #0001 ADD2
+	;&w-fit LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2
 	.ui-zp/widget-h LDZ #00 SWP #0002 SUB2
 	#01
 	draw/round-px
