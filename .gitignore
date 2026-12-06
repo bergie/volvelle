@@ -28,3 +28,6 @@ platform/macos/volvelle-debug.log
 /build/
 *.rom
 *.rom.sym
+
+# runtime sys/ tree debris from host runs in the source dir
+platform/macos/sys/
