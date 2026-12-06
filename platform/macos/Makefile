@@ -305,7 +305,7 @@ ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
 $(BUILD)/status.rom: ../../apps/status/status.tal ../../fonts/atkinson-mono-8x16.tal ../../lib/theme.tal | $(BIN)
 	$(UXNASM) ../../apps/status/status.tal $@
 
-$(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui.tal ../../lib/theme.tal ../../apps/launcher/lib/apps.tal ../../apps/launcher/lib/meta.tal ../../apps/launcher/lib/str.tal | $(BIN)
+$(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui/all.tal ../../lib/theme.tal ../../apps/launcher/lib/apps.tal ../../apps/launcher/lib/meta.tal ../../apps/launcher/lib/str.tal | $(BIN)
 	$(UXNASM) ../../apps/launcher/launcher.tal $@
 
 app: all $(APP)
