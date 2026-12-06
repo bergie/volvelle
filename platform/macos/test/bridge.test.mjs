@@ -17,8 +17,24 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const platformDir = dirname(here)
-const app = join(platformDir, 'build/Volvelle.app')
+const buildApp = join(platformDir, 'build/Volvelle.app')
 const host = join(platformDir, 'build/bin/volvelle-host')
+
+// URL routing is process-global: LaunchServices delivers volvelle:// to
+// the registered default handler (the installed Volvelle.app — same
+// bundle id), so a test driving its own build/Volvelle.app copy would
+// watch the URL land in a foreign data root. The test therefore runs a
+// private bundle copy with its own bundle id: its scheme claim is the
+// only registered volvelle:// handler for the duration.
+const testApp = join(platformDir, 'build/t/bridge-app/Volvelle.app')
+rmSync(join(platformDir, 'build/t/bridge-app'), { recursive: true, force: true })
+mkdirSync(join(platformDir, 'build/t/bridge-app'), { recursive: true })
+execSync(`cp -R '${buildApp}' '${testApp}'`)
+execSync(`plutil -replace CFBundleIdentifier -string org.volvelle.test-shell '${testApp}/Contents/Info.plist'`)
+execSync(`codesign --force --deep --sign - '${testApp}' 2>/dev/null || true`)
+
+// the bundle-structure checks target the test copy (same contents, own id)
+const app = testApp
 
 let failures = 0
 function check(name, cond) {
@@ -37,7 +53,7 @@ check('bundle registers the rom UTI', bundleXml.includes('org.volvelle.uxn-rom')
 check('bundle ships the system ROMs', existsSync(join(app, 'Contents/Resources/roms/status.rom')) &&
 	existsSync(join(app, 'Contents/Resources/roms/launcher.rom')))
 const codesign = spawnSync('codesign', ['-dv', app], { encoding: 'utf8' })
-check('bundle is signed (ad-hoc)', codesign.status === 0 && /Identifier=org.volvelle.Shell/.test(codesign.stderr + codesign.stdout))
+check('bundle is signed (ad-hoc)', codesign.status === 0 && /Identifier=org\.volvelle\.test-shell/.test(codesign.stderr + codesign.stdout))
 check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/Resources/Volvelle.icns')))
 // the icon honors ~/.theme when present, else the HIG built-ins: run the
 // generator with a temp theme and compare paper/ink colors in the BMPs
@@ -128,16 +144,26 @@ try {
 	rmSync(root, { recursive: true, force: true })
 	mkdirSync(join(root, 'apps'), { recursive: true })
 	copyFileSync(join(platformDir, 'build/hello.rom'), join(root, 'apps/hello.rom'))
+	// URL routing is process-global: Launch Services delivers a volvelle://
+	// open to WHICHEVER running instance it picks, so the test must be the
+	// only Volvelle on the machine or the URL lands in a foreign data root
+	spawnSync('pkill', ['-x', 'Volvelle'], { encoding: 'utf8' })
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500)
 	// launch the bundle: stays hidden and in the background (accessory
 	// activation policy + open -g, so no window ever comes forward in the
 	// GUI session)
-	const launch = spawnSync('open', ['-g', '-n', '-a', app, '--args',
+	// capture the host's stderr so the deep-link check can distinguish "the
+	// GetURL event never reached the host" (LS routing) from "the event
+	// arrived but the open request never published" (host-side drain)
+	const hostErr = join(root, 'host.err')
+	const launch = spawnSync('open', ['-g', '-n', '-a', testApp, '--stdout', join(root, 'host.out'),
+		'--stderr', hostErr, '--args',
 		'--renderer', 'sdl', '--hidden', '--no-rns', '--shell', '--data-root', root], { encoding: 'utf8' })
 	check('bundle launched via open', launch.status === 0)
 	// wait for the host process to be up
 	let up = false
 	for (let i = 0; i < 40 && !up; i++) {
-		const ps = spawnSync('pgrep', ['-f', 'Volvelle.app.*volvelle-host'], { encoding: 'utf8' })
+		const ps = spawnSync('pgrep', ['-f', 'bridge-data-root'], { encoding: 'utf8' })
 		up = ps.status === 0
 		if (!up) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
 	}
@@ -146,13 +172,15 @@ try {
 		// the scheme claim (LSSetDefaultHandlerForURLScheme) registers during
 		// this launch itself; give the Launch Services database a moment to
 		// propagate before routing a URL
-		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500)
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4500)
 		// deep link: percent-encoded value lands as a key: value open request.
-		// NOTE: open -b with a URL silently fails to dispatch; the bare scheme
-		// form routes through the LS default handler (claimed at first launch)
+		// Driven as a direct Apple event (kAEGetURL) to the test bundle —
+		// `open volvelle://...` routes through the LaunchServices default
+		// handler, whose resolution races with the user's own registrations
 		let logged = false, launched = false
 		for (let attempt = 0; attempt < 4; attempt++) {
-			spawnSync('open', ['-g', 'volvelle://hello/open?path=notes%2Ftodo.md'], { encoding: 'utf8' })
+			spawnSync('osascript', ['-e',
+				'tell application id "org.volvelle.test-shell" to open location "volvelle://hello/open?path=notes%2Ftodo.md"'], { encoding: 'utf8' })
 			for (let i = 0; i < 60 && !(logged && launched); i++) {
 				try {
 					logged ||= existsSync(join(root, 'apps/hello/open.log')) && readFileSync(join(root, 'apps/hello/open.log'), 'utf8') === 'path: notes/todo.md\n'
@@ -164,10 +192,17 @@ try {
 		}
 		check('deep link translated into the open request', logged)
 		check('deep link target booted (app ran, marker in its root)', launched)
+		if (!(logged && launched)) {
+			// diagnostics: the captured stderr distinguishes "the GetURL event
+			// never reached the host" (LS routing) from "the event arrived but
+			// the open request never published" (host-side drain)
+			const hostErrText = existsSync(hostErr) ? readFileSync(hostErr, 'utf8') : ''
+			console.log(`deep-link diagnostics: GetURL event seen: ${hostErrText.includes('[url] GetURL event received')}`)
+		}
 		check('ctx published for the app', readFileSync(join(root, 'status.txt'), 'utf8') === 'ctx:hello\n')
 		// .rom document open through Launch Services
 		rmSync(join(root, 'apps/hello/launched.txt'), { force: true })
-		spawnSync('open', ['-a', app, join(root, 'apps/hello.rom')], { encoding: 'utf8' })
+		spawnSync('open', ['-a', testApp, join(root, 'apps/hello.rom')], { encoding: 'utf8' })
 		let docOpen = false
 		for (let i = 0; i < 40 && !docOpen; i++) {
 			docOpen = existsSync(join(root, 'apps/hello/launched.txt'))
@@ -186,7 +221,7 @@ try {
 		rmSync(join(root, 'apps/hello/launched.txt'), { force: true })
 		rmSync(join(root, 'status.txt'), { force: true }) /* fresh readiness signal */
 		rmSync(join(root, 'volvelle-debug.log'), { force: true })
-		const relaunch = spawnSync('open', ['-n', '-a', app, '--args',
+		const relaunch = spawnSync('open', ['-n', '-a', testApp, '--args',
 			'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell', '--data-root', root], { encoding: 'utf8' })
 		check('bundle relaunched for install test', relaunch.status === 0)
 		let ready = false
@@ -200,12 +235,12 @@ try {
 			/* deliver the document AT launch: open -n with the file as an
 			   argument means the fresh instance handles it from its very first
 			   loop iteration — no reuse race with the running shell */
-			spawnSync('pkill', ['-f', 'Volvelle.app.*volvelle-host'])
+			spawnSync('pkill', ['-f', 'bridge-data-root'])
 			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800)
 			/* the doc goes BEFORE --args so Launch Services delivers it as an
 			   Apple event at launch (the double-click path), while --args
 			   still carries the host configuration */
-			spawnSync('open', ['-n', '-a', app, join(extDir, 'world.rom'), '--args',
+			spawnSync('open', ['-n', '-a', testApp, join(extDir, 'world.rom'), '--args',
 				'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell',
 				'--data-root', root], { encoding: 'utf8' })
 			for (let j = 0; j < 60 && !(installed && worldRan); j++) {
@@ -220,9 +255,9 @@ try {
 	// cleanup: kill any instance the test launched (retry — pkill can race
 	// a just-spawned child)
 	for (let i = 0; i < 5; i++) {
-		spawnSync('pkill', ['-f', 'Volvelle.app.*volvelle-host'])
+		spawnSync('pkill', ['-f', 'bridge-data-root'])
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400)
-		const ps = spawnSync('pgrep', ['-f', 'Volvelle.app.*volvelle-host'], { encoding: 'utf8' })
+		const ps = spawnSync('pgrep', ['-f', 'bridge-data-root'], { encoding: 'utf8' })
 		if (ps.status !== 0) break
 	}
 }
