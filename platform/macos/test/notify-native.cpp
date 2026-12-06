@@ -122,7 +122,8 @@ test_stat(void)
 		closedir(d);
 		assert(moved);
 	}
-	assert(notify_stat_update("statroot/sys", "statroot/apps") == 3);
+	int got = notify_stat_update("statroot/sys", "statroot/apps");
+	assert(got == 3);
 	std::string stat = read_file("statroot/sys/notify/stat");
 	assert(stat.find("unread: 3\n") == 0);
 	printf("ok - unread stat\n");
