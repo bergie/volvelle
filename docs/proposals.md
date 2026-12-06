@@ -98,7 +98,7 @@ Motivation: the platform's cross-platform guarantees are currently paid for in p
 * **uxnasm is vendored twice** — `platform/web/vendor/uxnasm/uxnasm.c` (compiled to WASM through an emscripten step for `tools/assemble.mjs`) and `platform/macos/vendor/uxnasm/uxnasm.c` (needs `-fno-strict-aliasing`, per the macOS Makefile comment). Two build paths, one known UB, zero shared tests.
 * **Device semantics are tested per platform** — `file-device.js`'s semantics (directory listing format, right-aligned hex stat, append, sandbox escape rules) live in JS tests today; macOS must re-test the same behavior in C once its File device exists.
 
-The principle behind this proposal is the one Volvelle already stands on: a Volvelle host is a Varvara VM plus storage plus transports (`utility.md` §7.1) — so anything expressible as a ROM runs identically on every host. The pi-uxn precedent proves the pattern in practice: its assembler frontend is a wrapper around a vendored `drifblim.rom`, not a ported `uxnasm`. Three host tools follow from it:
+The principle behind this proposal is the one Volvelle already stands on: a Volvelle host is a Varvara VM plus storage plus transports (`utility.md` §7.1) — so anything expressible as a ROM runs identically on every host. That principle now doubles as the platform's tooling rule (`file_formats.md` §6.3, `app.md` §8): headless stdin/stdout ROM tools are the preferred replacement for per-platform Node build scripts (`generate-pwa.mjs`, `generate-android.mjs`, `assemble.mjs`, `gen-icon.mjs`), which exist today only where no ROM tool has been built yet. The pi-uxn precedent proves the pattern in practice: its assembler frontend is a wrapper around a vendored `drifblim.rom`, not a ported `uxnasm`. Three host tools follow from it:
 
 ### 5.1 In-ROM metadata library (`lib/meta.tal`)
 
@@ -209,3 +209,17 @@ Motivation: Potato's menu-bar clock is itself an affordance — tapping it opens
 Proposed behavior: a pointer tap (or focused-pager activation) inside the `HH:MM` zone plumbs **today's date to the calendar viewer ROM**, expressed as an ordinary plumb message with a `date:` key (`to: cal`, `date: YYYY-MM-DD` in RFC 5545 terms, per the `pim.md` §4 file contract). No new device, no new routing table entry — the tap is just the launcher's §5.3 `#f1`-class dispatch, and the ROM-side contract is exactly `launcher.md` §2.8's `open` file with one more declared key. Until a calendar viewer exists the zone stays inert; adoption of this proposal is coupled to speccing `cal` there.
 
 Scope guard: the *contents* of the status strip stay non-interactive (§6.1's calm-instrumentation rule) — this proposal activates exactly one zone and says nothing about the `NET`/`SPL`/`BAT` zones becoming tap targets.
+
+## P10 — FBP DSL compiler tooling (`fbpc.rom`)
+
+*Owning specifications: `file_formats.md` §4.4/§5 (the `.fbp` DSL and binary counterparts), `utility.md` §7.15 (format choice). Status: proposed, unimplemented — the `.fbp` DSL itself is already the recommended canonical graph representation in `file_formats.md`; what is missing is the tooling that makes bundles executable from it.*
+
+Motivation: `file_formats.md` §4.4 pins the `.fbp` text DSL as the canonical, human-editable graph representation — the same plain-text source-of-truth discipline every other canonical format follows — but no compiler exists yet, so bundles today ship graph JSON (`components.md`) and the DSL has no runtime path. Without the tool, the canonical format is aspirational; with it, graphs gain the same property as every other Volvelle source: a diffable, `edit.rom`-editable text file from which the binary artifact deterministically regenerates (§7 conformance rule 2).
+
+Proposed tooling:
+
+* **`fbpc.rom`** — headless Console-driven compiler ROM (pi-uxn / P5 `meta.rom` pattern): reads a `.fbp` file via the File device, validates it against the §4.4 grammar and the audited component set (`components.md` port types), and emits the flat binary topology (`.fbp.bin`, or the MicroFlo command stream for firmware targets) on stdout or via File write. Errors reference line numbers in the source.
+* **Host build integration** — each platform's bundle build/assemblage step (`platform_*.md`) compiles `graph.fbp` → `graph.fbp.bin` ahead-of-time, exactly as `uxnasm` compiles `.tal` → `.rom`; the on-device transient compile path (§4.4) stays a fallback for RRCP-delivered source bundles.
+* **Round-trip test** — the device conformance corpus (P5 §5.3) pins a `.fbp` → `.fbp.bin` golden set so every host's compiled output is byte-identical.
+
+Scope guard: this proposal does not extend the §4.4 grammar (no subgraphs, no visual-coordinate sidecars — those stay out per the §4.4 invariants); it only builds the compiler that makes the existing grammar executable.
