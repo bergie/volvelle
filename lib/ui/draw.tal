@@ -5,14 +5,14 @@
 ( --- Low-Level Drawing, Math & String Helpers --- )
 
 @draw/fill-cell ( col row rows cols color -> )
-	( paints row-count cells of 16px, cols cells of 8px, using
+	( paints row-count cells of the cell size, cols cells wide, using
 	  the solid tile in the font atlas batched via Screen/auto )
 	;&color-fill-cell STA
 	( w = cols * cell-w; y/x = row/col through the cell metrics )
 	#00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 ;&w-fill-cell STA2
 	;&rows-fill-cell STA
 	#00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/off-y LDZ2 ADD2 ;&y-fill-cell STA2
-	#00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 .ui-zp/off-x LDZ2 ADD2 ;&x-fill-cell STA2
+	#00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 ;ui/reg-x* LDA2 ADD2 ;&x-fill-cell STA2
 
 	;font-atlas #05f0 ADD2 .Screen/addr DEO2 ( solid tile )
 	;&rows-fill-cell LDA .ui-zp/cell-h LDZ #03 SFT MUL ;&strips-fill-cell STA

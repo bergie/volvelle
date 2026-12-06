@@ -11,6 +11,7 @@
 	.ui-zp/title* STZ2
 	.ui-zp/form* STZ2
 	#0000 .ui-zp/scroll-y STZ2
+	#0000 ;ui/split-rec* STA2
 	#00 .ui-zp/ctx-open STZ
 	#00 .ui-zp/toast-ttl STZ
 	( standard scale first: it derives the cell metrics and viewport;
@@ -28,6 +29,20 @@ JMP2r
 	.Screen/height DEI2 DUP2 STH2
 	.ui-zp/cell-h LDZ #00 SWP ui/div16
 	STH2r SWP2 .ui-zp/cell-h LDZ #00 SWP MUL2 SUB2 #01 SFT2 .ui-zp/off-y STZ2
+	( HIG Large tier drives split layout: wide when width >= 800 and
+	  height >= 600 — hig.md section 2.1, the normative tier test )
+	.Screen/width DEI2 #0320 LTH2 ?&tier-narrow
+	.Screen/height DEI2 #0258 LTH2 ?&tier-narrow
+	#01 ;ui/is-wide STA
+	!&tier-done
+	&tier-narrow
+	#00 ;ui/is-wide STA
+	&tier-done
+	( pane regions default to the full viewport: single-form ROMs are
+	  unaffected; split walks re-set them per pane — ui/split.tal )
+	.ui-zp/off-x LDZ2 ;ui/reg-x* STZ2
+	.Screen/width DEI2 ui/cols-of NIP ;ui/reg-cols STZ
+	ui/split-reflow
 JMP2r
 
 @ui/focus ( widget* -> )
@@ -122,6 +137,8 @@ JMP2r
 
 	( the top strip belongs to status.rom in the dual-vm host; a ROM that )
 	( owns its own full canvas renders a title bar only when a title is set )
+	( a compact split's detail pane draws an automatic back title instead )
+	ui/split-backtitle ?&no-top
 	.ui-zp/title* LDZ2 #0000 EQU2 ?&no-top
 	( title: ink text on paper — hig §2.5 forbids inverted title bars )
 	.ui-zp/title* LDZ2 #01 #00 .Screen/width DEI2 ui/cols-of NIP #02 SUB #01 draw/text-clip
@@ -145,18 +162,32 @@ JMP2r
 JMP2r
 
 @ui/draw-widgets ( -> )
+	;ui/split-rec* LDA2 #0000 EQU2 ?&dw-one
+	;ui/is-wide LDA #00 EQU ?&dw-one
+	( wide split: master region, hairline divider, detail region —
+	  each walk gets its own pane region, hig.md section 3.4 )
+	ui/split-reg-master ui/draw-table
+	ui/split-divider
+	ui/split-reg-detail ui/draw-table
+	JMP2r
+	&dw-one
+	ui/reg-full
+	.ui-zp/form* LDZ2
+
+@ui/draw-table ( table* -> )
 	( the cursor lives in scratch: widget draws must never be able to
 	  eat the walk pointer, however badly their stack math goes )
+	;&dt STA2
 	#0000 ;&wi STA2
 	&loop-draw-widgets
-		.ui-zp/form* LDZ2 ;&wi LDA2 ADD2 DUP2 LDA #00 EQU ?&dw-end
+		;&dt LDA2 ;&wi LDA2 ADD2 DUP2 LDA #00 EQU ?&dt-end
 		ui/draw-one
 		;&wi LDA2 #000c ADD2 ;&wi STA2
 		!&loop-draw-widgets
-	&dw-end
+	&dt-end
 	POP2
 JMP2r
-&wi $2
+&wi $2 &dt $2
 
 
 @ui/draw-one ( widget* -> )
@@ -317,6 +348,7 @@ JMP2r
 	&miss
 	POP2
 JMP2r
+&table $2
 &miss-bare
 JMP2r
 &col $1 &row $1 &ht-w $2 &ht-col $1 &ht-wfit $1 &ht-cd $1 &ht-rel $1 &grow $1
@@ -428,30 +460,93 @@ JMP2r
 	&left POP #ff ui/step-focused JMP2r
 	&right POP #01 ui/step-focused JMP2r
 
-@ui/focus-next ( -> )
-	.ui-zp/focus* LDZ2
-	&loop-focus-next
-		#000c ADD2
-		LDAk #00 NEQ ,&check JCN
-			POP2 .ui-zp/form* LDZ2
-		&check
-		LDAk #01 NEQ ,&found-focus-next JCN
-		,&loop-focus-next JMP
-	&found-focus-next
+@ui/focus-first-in ( table* -> )
+	( focus the first focusable — non-header — widget of a table )
+	&ffi-loop
+		LDAk #00 EQU ?&ffi-done
+		LDAk #01 NEQ ?&ffi-found
+		#000c ADD2 !&ffi-loop
+	&ffi-found
 	ui/focus
 JMP2r
+	&ffi-done
+	POP2
+JMP2r
+
+@ui/focus-first ( -> )
+	.ui-zp/form* LDZ2 ui/focus-first-in
+JMP2r
+
+@ui/focus-next ( -> )
+	( table chain: a wide split walks master then detail, then wraps;
+	  a single form walks itself — ui/focus-tables returns t1 = 0000.
+	  Table extents (terminator addresses) drive the hop decisions,
+	  since the two tables may sit in any memory order )
+	ui/focus-tables ;&fn-t1 STA2 ;&fn-t0 STA2
+	;&fn-t0 LDA2 ui/table-end ;&fn-e0 STA2
+	#0000 ;&fn-t1 LDA2 EQU2 ?&fn-noe1
+	;&fn-t1 LDA2 ui/table-end ;&fn-e1 STA2
+	!&fn-go
+	&fn-noe1
+	#0000 ;&fn-e1 STA2
+	&fn-go
+	.ui-zp/focus* LDZ2 #0000 EQU2 ?&fn-start
+	.ui-zp/focus* LDZ2 ;&fn-p STA2
+	!&fn-step
+	&fn-start
+	;&fn-t0 LDA2 ;&fn-p STA2
+	&fn-step
+	;&fn-p LDA2 #000c ADD2 ;&fn-p STA2
+	;&fn-p LDA2 LDAk #00 NEQ ?&fn-check
+	POP2
+	( crossed a terminator: hop into t1 when p was t0's end )
+	;&fn-p LDA2 ;&fn-e0 LDA2 EQU2 STH
+	#0000 ;&fn-t1 LDA2 NEQ2 STHr AND ?&fn-hop
+	;&fn-t0 LDA2 ;&fn-p STA2
+	!&fn-check
+	&fn-hop
+	;&fn-t1 LDA2 ;&fn-p STA2
+	&fn-check
+	;&fn-p LDA2 LDAk #01 NEQ ?&found-focus-next
+	POP2 !&fn-step
+	&found-focus-next
+	POP2 ui/focus
+JMP2r
+&fn-t0 $2 &fn-t1 $2 &fn-e0 $2 &fn-e1 $2 &fn-p $2
 
 @ui/focus-prev ( -> )
-	.ui-zp/focus* LDZ2
-	&loop-focus-prev
-		DUP2 .ui-zp/form* LDZ2 NEQ2 ,&step JCN
-			POP2 JMP2r
-		&step
-		#000c SUB2
-		LDAk #01 NEQ ,&found-focus-prev JCN
-		,&loop-focus-prev JMP
+	ui/focus-tables ;&fp-t1 STA2 ;&fp-t0 STA2
+	.ui-zp/focus* LDZ2 #0000 EQU2 ?&fp-done
+	.ui-zp/focus* LDZ2 ;&fp-p STA2
+	&fp-step
+	;&fp-p LDA2 ;&fp-t0 LDA2 EQU2 ?&fp-done
+	( at the head of the detail table: hop back to t0's last entry )
+	#0000 ;&fp-t1 LDA2 NEQ2 #00 EQU ?&fp-dec
+	;&fp-p LDA2 ;&fp-t1 LDA2 EQU2 ?&fp-hopback
+	&fp-dec
+	;&fp-p LDA2 #000c SUB2 ;&fp-p STA2
+	;&fp-p LDA2 LDAk #01 NEQ ?&found-focus-prev
+	POP2 !&fp-step
+	&fp-hopback
+	( t0's last entry: its terminator address minus one descriptor )
+	;&fp-t0 LDA2 ui/table-end #000c SUB2 ;&fp-p STA2
+	&fp-test
+	;&fp-p LDA2 LDAk #01 NEQ ?&found-focus-prev
+	POP2 !&fp-step
 	&found-focus-prev
-	ui/focus
+	POP2 ui/focus
+JMP2r
+	&fp-done
+POP2
+JMP2r
+&fp-t0 $2 &fp-t1 $2 &fp-p $2
+
+@ui/table-end ( table* -- end* )
+	( address of the table's 00 terminator, scanning 12-byte entries )
+	&te-loop
+		LDAk #00 EQU ?&te-done
+		#000c ADD2 !&te-loop
+	&te-done
 JMP2r
 
 @ui/activate-focused ( -> )
@@ -884,7 +979,7 @@ JMP2r
 JMP2r
 
 @ui/col-px ( col* -- x* )
-	.ui-zp/cell-w LDZ #00 SWP MUL2 .ui-zp/off-x LDZ2 ADD2
+	.ui-zp/cell-w LDZ #00 SWP MUL2 ;ui/reg-x* LDA2 ADD2
 JMP2r
 
 @ui/row-px ( row* -- y* )
@@ -902,6 +997,7 @@ JMP2r
 	&prop-font $2 &mono-font $2 &stride $2
 	&dv-a $2 &dv-b $2 &dv-q $2
 	&vp-w $2 &vp-h $2
+	&split-rec* $2 &reg-x* $2 &reg-cols $1 &is-wide $1
 	&fg $1 &vrow $1 &w-fit $1
 	&num-ent-w $2 &num-ent-v $2 &num-ent-n $1
 	&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2

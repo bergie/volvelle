@@ -11,9 +11,10 @@
 	;&font-text-clip STA2
 	;&color-text-clip STA
 	;&max STA
-	( y = row * cell-h + off-y; x = col * cell-w + off-x )
+	( y = row * cell-h + off-y; x = col * cell-w + reg-x — the
+  pane region origin, which defaults to off-x for single-form ROMs )
 	#00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 .ui-zp/off-y LDZ2 ADD2 ;&y-text-clip STA2
-	#00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 .ui-zp/off-x LDZ2 ADD2 ;&x-text-clip STA2
+	#00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 ;ui/reg-x* LDA2 ADD2 ;&x-text-clip STA2
 	#00 ;&cnt STA
 	( tile counts: halves = cell-w >> 3 right, strips = cell-h >> 3 down;
 	  drawn explicitly per tile so the glyph base stays exact at every scale )
