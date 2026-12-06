@@ -223,3 +223,52 @@ Proposed tooling:
 * **Round-trip test** — the device conformance corpus (P5 §5.3) pins a `.fbp` → `.fbp.bin` golden set so every host's compiled output is byte-identical.
 
 Scope guard: this proposal does not extend the §4.4 grammar (no subgraphs, no visual-coordinate sidecars — those stay out per the §4.4 invariants); it only builds the compiler that makes the existing grammar executable.
+
+## P11 — `proto=totp` (Factotum one-time codes)
+
+*Owning specifications: `factotum-like.md` §4 (protocol modules & algorithm registry) and §4.5 (the host keyring), with §5.1 (policy.ndb) as dependency. Status: proposed, unimplemented — **do not build against it**; the registry table and this contract land together on adoption.*
+
+Motivation: the most-cited practical blocker for keeping the smartphone out of arm's reach is not social media — it is the one-time passcode. Bank logins, VPN MFA, and every major web service deliver second factors to the phone, so the phone cannot be left behind no matter how well the rest of the platform resists distraction. Volvelle's Factotum already guarantees that secrets live host-side and never cross into ROM-visible memory; time-based one-time passwords ([RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)) are a natural registry extension that turns the e-ink device into the code source, breaking the phone-as-2FA-hostage pattern without weakening anything — the shared secrets are sealed in the same keystore as the RNS identity and AEAD master.
+
+**Pinned suite.** `proto=totp` pins the interoperable default profile: TOTP over [RFC 4226](https://www.rfc-editor.org/rfc/rfc4226) HOTP with HMAC-SHA-1, standard dynamic truncation to **6 decimal digits**, **30-second** timestep (`T0=0`, Unix time) — the profile effectively every service enrolls via `otpauth://`. Per the registry rule (§4), a service demanding non-default parameters is not this proto reinterpreted: an enrollment carrying a non-default algorithm/digits/period is rejected with `err bad-param` in v1, and if real demand appears it registers as a new proto name with its own pinned lengths.
+
+**Enrollment (host-side, privileged, ROM-invisible).** Secrets never enter through ROM sessions. The user pastes the `otpauth://` URI (typed on the hardware keyboard, or arriving via ordinary spool delivery — enrollment codes routinely arrive by mail or chat, so the plumb path `to:`-ing a system-enroll destination is the expected flow) on any host; the host validates and decodes the Base32 secret (minimum 16 bytes of entropy), resolves the default-profile parameters, and stores one per-issuer record sealed via `proto=aead role=encrypt store=totp` (§4.4 — issuer name as associated data). Like every keyring file, records are mode `0600` and never mounted into any ROM's view. A ROM can request codes for enrolled issuers; it can never enroll, read, or export a secret.
+
+**Discovery.** Enrolled issuers appear as `proto=totp role=code issuer=<label>` lines in `factotum/ctl` (§3.1 pattern) — a chooser ROM lists what is available and gates nothing.
+
+Role: code
+ * start attributes: `proto=totp role=code user=<id_or_alias> issuer=<label>` — `issuer` is REQUIRED: every code request names exactly one issuer, so a compromised ROM cannot sweep all accounts with a wildcard start.
+ * data input: 0 bytes.
+ * data output: 0 bytes.
+ * ctl status after read: `ok code=<6 digits> ttl=<seconds-remaining>\n` (e.g. `ok code=304156 ttl=17\n`), or `err unknown-issuer\n`, `err cap-denied\n`, `err no-clock\n`.
+ * The returned code is not a host secret — it is a short-lived bearer credential for a remote service — so returning it via ctl follows the P3 `kosync` precedent; the *secret* never crosses a session boundary. The derivation is stateless (one HMAC per read), so no caching, no replay window, no counter state exists to attack.
+
+**Clock dependence.** TOTP requires trustworthy UTC. A host whose clock is untrusted (fresh RTC-less boot, GPS fix pending, no sync yet) fails with `err no-clock` rather than deriving a silently wrong code from a guessed time — an absent code is recoverable, a wrong one is a lockout. `sys/clock/now` is the sole time source.
+
+**Capability & policy.** Manifests declare `needs=totp:code?scope=totp:<issuer>` (§2.2 needs grammar). Anonymous ROMs default to `confirm=yes` (§5.2 physical confirmation before any code is revealed); the user's own signed ROMs pass under the §5.1 self-authored rule. Codes are log-discipline material: host log lines, notification files, and spool payloads MUST never contain them.
+
+**Consumers.** An `auth.rom`-class utility (enrolled-issuer list, full-glyph code display, a `ttl` bar that redraws only at the 30-second boundary per e-ink refresh hygiene, `c` copies to the universal clipboard, `app.md` §4.1) is the primary surface; mail and chat ROMs composing replies to enrollment flows embed codes the same way. The threat-model payoff is the thread's original insight: leave the phone in the drawer, carry the calm device.
+
+Scope guard: no HOTP (counter-based) proto in v1; no on-device QR capture (the Max has no camera — enrollment is URI paste by design); no multi-secret-per-issuer merge (two enrollments with the same label is an enrollment error, `err duplicate`).
+
+## P12 — OS capture targets: send-to-Volvelle
+
+*Owning specifications: `launcher.md` §2.8 (`sys/plumb` & the `open` request), `reader.md` §2/§3.1/§9 (read-later, provenance, fetch jobs), `comms.md` §6 (resolver), and the per-platform capture sections of `platform_macos.md`, `platform_flatpack.md`, `platform_android.md`, `platform_web.md`. Status: proposed, unimplemented — nothing depends on this text yet.*
+
+Motivation: the proven daily-driver pattern from the e-ink computing thread is *send it to the e-ink device* — one commenter routes everything through their tablet's print dialog so capturing is one OS gesture, not a workflow. Volvelle has the entire receiving pipeline already specified (deferred fetch, provenance ledger, custody-tracked spool), but its capture entry points are all *inside* the platform: `reader.rom`'s Queue Fetch, the editor's Softkey 3, the WebExtension toolbar. What is missing is the OS boundary: the share sheet, URL handler, and command line of the machine you are reading on. The design keeps one mechanism — every capture target is just another **plumb producer** (`launcher.md` §2.8): no new device, no new spool schema, no new file format.
+
+**The shared contract.** A capture event carries a payload of exactly one of three kinds, and the host performs one of two writes into the reader bundle's working root:
+
+* **URL capture** → the host enqueues the §9.1 fetch job directly (`schema: reader/fetch`, `kind: article`), inserting the `PENDING:<url_hash>` `url.tsv` row exactly as `reader.rom`'s own queue-fetch path does. On hosts that *are* their own gateway, the local pipeline runs immediately; otherwise RRCP custody takes over. The plumb form is `to: reader` + `url: <https://…|gemini://…>` — a resolver rule addition to `comms.md` §6.1 (`https://` / `http://` / `gemini://` tokens → `to: reader` with `url:`) makes remote URLs resolvable alongside today's local `.md`/`.epub` rows, so the same open contract serves ROM-side links and OS-side shares.
+* **Bytes capture** (PDF, image, or a text selection) → the host writes the payload as a §3.1-provenance item: PDFs/images into `read-later/new/` (or `spool/out/doc-convert/` when the transcode is heavy, per the existing split), text selections into `notes/clippings/<slug>.md` with the front-matter mapping of §3.1. `Fetched-By:` records the OS source (`lille-oe-server (os-share)`, `pixel-9 (intent)`), `Source-URL:` carries the shared URL when the share sheet includes one. Share kind is inferred from payload — `text/uri-list` or a bare URL string → fetch; `text/plain` → clipping; `application/pdf` → article bytes — never from content sniffing beyond what the OS itself declares.
+
+**Platform surfaces** (each `platform_*.md` gains a capture-targets section; the platform owns the OS plumbing, the contract above stays identical):
+
+* **macOS:** a Share Extension on the `Volvelle.app` shell (plus a Services item for selections); the `volvelle://` handler already exists for scripted sends.
+* **Linux/Flatpak:** `.desktop` actions on the shell entry plus a `volvelle-send <url-or-file>` CLI shim installed next to `volvelle-cli` — the universal fallback for scripts, keybinds, and `xdg-open` wiring.
+* **Android:** the shell app registers as an `ACTION_SEND`/`ACTION_VIEW` target; pinned shortcuts gain a share-flavored variant.
+* **Web/PWA:** the Web Share Target API declared in the PWA manifest (accepted caveat: the service worker must hold the payload until the graph drains it; degraded versus native, still one gesture).
+
+**Deferred custody stays visible.** Capturing while the gateway is remote or the link is down follows `comms.md` §6.3: the notification surface acknowledges the hand-off (`[ QUEUED: FETCH PENDING SPOOLER ]`), never silently drops, and the item syncs back through ordinary content-sync with progress in `pos/` like every other read-later piece — capture on the laptop, read on the Max, nothing to remember.
+
+Scope guard: no browser-extension changes (the in-browser capture path exists, `reader.md` §9.3 Stage 2 — this proposal is strictly the OS surfaces *outside* the browser); no print-driver/CUPS backend (a "print to Volvelle" PDF destination is a possible later per-platform addition that would feed the same bytes path); no new spool schema — `reader/fetch` and the provenance ledger already carry everything.
