@@ -3,6 +3,7 @@
 #include "rns_node.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <libgen.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,22 +113,84 @@ sys_rns_state(char *out, size_t cap)
 int
 sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 {
-	(void)policy;
+	char absTree[1200];
 	if(!dataRoot || !root) return -1;
 	snprintf(sysDataRoot, sizeof sysDataRoot, "%s/sys", dataRoot);
 	if(sys_mkdirs(sysDataRoot) != 0) return -1;
+	/* symlink targets must be absolute: a relative target resolves
+	   against the LINK's directory, not the process cwd — a relative
+	   "sys" target would point the view at itself */
+	if(!realpath(sysDataRoot, absTree) || !absTree[0]) return -1;
 
-	/* mount the shared tree into the ROM's working root */
-	char link[1200];
-	snprintf(link, sizeof link, "%s/sys", root);
-	if(!sys_exists(link)) {
-		/* relative target: one level up from the working root's own
-		   name is wrong in general — use an absolute target (macOS
-		   working roots are real directories) */
-		if(symlink(sysDataRoot, link) != 0 && errno != EEXIST) return -1;
+	if(policy == SYS_MOUNT_FULL) {
+		/* system ROMs: one symlink to the whole shared tree. The data
+		   root's own mount is already a real directory — leave it. */
+		char link[1200];
+		snprintf(link, sizeof link, "%s/sys", root);
+		if(strcmp(root, dataRoot) == 0) {
+			/* root IS the shared tree */
+		}
+		else if(!sys_exists(link)) {
+			if(symlink(absTree, link) != 0 && errno != EEXIST) return -1;
+		}
+	} else {
+		/* per-ROM view (launcher.md §12): a real directory holding only
+		   the granted entries. Control files are host-consumed either
+		   way (§2): symlinks into the shared files, so ROM writes land
+		   where the host's poller reads. A mount from an older boot may
+		   have left the full-tree symlink — replace it. */
+		static const char *const controls[] = { "plumb", "buzz", "ctl" };
+		struct stat st;
+		char link[1200], shared[1300];
+		snprintf(link, sizeof link, "%s/sys", root);
+		if(lstat(link, &st) == 0) {
+			if(S_ISLNK(st.st_mode)) unlink(link);
+			else if(S_ISREG(st.st_mode)) unlink(link);
+			else if(S_ISDIR(st.st_mode)) {
+				/* a view from a previous boot: entries refresh below */
+			}
+		}
+		if(!sys_exists(link) && sys_mkdirs(link) != 0) return -1;
+		for(size_t i = 0; i < sizeof controls / sizeof *controls; i++) {
+			int fd;
+			snprintf(shared, sizeof shared, "%s/%s", sysDataRoot, controls[i]);
+			/* the shared control file must exist: a ROM creating through
+			   its symlink writes the shared file's first instance */
+			if((fd = open(shared, O_CREAT | O_WRONLY, 0644)) >= 0) close(fd);
+			snprintf(shared, sizeof shared, "%s/%s", link, controls[i]);
+			if(!sys_exists(shared)) {
+				char target[1300];
+				snprintf(target, sizeof target, "%s/%s", absTree, controls[i]);
+				if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
+			}
+		}
+		/* the fs control dir (sys/fs/mv) and the granted ui subtree */
+		snprintf(shared, sizeof shared, "%s/fs", sysDataRoot);
+		sys_mkdirs(shared);
+		snprintf(shared, sizeof shared, "%s/fs", link);
+		if(!sys_exists(shared)) {
+			char target[1300];
+			snprintf(target, sizeof target, "%s/fs", absTree);
+			if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
+		}
+		snprintf(shared, sizeof shared, "%s/ui", sysDataRoot);
+		sys_mkdirs(shared);
+		snprintf(shared, sizeof shared, "%s/ui", link);
+		if(!sys_exists(shared)) {
+			char target[1300];
+			snprintf(target, sizeof target, "%s/ui", absTree);
+			if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
+		}
+		if(policy & SYS_MOUNT_FACTOTUM) {
+			snprintf(shared, sizeof shared, "%s/factotum", link);
+			if(!sys_exists(shared)) {
+				char target[1300];
+				snprintf(target, sizeof target, "%s/factotum", absTree);
+				if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
+			}
+		}
 	}
 
-	/* initial state files */
 	sys_tree_refresh();
 	return 0;
 }
@@ -191,8 +254,11 @@ sys_consume(const char *path, char *out, size_t cap)
 	if(!f) return 0;
 	const long n = (long)fread(out, 1, cap - 1, f);
 	fclose(f);
-	unlink(path);
+	/* an empty file is not a message: the mount's pre-created empty
+	   control files (and a ROM's open-before-write) must survive the
+	   poller — consume only actual content */
 	if(n <= 0) return 0;
+	unlink(path);
 	out[n] = '\0';
 	return n;
 }

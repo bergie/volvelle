@@ -24,6 +24,7 @@
 /* Mount policy bits for a ROM's working root. */
 #define SYS_MOUNT_FULL 0xffff  /* system ROMs: the whole tree */
 #define SYS_MOUNT_APP 0x0001   /* apps: sys/plumb + sys/ui only */
+#define SYS_MOUNT_FACTOTUM 0x0002 /* apps: + sys/factotum when granted */
 
 /* Creates <dataRoot>/sys/ (the shared tree) and its state files, and
  * mounts the tree into @root (a symlink on symlink-capable hosts, a
