@@ -2,7 +2,7 @@
 	"id": "./",
 	"name": "Volvelle Gallery",
 	"short_name": "Volvelle Gallery",
-	"description": "Widget gallery showcasing the Volvelle UI framework",
+	"description": "bergie",
 	"start_url": "./index.html",
 	"scope": "./",
 	"display": "standalone",

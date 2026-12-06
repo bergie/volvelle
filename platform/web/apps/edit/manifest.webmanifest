@@ -2,7 +2,7 @@
 	"id": "./",
 	"name": "Edit",
 	"short_name": "Edit",
-	"description": "Modal text editor for Volvelle",
+	"description": "bergie",
 	"start_url": "./index.html",
 	"scope": "./",
 	"display": "standalone",

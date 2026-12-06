@@ -3,12 +3,64 @@
 		{
 			"id": "launcher",
 			"name": "Volvelle",
-			"description": "Volvelle system launcher"
+			"description": "bergie"
 		},
 		{
 			"id": "edit",
 			"name": "Edit",
-			"description": "Modal text editor for Volvelle"
+			"description": "bergie",
+			"menus": [
+				{
+					"name": "File",
+					"verbs": [
+						{
+							"binding": "Alt+S",
+							"label": "Put"
+						},
+						{
+							"binding": "Alt+E",
+							"label": "Exit"
+						},
+						{
+							"binding": "Alt+A",
+							"label": "Abort"
+						}
+					]
+				},
+				{
+					"name": "Edit",
+					"verbs": [
+						{
+							"binding": "Ctrl+\u001a",
+							"label": "Undo"
+						},
+						{
+							"binding": "Ctrl+C",
+							"label": "Copy"
+						},
+						{
+							"binding": "Ctrl+X",
+							"label": "Cut"
+						},
+						{
+							"binding": "Ctrl+V",
+							"label": "Paste"
+						},
+						{
+							"binding": "Ctrl+\f",
+							"label": "Screen"
+						},
+						{
+							"binding": "Alt+I",
+							"label": "Invert"
+						},
+						{
+							"binding": "Alt+P",
+							"label": "Plumb"
+						}
+					]
+				}
+			]
 		},
 		{
 			"id": "calculator",
@@ -18,7 +70,7 @@
 		{
 			"id": "ui-gallery",
 			"name": "Volvelle Gallery",
-			"description": "Widget gallery showcasing the Volvelle UI framework",
+			"description": "bergie",
 			"menus": [
 				{
 					"name": "Main",
@@ -30,6 +82,14 @@
 						{
 							"binding": "Alt+R",
 							"label": "Reset"
+						},
+						{
+							"binding": "Alt+S",
+							"label": "Split"
+						},
+						{
+							"binding": "Alt+A",
+							"label": "About"
 						},
 						{
 							"binding": "Alt+Q",
@@ -46,7 +106,22 @@
 		{
 			"id": "notes",
 			"name": "Notes",
-			"description": "Plain-text logbook with spool sync"
+			"description": "bergie",
+			"menus": [
+				{
+					"name": "Main",
+					"verbs": [
+						{
+							"binding": "Alt+A",
+							"label": "Add"
+						},
+						{
+							"binding": "Alt+C",
+							"label": "Copy"
+						}
+					]
+				}
+			]
 		}
 	]
 }
