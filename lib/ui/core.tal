@@ -40,8 +40,8 @@ JMP2r
 	&tier-done
 	( pane regions default to the full viewport: single-form ROMs are
 	  unaffected; split walks re-set them per pane — ui/split.tal )
-	.ui-zp/off-x LDZ2 ;ui/reg-x* STZ2
-	.Screen/width DEI2 ui/cols-of NIP ;ui/reg-cols STZ
+	.ui-zp/off-x LDZ2 ;ui/reg-x* STA2
+	.Screen/width DEI2 ui/cols-of NIP ;ui/reg-cols STA
 	ui/split-reflow
 JMP2r
 
@@ -308,13 +308,15 @@ JMP2r
 
 @ui/hit-test ( -> )
 	ui/num-commit
-	.Mouse/x DEI2 .ui-zp/off-x LDZ2 SUB2 .ui-zp/cell-w LDZ #00 SWP ui/div16 NIP ;&col STA
+	( route to the active pane's region first: the split-hit-reg sets
+	  reg-x/reg-cols for the column math and returns the table to walk )
+	ui/split-hit-reg
+	.Mouse/x DEI2 ;ui/reg-x* LDA2 SUB2 .ui-zp/cell-w LDZ #00 SWP ui/div16 NIP ;&col STA
 	.Mouse/y DEI2 .ui-zp/off-y LDZ2 SUB2 .ui-zp/scroll-y LDZ2 ADD2
 	( form widgets count band rows; the list counts grid rows )
 	DUP2 .ui-zp/widget-h LDZ #00 SWP ui/div16 NIP ;&row STA
 	.ui-zp/cell-h LDZ #00 SWP ui/div16 NIP ;&grow STA
 
-	.ui-zp/form* LDZ2
 	&loop-hit-test
 		LDAk #00 EQU ?&miss
 		DUP2 LDA #01 EQU ?&next-hit-test
@@ -324,9 +326,9 @@ JMP2r
 		( fit the hit range to the visible columns, mirroring draw-one:
 		  skip widgets starting past the viewport, clamp the rest )
 		DUP2 #0002 ADD2 LDA ;&ht-col STA
-		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA LTH ?&next-hit-test
+		;ui/reg-cols LDA ;&ht-col LDA LTH ?&next-hit-test
 		DUP2 #0003 ADD2 LDA ;&ht-wfit STA
-		.Screen/width DEI2 ui/cols-of NIP ;&ht-col LDA SUB #01 SUB
+		;ui/reg-cols LDA ;&ht-col LDA SUB #01 SUB
 		DUP ;&ht-wfit LDA LTH ?&hit-take
 		POP !&hit-wok
 		&hit-take ;&ht-wfit STA
@@ -432,8 +434,11 @@ JMP2r
 	DUP #16 EQU ,&ctrl-v JCN
 	DUP #10 EQU ,&ctrl-p JCN
 	DUP #0d EQU ,&enter JCN
+	DUP #1b EQU ,&esc JCN
 	ui/widget-key
 	JMP2r
+
+	&esc POP ui/split-esc JMP2r
 
 	&tab POP ui/focus-next JMP2r
 	&ctrl-s POP ;on-save JSR2 JMP2r
@@ -497,8 +502,7 @@ JMP2r
 	;&fn-t0 LDA2 ;&fn-p STA2
 	&fn-step
 	;&fn-p LDA2 #000c ADD2 ;&fn-p STA2
-	;&fn-p LDA2 LDAk #00 NEQ ?&fn-check
-	POP2
+	;&fn-p LDA2 LDA #00 NEQ ?&fn-check
 	( crossed a terminator: hop into t1 when p was t0's end )
 	;&fn-p LDA2 ;&fn-e0 LDA2 EQU2 STH
 	#0000 ;&fn-t1 LDA2 NEQ2 STHr AND ?&fn-hop
@@ -507,10 +511,10 @@ JMP2r
 	&fn-hop
 	;&fn-t1 LDA2 ;&fn-p STA2
 	&fn-check
-	;&fn-p LDA2 LDAk #01 NEQ ?&found-focus-next
-	POP2 !&fn-step
+	;&fn-p LDA2 LDA #01 NEQ ?&found-focus-next
+	!&fn-step
 	&found-focus-next
-	POP2 ui/focus
+	;&fn-p LDA2 ui/focus
 JMP2r
 &fn-t0 $2 &fn-t1 $2 &fn-e0 $2 &fn-e1 $2 &fn-p $2
 
@@ -525,19 +529,18 @@ JMP2r
 	;&fp-p LDA2 ;&fp-t1 LDA2 EQU2 ?&fp-hopback
 	&fp-dec
 	;&fp-p LDA2 #000c SUB2 ;&fp-p STA2
-	;&fp-p LDA2 LDAk #01 NEQ ?&found-focus-prev
-	POP2 !&fp-step
+	;&fp-p LDA2 LDA #01 NEQ ?&found-focus-prev
+	!&fp-step
 	&fp-hopback
 	( t0's last entry: its terminator address minus one descriptor )
 	;&fp-t0 LDA2 ui/table-end #000c SUB2 ;&fp-p STA2
 	&fp-test
-	;&fp-p LDA2 LDAk #01 NEQ ?&found-focus-prev
-	POP2 !&fp-step
+	;&fp-p LDA2 LDA #01 NEQ ?&found-focus-prev
+	!&fp-step
 	&found-focus-prev
-	POP2 ui/focus
+	;&fp-p LDA2 ui/focus
 JMP2r
 	&fp-done
-POP2
 JMP2r
 &fp-t0 $2 &fp-t1 $2 &fp-p $2
 
