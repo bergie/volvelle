@@ -103,11 +103,11 @@ Forms are null-terminated arrays of 12-byte entries; the first `00` byte termina
 | `+02` | 1B | `col` | Grid column (headers use `00`, fields usually `01`) |
 | `+03` | 1B | `w` | Width in cells; fitted down to the visible viewport, never past it |
 | `+04` | 2B | `val*` | Mutable application value: text buffer, state byte, number, or list record |
-| `+08` | 2B | `sub*` | Type-dependent: label string, option list, or limits (`0000` = none) |
+| `+06` | 2B | `sub*` | Type-dependent: label string, option list, or limits (`0000` = none) |
 | `+08` | 2B | `key*` | Persistence key for `ui/kv-save` / `ui/kv-load` (`0000` = not persisted) |
-| `+10` | 2B | `pad` | Reserved; `0000` |
+| `+0a` | 2B | `pad` | Reserved; `0000` |
 
-Offsets `+06`/`+08`/`+0a` hold `val*`, `sub*`, `key*` as 2-byte pointers (the table above lists their start offsets; each field is 2 bytes).
+All pointer fields are little-endian shorts as assembled by the byte-table literals.
 
 ### 4.3 Type Codes and Dispatch
 
