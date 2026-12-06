@@ -25,3 +25,6 @@ platform/macos/apps.txt
 platform/macos/apps.meta
 platform/macos/launch
 platform/macos/volvelle-debug.log
+/build/
+*.rom
+*.rom.sym
