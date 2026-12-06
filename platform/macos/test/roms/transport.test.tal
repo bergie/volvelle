@@ -1,0 +1,103 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Console transport fixture — exercises the Console transport request )
+( contract (launcher.md §1.4, app.md §7.3) against a real TCP echo )
+( server: writes the `nc <host> <port>` request delivered as Console )
+( args, execs, sends a payload, accumulates the echoed stream bytes, )
+( closes via mode #08 + exec, and asserts the round trip over TAP. )
+( Run: volvelle-run transport.rom "nc 127.0.0.1 <port>" )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $2 &live $1 &code $1 &type $1 &write $1 &pad3 $3 &addr $2 &mode $1 &exec $1
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0002 ;tap-plan JSR2
+	( streaming mode first, then the vector: the args arrive through the
+	  vector and end in the exec, so mode must already be latched )
+	#03 .Console/mode DEO
+	;on-console .Console/vector DEO2
+	BRK
+
+@on-console ( -- )
+	.Console/type DEI #02 EQU ?&arg
+	.Console/type DEI #03 EQU ?&eoa
+	.Console/type DEI #00 EQU ?&event
+	.Console/type DEI #01 EQU ?&stream
+	( type 04: end of args — the request is complete, exec it )
+	#00 ;req-append JSR2
+	;request .Console/addr DEO2
+	#01 .Console/exec DEO
+	BRK
+	&arg
+		( accumulate the request bytes verbatim )
+		.Console/read DEI ;req-append JSR2
+		BRK
+	&eoa
+		( arg separator: the delivered byte is a newline; a request
+		  spanning several args reads with spaces between them )
+		#20 ;req-append JSR2
+		BRK
+	&event
+		( type 00: link-state transition — read 0x15 to tell live/dead )
+		.Console/live DEI ?&up
+		( down: a completed close already asserted both; an incomplete
+		  echo at EOF is the failure the roundtrip assert catches )
+		;rx-len LDZ #1d EQU ?&done
+		;rx-len LDZ #00 SWP #001d ;s-roundtrip ;tap-is JSR2
+		&done
+		;tap-done JSR2
+		#80 .System/state DEO
+		BRK
+		&up
+			( link came up: send the payload through Console/out )
+			;send-payload JSR2
+			BRK
+	&stream
+		( type 01: an inbound stream byte — accumulate it )
+		.Console/read DEI ;rx-append JSR2
+		( after the full echo arrived, close via mode #08 + exec )
+		;rx-len LDZ #1d EQU ?&close
+		BRK
+		&close
+			#08 .Console/mode DEO
+			#01 .Console/exec DEO
+			( close must not reconnect and must clear live: app.md §7.3 )
+			;rx-len LDZ #00 SWP #001d ;s-roundtrip ;tap-is JSR2
+			.Console/live DEI #00 SWP #0000 ;s-closed ;tap-is JSR2
+			;tap-done JSR2
+			#80 .System/state DEO
+			BRK
+
+@req-append ( byte -- )
+	#00 SWP ;request .req-len LDZ ADD STA
+	.req-len LDZ INC .req-len STZ
+	JMP2r
+
+@rx-append ( byte -- )
+	#00 SWP ;rx .rx-len LDZ ADD STA
+	.rx-len LDZ INC .rx-len STZ
+	JMP2r
+
+@send-payload ( -- )
+	;payload .Console/addr DEO2
+	&loop
+		.Console/addr DEI2 LDA .Console/write DEO
+		.Console/addr DEI2 INC2 DUP2 .Console/addr DEO2
+		;payload-end LTH2 ?&loop
+	JMP2r
+
+|1000
+@request $40
+@req-len $1
+@rx $20
+@rx-len $1
+
+@payload "volvelle-transport-roundtrip 0a
+@payload-end
+
+@s-roundtrip "roundtrip 00
+@s-closed "closed 00
+
+~../../../../lib/tap.tal

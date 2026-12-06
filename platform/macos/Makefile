@@ -254,6 +254,11 @@ test: all
 	if [ "$$wr" = w0200 ]; then echo "PASS runner-dualmode"; else echo "FAIL runner-dualmode: got $$wr"; exit 1; fi; \
 	a=`./build/bin/volvelle-cli build/args.rom alpha beta`; \
 	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac; \
+	./build/bin/uxnasm test/roms/transport.test.tal $(BUILD)/transport.rom >/dev/null; \
+	python3 test/transport-echo.py > $(BUILD)/t/transport-port & tp=$$!; sleep 1; tpport=`head -1 $(BUILD)/t/transport-port`; \
+	tr=`timeout 20 ./build/bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 $(BUILD)/transport.rom "nc 127.0.0.1 $$tpport"`; \
+	case "$$tr" in *"ok 1 - roundtrip"*"ok 2 - closed"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
+	kill $$tp 2>/dev/null; wait 2>/dev/null; \
 	mkdir -p $(BUILD)/t/rebooter; \
 	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
 		echo "PASS host-restarts"; \
