@@ -133,15 +133,18 @@
 BRK
 
 @on-frame ( -> )
-	layout
-	( snapshot the dirty bits before ui/tick clears them )
-	.ui-zp/dirty LDZ ;snap STA
-	( idle re-read: every 180 frames refresh the context suggestion )
+	( idle re-read first: a flag flip must be seen by this frame's
+	  layout — otherwise the draws stamp the stale geometry and the
+	  consumed dirty bits freeze it; the mark it raises is caught by
+	  the snapshot below )
 	;fr-n LDA2 INC2 DUP2 ;fr-n STA2
 	#00b4 LTH2 ?&fr-tick
 	#0000 ;fr-n STA2
 	sug-refresh
 	&fr-tick
+	layout
+	( snapshot the dirty bits before ui/tick clears them )
+	.ui-zp/dirty LDZ ;snap STA
 	ui/tick
 	( the toolkit repainted the paper whenever it saw dirty bits; the
 	  ROM's pixel layers stamp on top of that pass, so they repaint
@@ -176,8 +179,17 @@ BRK
 ( --- Layout: viewport-driven waterfall geometry --- )
 
 @layout ( -> )
-	.Screen/width DEI2 ;vp-w STA2
-	.Screen/height DEI2 ;vp-h STA2
+	.Screen/width DEI2
+	DUP2 ;vp-w LDA2 EQU2 ?&lay-w-same
+	( the viewport moved: the paper and every ROM layer restamp )
+	#03 ui/mark-dirty
+	&lay-w-same
+	;vp-w STA2
+	.Screen/height DEI2
+	DUP2 ;vp-h LDA2 EQU2 ?&lay-h-same
+	#03 ui/mark-dirty
+	&lay-h-same
+	;vp-h STA2
 	( tier: Large master-detail at 800x600 and up — hig §6.2 )
 	.Screen/width DEI2 #0320 LTH2 ?&lay-compact
 	.Screen/height DEI2 #0258 LTH2 ?&lay-compact
@@ -413,6 +425,9 @@ JMP2r
 	;tier LDA ?&dd-go
 	JMP2r
 	&dd-go
+	( the card region clears on every pass: the previous app's
+	  name, marker and description must not render through )
+	;card-x LDA2 ;list-y0 LDA2 ;card-w LDA2 ;card-h LDA2 #00 px/fill-band
 	;list-count LDA #00 EQU ?&dd-done
 	( the pane hairline: the master/detail boundary, filter bottom to
 	  the hint bar — color 2, as the toolkit's fixed separators )
@@ -622,7 +637,11 @@ JMP2r
 		;rf-i LDA #10 LTH ?&rf-cpy-go
 		!&rf-cmp
 		&rf-cpy-go
-		;sug-id ;rf-i LDA ADD2 LDA ;rf-oldid ;rf-i LDA ADD2 STA
+		( the index extends to a short before ADD2 — a bare byte under
+		  the address short leaves ADD2 a byte short: silent underflow
+		  in non-strict VMs, WST_UNDERFLOW in strict ones )
+		;sug-id ;rf-i LDA #00 SWP ADD2 LDA
+		;rf-oldid ;rf-i LDA #00 SWP ADD2 STA
 		;rf-i LDA INC ;rf-i STA
 		!&rf-cpy
 	&rf-cmp
@@ -634,8 +653,8 @@ JMP2r
 		;rf-j LDA #10 LTH ?&rf-id-go
 		JMP2r
 		&rf-id-go
-		;rf-oldid ;rf-j LDA ADD2 LDA ;rf-a STA
-		;sug-id ;rf-j LDA ADD2 LDA ;rf-b STA
+		;rf-oldid ;rf-j LDA #00 SWP ADD2 LDA ;rf-a STA
+		;sug-id ;rf-j LDA #00 SWP ADD2 LDA ;rf-b STA
 		;rf-a LDA ;rf-b LDA NEQ ?&rf-dirty
 		;rf-a LDA #00 EQU ?&rf-clean
 		;rf-j LDA INC ;rf-j STA
