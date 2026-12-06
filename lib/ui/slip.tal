@@ -106,20 +106,26 @@ JMP2r
 JMP2r
 
 @ui/slip-frame ( -> )
-	( the card: paper inner, 1px ink border — square at the compact
-	  cell, rounded per hig §2.5 from standard up )
+	( the card: paper interior, 1px ink frame with 2px rounded corners
+	  — draw/frame, app.md §5.3 ui-modal, hig §2.5 soft geometry )
 	;ui/slip-off-x* LDA2 ;&sl-x LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 ADD2 ;&fx STA2
 	;ui/slip-off-y* LDA2 ;&sl-y LDA #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 ADD2 ;&fy STA2
 	;&sl-w LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 ;&fw STA2
 	;&sl-h LDA #00 SWP .ui-zp/cell-h LDZ #00 SWP MUL2 ;&fh STA2
-	.ui-zp/cell-h LDZ #10 LTH ?&sf-square
-	;&fx LDA2 ;&fy LDA2 ;&fw LDA2 ;&fh LDA2 #01 draw/round-px
-	!&sf-inner
-	&sf-square
-	;&sl-x LDA ;&sl-y LDA ;&sl-h LDA ;&sl-w LDA #01 draw/fill-cell
-	&sf-inner
-	( paper inner leaves the 1px border visible )
-	;&sl-x LDA #01 ADD ;&sl-y LDA #01 ADD ;&sl-h LDA #02 SUB ;&sl-w LDA #02 SUB #00 draw/fill-cell
+	( paper interior first: a pixel-exact fill 1px inside where the
+	  frame will sit — cell-based fills would leave the card's margin
+	  bands showing the previous frame through )
+	;&fy LDA2 #0001 ADD2 ;&sf-y STA2
+	;&fh LDA2 #0002 SUB2 ;&sf-n STA2
+	&sf-fill
+		;&sf-n LDA2 #0000 EQU2 ?&sf-fill-done
+		;&fx LDA2 #0001 ADD2 ;&sf-y LDA2 ;&fw LDA2 #0002 SUB2 #00 draw/hline
+		;&sf-y LDA2 #0001 ADD2 ;&sf-y STA2
+		;&sf-n LDA2 #0001 SUB2 ;&sf-n STA2
+		!&sf-fill
+	&sf-fill-done
+	( the 1px frame over it )
+	;&fx LDA2 ;&fy LDA2 ;&fw LDA2 ;&fh LDA2 #01 draw/frame
 	( title row )
 	;ui/slip-rec* LDA2 INC2 INC2 LDA2 DUP2 #0000 EQU2 ?&sf-notitle
 	#00 #00 ;&sl-w LDA #02 SUB #01 draw/text-clip
@@ -127,4 +133,4 @@ JMP2r
 	&sf-notitle
 	POP2
 JMP2r
-	&fx $2 &fy $2 &fw $2 &fh $2
+	&fx $2 &fy $2 &fw $2 &fh $2 &sf-y $2 &sf-n $2
