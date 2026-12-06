@@ -48,8 +48,14 @@
 	&tl-cap-noext
 	POP2
 	&tl-cap-done
-	( text width: the full fitted width — lists paginate, no gutter )
+	( text width: the fitted width; when the list paginates the last
+	  column is reserved for the page rail — app.md §4.4 )
 	;&w-fit LDA ;&tl-tw STA
+	;&tl-count LDA ;&tl-cap LDA GTH ?&tl-gutter
+	!&tl-tw-done
+	&tl-gutter
+	;&tl-tw LDA #01 SUB ;&tl-tw STA
+	&tl-tw-done
 	( window top: keep the selected row inside the visible viewport )
 	#00 ;&tl-top STA
 	;&tl-sel LDA #00 SWP ;&tl-cap LDA #00 SWP LTH2 ?&tl-win
@@ -69,7 +75,7 @@
 		( plain row: ink text on paper )
 		( clear the row band first: widget-only redraws don't repaint
 		  the paper, so a moved selection would leave its pill behind )
-		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #00 draw/fill-cell
+		;&tl-wcol LDA ;&tl-yr LDA #01 ;&tl-tw LDA #00 draw/fill-cell
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #01 draw/text-clip
 		!&tl-next
@@ -86,14 +92,14 @@
 		#01 draw/round-px
 		!&tl-sel-drawn
 		&tl-sel-square
-		;&tl-wcol LDA ;&tl-yr LDA #01 ;&w-fit LDA #01 draw/fill-cell
+		;&tl-wcol LDA ;&tl-yr LDA #01 ;&tl-tw LDA #01 draw/fill-cell
 		&tl-sel-drawn
 		;&tl-items LDA2 ;&tl-i LDA str/nth
 		;&tl-wcol LDA ;&tl-yr LDA ;&tl-tw LDA #00 draw/text-clip
 		&tl-next
 		( warning badge for flagged items )
 		;&tl-flags LDA2 ;&tl-i LDA #00 SWP ADD2 LDA #00 EQU ?&tl-adv
-		;&w-fit LDA ;&tl-wcol LDA ADD #00 SWP
+		;&tl-tw LDA ;&tl-wcol LDA ADD #00 SWP
 		ui/col-px #000a SUB2 ( x: right edge minus icon )
 		;&tl-yr LDA #00 SWP ui/row-px .ui-zp/cell-h LDZ #02 SFT #00 SWP ADD2 .Screen/y DEO2
 		.Screen/x DEO2
@@ -103,8 +109,32 @@
 		;&tl-i LDA INC ;&tl-i STA
 		!&tl-row
 	&tl-done
-	( scrollbar: lists paginate rather than free-scroll — app.md §4.4 )
-	&tl-sb-done
+	( page rail: paginated lists show position in a reserved
+	  right-edge cell — a grid-aligned thumb, no scrollbar track )
+	;&tl-count LDA ;&tl-cap LDA GTH ?&tl-rail
+	!&tl-sb-done
+	&tl-rail
+	;&tl-wcol LDA ;&w-fit LDA ADD #01 SUB ;&tl-rc STA
+	( trough: paper over the reserved column )
+	;&tl-rc LDA ;&vrow LDA ;&tl-cap LDA #01 #00 draw/fill-cell
+	( thumb height: cap² / count, at least one cell )
+	;&tl-cap LDA #00 SWP ;&tl-cap LDA #00 SWP MUL2
+	;&tl-count LDA #00 SWP DIV2
+	DUP #00 EQU ?&tl-th-min
+	!&tl-th-store
+	&tl-th-min POP #01
+	&tl-th-store ;&tl-th STA
+	( thumb offset: top × cap / count )
+	;&tl-top LDA #00 SWP ;&tl-cap LDA #00 SWP MUL2
+	;&tl-count LDA #00 SWP DIV2 ;&tl-off STA
+	( keep the thumb inside the track )
+	;&tl-off LDA ;&tl-th LDA ADD ;&tl-cap LDA GTH ?&tl-th-clamp
+	!&tl-rail-draw
+	&tl-th-clamp
+	;&tl-cap LDA ;&tl-th LDA SUB ;&tl-off STA
+	&tl-rail-draw
+	;&tl-rc LDA ;&vrow LDA ;&tl-off LDA ADD ;&tl-th LDA #01 #01 draw/fill-cell
+&tl-sb-done
 POP2r
 JMP2r
 

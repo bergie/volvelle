@@ -39,7 +39,8 @@ lib/ui/
 ├── picker.tal        (Enum selector: dotted frame, value cycled from an option list)
 ├── number.tal        (Clamped integer stepper with scratch entry)
 ├── button.tal        (Action trigger: rounded outline, solid ink when focused)
-├── list.tal          (Item selector with sibling-band pagination clamp, warning badges)
+├── list.tal          (Item selector with sibling-band pagination clamp, page rail,
+│                      warning badges)
 ├── split.tal         (Master-detail container: split record, pane regions, Esc/back,
 │                      wide divider, pane-routed hit-testing — hig.md §2 tier table, §5 Esc semantics)
 └── all.tal           (Module bundle: core, draw, font, and all widgets)
@@ -169,7 +170,8 @@ Cross-widget working state lives in flat sublabels of the `ui` scope, declared o
 2. **Width fitting:** the fitted width is `min(w, visible-cols − col − 1)`; a widget that would start past the viewport is clamped to zero width (draw skipped, hit range likewise).
 3. **Focus fill:** non-field widgets draw an ink cell fill when focused; editable fields (`textfield`, `number`) render ink-on-paper with a dotted frame instead — solid fills are reserved for selection and focus (HIG §2.5).
 4. **Sibling-band clamp (lists):** a list's visible row cap is the lesser of the pixel band below its origin and the grid rows up to the next descriptor's row, so a list never paints into a sibling. The cap and the next descriptor's row are exposed as `ui/tl-cap` / `ui/tl-nxt` for the layout invariant test (`lib/ui-layout.test.tal`).
-5. **Chrome rows:** the top grid row is the title (when `title*` is set), the bottom grid row carries hints, toast, or the contextual action bar, with a fixed hairline separating content from the bar.
+5. **Page rail (lists):** when a list paginates (`count > cap`, `app.md` §4.4), its text width shrinks by one column and the reserved right-edge cell carries a grid-aligned thumb — height `cap²/count` cells (≥ 1) at offset `top·cap/count`, clamped inside the track — over a paper trough; ink/paper only (two-tone, HIG §5.2). A single-page list keeps the full width and draws no rail; the `N/M` badge remains a view-header affordance.
+6. **Chrome rows:** the top grid row is the title (when `title*` is set), the bottom grid row carries hints, toast, or the contextual action bar, with a fixed hairline separating content from the bar.
 
 ---
 

@@ -1006,4 +1006,5 @@ JMP2r
 	&tl-rec $2 &tl-count $1 &tl-sel $1 &tl-items $2 &tl-flags $2
 	&tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1
 	&tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-prev $1
+	&tl-rc $1 &tl-th $1 &tl-off $1
 
