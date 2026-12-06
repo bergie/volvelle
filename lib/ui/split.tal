@@ -1,5 +1,5 @@
 ( Volvelle UI Toolkit — master/detail split container.
-  HIG section 3.4: at the Large tier both panes lay out side by side
+  HIG §2 Large tier: both panes lay out side by side
   with a hairline divider and one unified focus ring; below it the
   panes stack as single-pane navigation with an automatic back title
   and Esc to return. Single-form ROMs are unaffected: every region
