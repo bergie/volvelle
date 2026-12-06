@@ -34,6 +34,7 @@
 #define console_input VOLVELLE_P(console_input)
 #define console_stream_byte VOLVELLE_P(console_stream_byte)
 #define console_stream_event VOLVELLE_P(console_stream_event)
+#define console_resize VOLVELLE_P(console_resize)
 #define core_set_console_transport VOLVELLE_P(core_set_console_transport)
 #define uxn_eval VOLVELLE_P(uxn_eval)
 #define screen_resize VOLVELLE_P(screen_resize)

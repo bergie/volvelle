@@ -436,6 +436,16 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 					}
 					closedir(bd);
 				}
+				/* the CLI shim goes with the app: an uninstalled ROM must
+				   not leave a dead command on the PATH */
+				{
+					char shim[1200];
+					snprintf(shim, sizeof shim, "%s/%s", bin_home, id);
+					if(unlink(shim) == 0) {
+						tr_dbg("removed orphan shim %s", shim);
+						changed++;
+					}
+				}
 			}
 		}
 	}

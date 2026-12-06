@@ -103,6 +103,7 @@ int console_stream_byte(Uint8 byte);
 /* Link-state transition without stream content: fires the vector with
    type 0; the ROM reads 0x15/0x16 in the handler. */
 int console_stream_event(void);
+int console_resize(unsigned int cols, unsigned int rows);
 
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);

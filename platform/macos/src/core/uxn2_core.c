@@ -330,6 +330,22 @@ console_stream_event(void)
 	return console_vector != 0;
 }
 
+/* Terminal resize (platform_macos.md: TUI front-ends advertise
+   dimensions on SIGWINCH): fires the console vector with the type
+   byte 5 — the ROM reads the column count on 0x13 and the row count
+   on 0x14 (the Console pad pair), then re-probes via its own ANSI
+   chord (app.md §7.8: resize is never assumed). */
+int
+console_resize(unsigned int cols, unsigned int rows)
+{
+	if(!console_vector) return 0;
+	dev[0x13] = (Uint8)cols;
+	dev[0x14] = (Uint8)rows;
+	dev[0x17] = 5;
+	uxn_eval(console_vector);
+	return 1;
+}
+
 /* Console/addr (0x1c/0x1d) points at a NUL-terminated request; copy it
    out of ROM memory bounded to the buffer, never trusting ROM layout. */
 static void
