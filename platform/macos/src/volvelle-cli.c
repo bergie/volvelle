@@ -37,6 +37,7 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+#include "trampoline.h"
 
 static struct termios saved_termios;
 static int tty_raw;
@@ -315,6 +316,50 @@ sub_open(const char *root, const char *uri)
 }
 
 static int
+sub_reconcile(const char *root, const char *appsDir)
+{
+	char apps[1100];
+	/* the CLI has no theme engine: HIG built-in colors, light appearance */
+	if(appsDir && appsDir[0]) snprintf(apps, sizeof apps, "%s", appsDir);
+	else snprintf(apps, sizeof apps, "%s/apps", root);
+	mkdir(apps, 0755);
+	{
+		int changed = trampoline_reconcile(root, apps, "volvelle.chr", NULL, 0);
+		printf("reconciled: %d\n", changed);
+	}
+	return 0;
+}
+
+static int
+sub_uninstall(const char *root, const char *id)
+{
+	char appdir[1200], romfile[1200], apps[1100];
+	if(strchr(id, '/') || !id[0]) {
+		fprintf(stderr, "volvelle: invalid app id %s\n", id);
+		return 2;
+	}
+	snprintf(appdir, sizeof appdir, "%s/apps/%s", root, id);
+	snprintf(romfile, sizeof romfile, "%s/apps/%s.rom", root, id);
+	if(!file_exists(appdir) && !file_exists(romfile)) {
+		fprintf(stderr, "volvelle: %s is not installed\n", id);
+		return 1;
+	}
+	/* the flat-file layout first (install never writes it, but older
+	   trees did); then the docs layout tree */
+	unlink(romfile);
+	{
+		char cmd[1400];
+		snprintf(cmd, sizeof cmd, "rm -rf '%s'", appdir);
+		if(system(cmd) != 0) return 1;
+	}
+	snprintf(apps, sizeof apps, "%s/apps", root);
+	/* the orphan sweep removes the trampoline bundle and the CLI shim */
+	trampoline_reconcile(root, apps, "volvelle.chr", NULL, 0);
+	printf("removed: %s\n", id);
+	return 0;
+}
+
+static int
 run_subcommands(int argc, char **argv)
 {
 	char root[1024];
@@ -325,8 +370,19 @@ run_subcommands(int argc, char **argv)
 			fprintf(stderr, "usage: volvelle install <rom>\n");
 			return 2;
 		}
-		return sub_install(root, argv[1]);
+		if(sub_install(root, argv[1]) != 0) return 1;
+		/* shims and trampolines regenerate immediately — a headless
+		   install never waits for the next GUI boot */
+		return sub_reconcile(root, NULL);
 	}
+	if(!strcmp(argv[0], "uninstall")) {
+		if(argc < 2) {
+			fprintf(stderr, "usage: volvelle uninstall <id>\n");
+			return 2;
+		}
+		return sub_uninstall(root, argv[1]);
+	}
+	if(!strcmp(argv[0], "reconcile")) return sub_reconcile(root, NULL);
 	if(!strcmp(argv[0], "open")) {
 		if(argc < 2) {
 			fprintf(stderr, "usage: volvelle open <uri>\n");
@@ -334,7 +390,7 @@ run_subcommands(int argc, char **argv)
 		}
 		return sub_open(root, argv[1]);
 	}
-	fprintf(stderr, "volvelle: unknown subcommand %s (known: ls, install, open)\n", argv[0]);
+	fprintf(stderr, "volvelle: unknown subcommand %s (known: ls, install, uninstall, reconcile, open)\n", argv[0]);
 	return 2;
 }
 
@@ -347,15 +403,13 @@ main(int argc, char **argv)
 	const char *apps_dir = NULL;
 	const char *app_id = NULL;
 	int argstart;
-	/* multi-call dispatch: linked as `volvelle`, argv[0] is the entry
-	   point's symlink name */
-	{
-		const char *invoked = strrchr(argv[0], '/');
-		invoked = invoked ? invoked + 1 : argv[0];
-		if(!strcmp(invoked, "volvelle") && argc > 1 && argv[1][0] != '-') {
-			if(!strcmp(argv[1], "ls") || !strcmp(argv[1], "install") || !strcmp(argv[1], "open"))
-				return run_subcommands(argc - 1, argv + 1);
-		}
+	/* multi-call dispatch: linked as `volvelle` (the Cask/symlink entry
+	   point) or invoked directly — a positional argument that is exactly
+	   a subcommand name dispatches (ROM paths end in .rom, no collision) */
+	if(argc > 1 && argv[1][0] != '-' &&
+	    (!strcmp(argv[1], "ls") || !strcmp(argv[1], "install") || !strcmp(argv[1], "open") ||
+	    !strcmp(argv[1], "uninstall") || !strcmp(argv[1], "reconcile"))) {
+		return run_subcommands(argc - 1, argv + 1);
 	}
 	while(++i < argc) {
 		if(!strcmp(argv[i], "--app") && argv[i + 1]) app_id = argv[++i];
