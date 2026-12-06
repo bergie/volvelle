@@ -10,7 +10,7 @@
 ## 1. Architectural Principles
 
 1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
-2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, and **frontmatter Markdown** for contacts, drafts, and articles.
+2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, **Volvelle recfiles** for contacts (`pim.md` §3), and **frontmatter Markdown** for drafts and articles. The canonical on-disk format stack is `file_formats.md`.
 3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody. The cryptographic suite is a host/Factotum concern (`factotum-like.md` §4): post-quantum or hybrid variants, when adopted, change hosts and bridge nodes — never ROM binaries, the VM, or the plain-text storage formats.
 4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `W` (bulk) grade queues and wait in shore/boat custody until an unmetered window is active — broadband, or a sneakernet courier (a USB stick riding a mail run or marina visit; the ultimate bulk bearer, `utility.md` §7.6), while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
 
@@ -20,34 +20,34 @@ The comms stack follows the [Zen of Reticulum](https://reticulum.network/manual/
 
 ## 2. Shared Identity & Multi-Endpoint Contacts
 
-Contacts are the PIM bundle's vCard store, canonical in `pim.md` §3: one [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard 4.0 file per person or service (`contacts/<scope>/<uid>.vcf`), synced and shared per the `pim.md` §2 trust scopes. Contacts represent **people or services**, while individual network addresses are ordered **routes** attached to that entity:
+Contacts are the PIM bundle's contact store, canonical in `pim.md` §3 as Volvelle recfiles (`contacts/<scope>/<uid>.rec`, `file_formats.md` §4.2), synced and shared per the `pim.md` §2 trust scopes; vCard 4.0 appears only as the boundary projection (`pim.md` §3.4). Contacts represent **people or services**, while individual network addresses are ordered **routes** attached to that entity:
 
-### 2.1 Routing-relevant vCard properties
+### 2.1 Routing-relevant contact fields
 
 ```text
-BEGIN:VCARD
-VERSION:4.0
-UID:urn:uuid:7f3b9c12-4a10-4e8b-9d21-0c8e5a112233
-FN:Anna
-X-RNS-IDENTITY:4e8f2a1b9c3d5e6f7a8b9c0d1e2f3a4b
-X-VOLVELLE-ALERT:vip
-IMPP;TYPE=lxmf;X-LABEL=handheld;PREF=1:lxmf:7a3f9c1204b8e110a94d2f0188c3e412
-IMPP;TYPE=lxmf;X-LABEL=boat-node;PREF=2:lxmf:9b120e44f1a7c302d8e51109a4b7c201
-IMPP;TYPE=sms;X-LABEL=nz-sim;PREF=3:sms:+64210000000
-IMPP;TYPE=ap;X-LABEL=fediverse;PREF=4:ap:@anna@anna.example
-EMAIL;TYPE=personal;PREF=1:anna@example.fi
-X-WINLINK:OH1XXX@winlink.org
-REV:20261201T080000Z
-END:VCARD
+%rec: Contact
+
+Type: contact
+Uid: 7f3b9c12-4a10-4e8b-9d21-0c8e5a112233
+Fn: Anna
+RnsIdentity: 4e8f2a1b9c3d5e6f7a8b9c0d1e2f3a4b
+Alert: vip
+Route: lxmf 7a3f9c1204b8e110a94d2f0188c3e412 handheld
+Route: lxmf 9b120e44f1a7c302d8e51109a4b7c201 boat-node
+Route: sms +64210000000 nz-sim
+Route: ap @anna@anna.example fediverse
+Route: email anna@example.fi personal
+Route: winlink OH1XXX@winlink.org ham
+Rev: 2026-12-01T08:00:00Z
 ```
 
-* **Routes:** `IMPP;TYPE=<proto>` lines — `lxmf:<hash>`, `sms:`, `ap:`, `xmpp:`, `matrix:`, `meshtastic:!id`, `irc:nick@server` — plus `TEL`, `EMAIL`, and `X-WINLINK:<callsign>` for telephony, mail, and Winlink radio. Route order is the vCard `PREF` parameter (1 = first choice); the optional `X-LABEL` parameter names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling (§4.3).
-* **Identity:** `X-RNS-IDENTITY:<32-hex>` — Reticulum identity hash for Factotum/Dacar resolution and RRCP peer lookup. An opaque name carrying no algorithm: future post-quantum Reticulum identities change host resolution, never this vCard property.
-* **Alert policy:** `X-VOLVELLE-ALERT:vip | trigger | mute` (default `trigger`) — per-contact attention policy, consumed by the notifications urgency normalization and global alert modes (`notifications.md` §4–§5).
+* **Routes:** repeated `Route:<proto> <address> [<label>]` fields — `lxmf <hash>`, `sms <number>`, `ap @user@instance`, `xmpp user@domain`, `matrix @user:server`, `meshtastic !id`, `irc nick@server`, `email <addr>`, `tel <number>`, `winlink <callsign>`. File order is preference order (the first `Route` is the first choice); the optional trailing `label` names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling (§4.3). At the vCard boundary the mapping is `IMPP`/`TEL`/`EMAIL`/`X-WINLINK` with `PREF`/`X-LABEL` (`pim.md` §3.4).
+* **Identity:** `RnsIdentity:<32-hex>` — Reticulum identity hash for Factotum/Dacar resolution and RRCP peer lookup. An opaque name carrying no algorithm: future post-quantum Reticulum identities change host resolution, never this field (projected as `X-RNS-IDENTITY`).
+* **Alert policy:** `Alert:vip | trigger | mute` (default `trigger`) — per-contact attention policy, consumed by the notifications urgency normalization and global alert modes (`notifications.md` §4–§5; projected as `X-VOLVELLE-ALERT`).
 
 ### 2.2 Compiled Uxn Lookup Table (`contacts/index.tsv`)
 
-The vCard tree is owned by the PIM bundle (typically RRCP-shared); the comms host graph compiles its routing view into the comms working root as a flat tab-separated index whenever a contact file changes (a host-materialized table, `utility.md` §7.6) — keeping Uxn ROMs free of vCard line-unfolding within their 64 KB RAM budget:
+The contact tree is owned by the PIM bundle (typically RRCP-shared); the comms host graph compiles its routing view into the comms working root as a flat tab-separated index whenever a contact file changes (a host-materialized table, `utility.md` §7.6) — keeping Uxn ROMs free of contact-record parsing within their 64 KB RAM budget (`file_formats.md` §4.3):
 
 ```text
 uid	fn	alert	proto	label	addr	pref
@@ -59,7 +59,7 @@ uid	fn	alert	proto	label	addr	pref
 7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	winlink	ham	OH1XXX@winlink.org	2
 ```
 
-* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.vcf` or append the route (`IMPP`, `TEL`, `X-WINLINK`) to an existing contact.
+* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.rec` or append a `Route` field to an existing contact (`pim.md` §3.2).
 
 ### 2.3 Identity availability & announce stamps
 
