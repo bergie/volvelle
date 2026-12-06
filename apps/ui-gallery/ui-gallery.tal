@@ -7,7 +7,6 @@
 |80 @Controller &vector $2 &button $1 &key $1
 |90 @Mouse &vector $2 &x $2 &y $2 &state $1 &pad $3 &scrollx $2 &scrolly $2
 |a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
-
 |0050 @ui-zp
 	&form* $2 ( Active widget descriptor table pointer )
 	&focus* $2 ( Currently focused 12-byte widget descriptor )
@@ -31,6 +30,10 @@
 	&cell-h $1 ( Active cell height in px: 8 / 16 / 24 )
 	&widget-h $1 ( Interactive band height: cell-h, doubled at compact )
 	&inter $1 ( Grid rows per interactive band: 2 at compact, else 1 )
+
+( the theme module's state registers: theme/polar, theme/user-pol,
+  theme/user — declared by the consumer, see lib/theme.tal )
+
 
 ( the theme module's state registers: theme/polar, theme/user-pol,
   theme/user — declared by the consumer, see lib/theme.tal )
@@ -303,7 +306,7 @@ BRK
 	a0 =manifest/dat ( menu bar categories, hig.md §8.1 )
 	83 =appicon ( 24x24 2bpp chr icon )
 
-~../../lib/ui.tal
+~../../lib/ui/all.tal
 
 @appicon
 ~appicon.tal

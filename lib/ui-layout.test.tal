@@ -14,30 +14,33 @@
 |80 @Controller &vector $2 &button $1 &key $1
 |a0 @File &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
 |d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
-
 |0050 @ui-zp
-	&form* $2
-	&focus* $2
-	&title* $2
-	&hints* $2
-	&toast* $2
-	&toast-ttl $1
-	&dirty $1
-	&scroll-y $2
-	&off-x $2
-	&off-y $2
-	&ptr-down $1
-	&ptr-hold $1
-	&ptr-drag $1
-	&down-x* $2
-	&down-y* $2
-	&last-y* $2
-	&ctx-open $1
-	&font-scale $1
-	&cell-w $1
-	&cell-h $1
-	&widget-h $1
-	&inter $1
+	&form* $2 ( Active widget descriptor table pointer )
+	&focus* $2 ( Currently focused 12-byte widget descriptor )
+	&title* $2 ( Top bar title string )
+	&hints* $2 ( Bottom bar hint string )
+	&toast* $2 ( Transient toast message pointer, 0 = none )
+	&toast-ttl $1 ( Remaining frames for toast )
+	&dirty $1 ( Bit 0: full/chrome redraw, Bit 1: focus/widget redraw )
+	&scroll-y $2 ( Vertical scroll offset in pixels )
+	&off-x $2 ( Viewport horizontal centering offset )
+	&off-y $2 ( Viewport vertical centering offset )
+	&ptr-down $1 ( Pointer active flag )
+	&ptr-hold $1 ( Frames held without exceeding slop )
+	&ptr-drag $1 ( 1 = gesture locked to vertical scroll )
+	&down-x* $2 ( Pointer down X )
+	&down-y* $2 ( Pointer down Y )
+	&last-y* $2 ( Previous frame Y for scroll delta )
+	&ctx-open $1 ( 1 = bottom contextual action bar active )
+	&font-scale $1 ( Active font zoom step: 0 compact 8x8, 1 standard 8x16, 2 large 16x24 )
+	&cell-w $1 ( Active cell width in px: 8 / 8 / 16 )
+	&cell-h $1 ( Active cell height in px: 8 / 16 / 24 )
+	&widget-h $1 ( Interactive band height: cell-h, doubled at compact )
+	&inter $1 ( Grid rows per interactive band: 2 at compact, else 1 )
+
+( the theme module's state registers: theme/polar, theme/user-pol,
+  theme/user — declared by the consumer, see lib/theme.tal )
+
 
 |0100
 	;tap-init JSR2
@@ -182,4 +185,4 @@ JMP2r
 
 ( --- includes --- )
 ~tap.tal
-~ui.tal
+~ui/all.tal
