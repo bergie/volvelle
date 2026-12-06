@@ -680,6 +680,13 @@ boot_vm2(const char *rom_path, const char *ctx)
 	args_ended = 0;
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
+	/* the lifecycle choke point (§3.4): launch and switch emit focus
+	   events feeding the episode learner (reader.rom -> edit.rom) */
+	{
+		char subj[CX_SUBJECT_CAP];
+		snprintf(subj, sizeof subj, "rom:%s", ctx);
+		cx_record(&g_context, "sys:context", CX_ACCESS, CX_USER, subj, clock_ms());
+	}
 	/* the incoming app's last-chosen frame wins over its boot-time
 	   size request (§7.4: the host restores placement per app) */
 	restore_frame();
@@ -1685,6 +1692,12 @@ main(int argc, char **argv)
 		system_meta_parse();
 		set_ctx_from_rom(argv[argstart]);
 		context_mount_for(ctx_id);
+		/* the standalone path emits the same lifecycle event (§3.4) */
+		{
+			char subj[CX_SUBJECT_CAP];
+			snprintf(subj, sizeof subj, "rom:%s", ctx_id);
+			cx_record(&g_context, "sys:context", CX_ACCESS, CX_USER, subj, clock_ms());
+		}
 	}
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
