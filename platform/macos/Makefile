@@ -5,7 +5,8 @@
 # plain cc. No Xcode, no Cocoa, no SDL in this stage.
 #
 # uxnasm.c contains strict-aliasing UB that -O2 exposes, hence the flag
-# (same as the web platform's vendored copy).
+# (same as the shared root build, which is the ROM source of truth:
+# work doc #5).
 
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
@@ -14,6 +15,18 @@ BIN := $(BUILD)/bin
 UXNASM := $(BIN)/uxnasm
 RUN := $(BIN)/volvelle-run
 CLI := $(BIN)/volvelle-cli
+
+# ROMs come from the shared root build (work doc #5): the repo-root
+# Makefile assembles every in-repo app once into build/roms/<id>/ and
+# resolves external-repository ROMs; this Makefile copies those artifacts
+# for bundling. The registry decides what ships on macOS.
+ROOT := ../..
+REGISTRY := $(ROOT)/apps/apps.rec
+REG_AWK := $(ROOT)/scripts/registry.awk
+REG_PLATFORM := macos
+# every ROM the bundle ships, copied flat from the shared root build
+MAC_IDS := $(shell awk -v what=all -v plat=$(REG_PLATFORM) -f $(REG_AWK) $(REGISTRY))
+MAC_ROMS := $(foreach id,$(MAC_IDS),$(BUILD)/$(id).rom)
 
 # ROM test corpus: repository lib/ tests, TAP via the AgentTest device (0xd0).
 # ui-bisect/ui-layout/ui-text are excluded until their stale @ui-zp
@@ -155,13 +168,26 @@ $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN)
+all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS)
 
 $(BIN):
 	mkdir -p $(BIN)
 
-$(UXNASM): vendor/uxnasm/uxnasm.c | $(BIN)
+$(UXNASM): ../../vendor/uxnasm/uxnasm.c | $(BIN)
 	$(CC) $(CFLAGS) -fno-strict-aliasing -o $@ $<
+
+.PHONY: root-roms
+root-roms:
+	$(MAKE) -C $(ROOT) all
+
+# copy the shared ROMs flat (the bundle layout) from build/roms/<id>/<id>.rom;
+# explicit per-id rules — a pattern rule here would need two % in its
+# prerequisite pattern, which stock make rejects
+define ROM_COPY
+$(BUILD)/$(1).rom: root-roms
+	cp $(ROOT)/build/roms/$(1)/$(1).rom $$@
+endef
+$(foreach id,$(MAC_IDS),$(eval $(call ROM_COPY,$(id))))
 
 FT_O := $(BUILD)/factotum.o
 $(FT_O): src/factotum.cpp src/factotum.h src/core/uxn2_core.h $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) | $(BUILD)
@@ -232,8 +258,6 @@ test: all
 	for t in $(CLI_ROMS) $(HOST_ROMS) $(GRAPH_ROM); do \
 		$(UXNASM) test/roms/$$t.rom.tal $(BUILD)/$$t.rom; \
 	done; \
-	$(UXNASM) ../../apps/status/status.tal $(BUILD)/status.rom; \
-	$(UXNASM) ../../apps/launcher/launcher.tal $(BUILD)/launcher.rom; \
 	for t in $(LIB_TESTS) $(LOCAL_TESTS); do \
 		mkdir -p $(BUILD)/t/$$t; \
 		if (cd $(BUILD)/t/$$t && ../../bin/volvelle-run ../../$$t.rom); then \
@@ -304,17 +328,7 @@ test: all
 # volvelle:// URL scheme; the binary detects bundle mode and moves the
 # ROM working root to the Volvelle data root.
 APP := build/Volvelle.app
-# sibling app repositories (edit, calculator), same convention as the web
-# platform's Makefile: ROMs synced at build time when the checkouts exist
-APP_ROOT ?= ../../..
 ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
-
-# the two system ROMs the bundle ships; assembled from the repo sources
-$(BUILD)/status.rom: ../../apps/status/status.tal ../../fonts/atkinson-mono-8x16.tal ../../lib/theme.tal | $(BIN)
-	$(UXNASM) ../../apps/status/status.tal $@
-
-$(BUILD)/launcher.rom: ../../apps/launcher/launcher.tal ../../lib/ui/all.tal ../../lib/theme.tal ../../apps/launcher/lib/apps.tal ../../apps/launcher/lib/meta.tal ../../apps/launcher/lib/str.tal | $(BIN)
-	$(UXNASM) ../../apps/launcher/launcher.tal $@
 
 app: all $(APP)
 
@@ -322,7 +336,7 @@ app: all $(APP)
 # changed bundle on every build (icon caches key on it)
 VERSION_STAMP := $(shell date +%Y%m%d%H%M%S)
 
-$(APP): Info.plist $(HOST) $(CLI) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BUILD)/Volvelle.icns | $(BIN)
+$(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
@@ -330,14 +344,9 @@ $(APP): Info.plist $(HOST) $(CLI) $(BUILD)/status.rom $(BUILD)/launcher.rom $(BU
 	plutil -replace CFBundleShortVersionString -string 100K-$(VERSION_STAMP) $(APP)/Contents/Info.plist
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(CLI) $(APP)/Contents/MacOS/volvelle-cli
-	cp $(BUILD)/status.rom $(BUILD)/launcher.rom $(ROMDIRS)/
+	cp $(MAC_ROMS) $(ROMDIRS)/
 	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
-	-@mkdir -p $(APP)/Contents/Resources/apps; \
-	for a in edit:$(APP_ROOT)/edit/rom/edit.rom calculator:$(APP_ROOT)/calculator/bin/calculator.rom; do \
-		id=$${a%%:*}; src=$${a#*:}; \
-		if [ -f "$$src" ]; then cp "$$src" $(APP)/Contents/Resources/apps/$$id.rom; fi; \
-	done
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
 	@echo "built $(APP)"
 
