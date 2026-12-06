@@ -37,13 +37,16 @@ void cocoa_pump_apple_events(void);
 void cocoa_set_hidden(int hidden);
 
 /* Queues a ROM open from C (the SDL_DROPFILE path mirrors the Apple-event
-   handler's queue). */
+   handler's queue). Install variant: a ROM dropped into the window
+   installs into the app tree before running (docs/platform_macos.md). */
 void cocoa_queue_rom(const char *rom_path);
+void cocoa_queue_rom_install(const char *rom_path);
 
 /* Queued opens: drains one item per call. A ROM open returns 1 with
-   path filled (absolute or as delivered); a deep link returns 2 with the
+   path filled (absolute or as delivered) and install set (run the
+   install-into-app-tree step first); a deep link returns 2 with the
    percent-decoded slug and the translated `open` request text. */
-int cocoa_pending(char *out, size_t cap, char *out2, size_t cap2);
+int cocoa_pending(char *out, size_t cap, char *out2, size_t cap2, int *install);
 
 /* System appearance: "day" or "night". */
 void cocoa_appearance(char *out, size_t cap);
@@ -64,8 +67,8 @@ int cocoa_snarf_pull(const char *path);
    ~/Library/Application Support/Volvelle. */
 int cocoa_data_root(char *out, size_t cap);
 
-/* External-ROM install prompt; see cocoa_bridge.m. */
-int cocoa_prompt_install(const char *rom_path);
+/* (the install prompt is gone: double-click runs in place, a window
+   drop installs — see cocoa_queue_rom_install) */
 
 /* Updates the Dock icon from an .icns path (bundle mode: the shell's own
    icns, or the foreground app's trampoline). Ignored without a bundle. */

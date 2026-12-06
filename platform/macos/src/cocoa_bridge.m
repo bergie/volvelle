@@ -25,10 +25,11 @@
 static NSLock *q_lock;
 static char q_rom[Q_CAP][1024];
 static char q_uri[Q_CAP][1024];
+static int q_install[Q_CAP];
 static int q_n;
 
 static void
-q_push(const char *rom, const char *uri)
+q_push(const char *rom, const char *uri, int install)
 {
 	[q_lock lock];
 	if(q_n < Q_CAP) {
@@ -36,6 +37,7 @@ q_push(const char *rom, const char *uri)
 		else q_rom[q_n][0] = 0;
 		if(uri) snprintf(q_uri[q_n], sizeof q_uri[0], "%s", uri);
 		else q_uri[q_n][0] = 0;
+		q_install[q_n] = install;
 		q_n++;
 	} else
 		fprintf(stderr, "volvelle-host: open queue full; dropped %s\n", rom ? rom : uri);
@@ -45,20 +47,31 @@ q_push(const char *rom, const char *uri)
 void
 cocoa_queue_rom(const char *rom_path)
 {
-	q_push(rom_path, NULL);
+	q_push(rom_path, NULL, 0);
+}
+
+/* A ROM dropped onto the window installs into the app tree, then runs
+   (docs/platform_macos.md): double-click and icon drops run in place, but
+   an explicit drop into the window is an install gesture. */
+void
+cocoa_queue_rom_install(const char *rom_path)
+{
+	q_push(rom_path, NULL, 1);
 }
 
 int
-cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
+cocoa_pending(char *out, size_t cap, char *out2, size_t cap2, int *install)
 {
 	int have = 0;
 	[q_lock lock];
 	if(q_n > 0) {
 		snprintf(out, cap, "%s", q_rom[0]);
 		snprintf(out2, cap2, "%s", q_uri[0]);
+		if(install) *install = q_install[0];
 		for(int i = 1; i < q_n; i++) {
 			snprintf(q_rom[i - 1], sizeof q_rom[0], "%s", q_rom[i]);
 			snprintf(q_uri[i - 1], sizeof q_uri[0], "%s", q_uri[i]);
+			q_install[i - 1] = q_install[i];
 		}
 		q_n--;
 		have = 1;
@@ -78,9 +91,9 @@ cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
 {
 	for(NSURL *u in urls) {
 		if(u.fileURL && u.path)
-			q_push(u.path.fileSystemRepresentation, NULL);
+			q_push(u.path.fileSystemRepresentation, NULL, 0);
 		else if(u.scheme && [u.scheme caseInsensitiveCompare:@"volvelle"] == NSOrderedSame)
-			q_push(NULL, u.absoluteString.UTF8String);
+			q_push(NULL, u.absoluteString.UTF8String, 0);
 	}
 }
 - (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls
@@ -135,7 +148,9 @@ cocoa_pending(char *out, size_t cap, char *out2, size_t cap2)
 {
 	(void)reply;
 	NSString *u = [[event descriptorForKeyword:keyDirectObject] stringValue];
-	if(u) q_push(NULL, u.UTF8String);
+	if(getenv("VOLVELLE_DEBUG"))
+		fprintf(stderr, "[url] GetURL event received: %s\n", u ? u.UTF8String : "(nil)");
+	if(u) q_push(NULL, u.UTF8String, 0);
 }
 @end
 
@@ -343,26 +358,6 @@ cocoa_data_root(char *out, size_t cap)
 	if(!support) return 0;
 	snprintf(out, cap, "%s/Volvelle", support.fileSystemRepresentation);
 	return 1;
-}
-
-/* "Install to Volvelle" action for ROMs opened from outside the app tree
-   (docs/platform_macos.md): 1 = install a copy into the app tree, 0 = just
-   run it. VOLVELLE_INSTALL=auto (tests) skips the prompt. */
-int
-cocoa_prompt_install(const char *rom_path)
-{
-	const char *mode = getenv("VOLVELLE_INSTALL");
-	if(mode && !strcmp(mode, "auto")) return 1;
-	if(mode && !strcmp(mode, "never")) return 0;
-	@autoreleasepool {
-		NSAlert *a = [NSAlert new];
-		const char *base = strrchr(rom_path, '/') ? strrchr(rom_path, '/') + 1 : rom_path;
-		a.messageText = [NSString stringWithFormat:@"Install \u201c%s\u201d to Volvelle?", base];
-		a.informativeText = @"A copy is added to the launcher. The ROM runs either way \u2014 ROMs are ordinary files.";
-		[a addButtonWithTitle:@"Install and run"];
-		[a addButtonWithTitle:@"Just run"];
-		return [a runModal] == NSAlertFirstButtonReturn ? 1 : 0;
-	}
 }
 
 /* --- Dock icon ------------------------------------------------------------ */

@@ -606,20 +606,22 @@ static void
 pump_opens(void)
 {
 	char rom[1024], uri[1024];
-	while(cocoa_pending(rom, sizeof rom, uri, sizeof uri)) {
+	int dropped_install = 0;
+	while(cocoa_pending(rom, sizeof rom, uri, sizeof uri, &dropped_install)) {
 		if(rom[0]) {
 			const char *slash = strrchr(rom, '/');
 			const char *base = slash ? slash + 1 : rom;
 			const char *dot = strrchr(base, '.');
 			char id[16], resolved[1024];
 			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
-			/* a ROM already in the app tree just re-opens; an external one
-			   runs immediately and may be installed (docs/platform_macos.md) */
+			/* a ROM already in the app tree just re-opens. An external ROM
+			   runs in place — no prompt (docs/platform_macos.md): double-click
+			   and icon drops run, a window drop installs (dropped_install).
+			   VOLVELLE_INSTALL=auto keeps the scripted install override. */
 			if(!resolve_app(id, resolved, sizeof resolved) || strcmp(resolved, rom)) {
 				int install = 0;
 				if(install_auto) install = 1;
-				else if(ren == &volvelle_renderer_sdl2 && !hidden_window)
-					install = cocoa_prompt_install(rom);
+				else if(dropped_install) install = 1;
 				if(install) {
 					char dst[1100];
 					snprintf(dst, sizeof dst, "%s/%s", apps_dir, id);
@@ -653,7 +655,11 @@ pump_opens(void)
 			slash2 = strchr(slash + 6, '/');
 			snprintf(query, sizeof query, "%s", slash + 6);
 			if(slash2) query[slash2 - slash - 6] = 0;
-			char openpath[1100];
+			char openpath[1100], appdir[1100];
+			snprintf(appdir, sizeof appdir, "apps/%s", slug);
+			mkdir(appdir, 0755); /* EEXIST fine: the deep link can arrive
+			    before the target app has ever run — its per-app working
+			    root must exist for the open request to land */
 			snprintf(openpath, sizeof openpath, "apps/%s/open.tmp", slug);
 			tmp = fopen(openpath, "w");
 			if(!tmp) continue;
@@ -941,7 +947,8 @@ pump_events(void)
 			char dropped[1024];
 			snprintf(dropped, sizeof dropped, "%s", event.drop.file);
 			SDL_free(event.drop.file);
-			cocoa_queue_rom(dropped);
+			/* a drop into the window installs, then runs (docs/platform_macos.md) */
+			cocoa_queue_rom_install(dropped);
 		}
 		else if(event.type == SDL_DROPTEXT && event.drop.file) {
 			char dropped[1024];
