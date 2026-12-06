@@ -69,6 +69,41 @@ typedef struct UxnSynthetic {
 } UxnSynthetic;
 void core_set_synthetic_fs(const UxnSynthetic *syn);
 
+/* Console transport fulfillment (launcher.md §1.4, app.md §7.3): the
+   host parses the ROM's `nc <host> <port>` request itself — no shell,
+   no child process. The stream is a plain 8-bit-clean byte pipe: send
+   through Console/out, receive vector-per-byte through the Console
+   vector, status through Console 0x15 (live/dead) and 0x16 (code).
+   NULL means the host has no transport: exec fails 0xff 0xff and ROMs
+   degrade to the spool path (app.md §7.3). Optional per host. */
+typedef struct UxnConsoleTransport {
+	void *ud;
+	/* Parses and fulfills the request. Returns a stream handle >= 0 on
+	   success, negative on failure (malformed or unallowlisted: the
+	   exec fails with status 0xff 0xff). Connection completion is
+	   asynchronous: the host fires the console vector when the stream
+	   goes live or dies (the ROM reads 0x15 to tell which). */
+	int (*connect)(void *ud, const char *request);
+	/* Writes one byte to the stream; 0 on success, negative when the
+	   stream is not live. */
+	int (*write)(void *ud, int handle, Uint8 byte);
+	/* Closes the stream. mode #08 semantics: close MUST NOT reconnect. */
+	void (*close)(void *ud, int handle);
+	/* Samples the stream state for the Console status ports: sets *live
+	   (1 while the stream is usable) and *code (the exit code, 0 while
+	   live, 0xff on a failed exec). Called from Console 0x15/0x16 DEI. */
+	void (*poll)(void *ud, int handle, Uint8 *live, Uint8 *code);
+} UxnConsoleTransport;
+void core_set_console_transport(const UxnConsoleTransport *t);
+
+/* Inbound transport byte: pokes Console/read (0x12) and fires the
+   console vector (vector-per-byte; the ROM ignores the type byte).
+   Returns 0 when the vector is unset (the byte is dropped). */
+int console_stream_byte(Uint8 byte);
+/* Link-state transition without stream content: fires the vector with
+   type 0; the ROM reads 0x15/0x16 in the handler. */
+int console_stream_event(void);
+
 /* Console input delivery (Varvara Console device). */
 unsigned int console_input(int c, unsigned int type);
 

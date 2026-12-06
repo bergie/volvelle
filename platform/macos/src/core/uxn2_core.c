@@ -300,10 +300,109 @@ console_input(int c, unsigned int type)
 	return type != CONSOLE_END;
 }
 
+/* --- Console transport (launcher.md §1.4) --------------------------------- */
+
+static const UxnConsoleTransport *console_transport;
+static int console_stream = -1; /* live stream handle, -1 when idle */
+
+void core_set_console_transport(const UxnConsoleTransport *t)
+{
+	console_transport = t;
+}
+
+int
+console_stream_byte(Uint8 byte)
+{
+	/* delivered vector-per-byte; the ROM ignores the type byte, so the
+	   plain CONSOLE_STD delivery keeps one path for every backend */
+	return console_input(byte, CONSOLE_STD);
+}
+
+/* Link-state transition without stream content: fires the console
+   vector with the type byte 0 — the ROM reads 0x15 (live/dead) and
+   0x16 (code) in the handler to tell data from a link event. */
+int
+console_stream_event(void)
+{
+	dev[0x17] = 0;
+	if(console_vector)
+		uxn_eval(console_vector);
+	return console_vector != 0;
+}
+
+/* Console/addr (0x1c/0x1d) points at a NUL-terminated request; copy it
+   out of ROM memory bounded to the buffer, never trusting ROM layout. */
+static void
+console_read_request(char *out, unsigned int cap)
+{
+	unsigned int addr = peek2(&dev[0x1c]);
+	unsigned int i;
+	for(i = 0; i + 1 < cap; i++) {
+		Uint8 b = addr + i < 0x10000 ? ram[(addr + i) & 0xffff] : 0;
+		if(!b) break;
+		out[i] = (char)b;
+	}
+	out[i] = 0;
+}
+
+static void
+console_deo_exec(void)
+{
+	Uint8 mode = dev[0x1e];
+	char request[256];
+	if(mode & 0x08) {
+		/* close-only: close MUST NOT reconnect (launcher.md §1.4) */
+		if(console_transport && console_stream >= 0)
+			console_transport->close(console_transport->ud, console_stream);
+		console_stream = -1;
+		dev[0x15] = 0;
+		return;
+	}
+	if(!console_transport) {
+		/* hosts without the extension fail the exec; ROMs degrade to
+		   spool/standalone (app.md §7.3) */
+		dev[0x15] = 0, dev[0x16] = 0xff;
+		console_stream_event();
+		return;
+	}
+	console_read_request(request, sizeof request);
+	console_stream = console_transport->connect(console_transport->ud, request);
+	if(console_stream < 0) {
+		/* malformed or unallowlisted request */
+		dev[0x15] = 0, dev[0x16] = 0xff;
+		console_stream_event();
+		return;
+	}
+	/* the connect may complete asynchronously: the status bytes update
+	   through the DEI hooks; the host fires the vector on transitions */
+}
+
+static Uint8 console_dei_live(void)
+{
+	if(console_transport && console_stream >= 0)
+		console_transport->poll(console_transport->ud, console_stream,
+		    &dev[0x15], &dev[0x16]);
+	return dev[0x15];
+}
+
+static Uint8 console_dei_code(void)
+{
+	console_dei_live();
+	return dev[0x16];
+}
+
 /* clang-format off */
 
 static void console_deo_vector(void) { console_vector = peek2(&dev[0x10]); }
-static void console_deo_stdout(void) { fputc(dev[0x18], stdout), fflush(stdout); }
+static void console_deo_stdout(void)
+{
+	if(console_transport && console_stream >= 0) {
+		/* mode #03 streaming: out goes to the transport, not the terminal */
+		console_transport->write(console_transport->ud, console_stream, dev[0x18]);
+		return;
+	}
+	fputc(dev[0x18], stdout), fflush(stdout);
+}
 static void console_deo_stderr(void) { fputc(dev[0x19], stderr), fflush(stderr); }
 static void console_deo_hb(void) { fprintf(stderr, "%02x", dev[0x1a]); }
 static void console_deo_lb(void) { fprintf(stderr, "%02x", dev[0x1b]); }
@@ -1244,6 +1343,8 @@ static Uint8 datetime_dei_dst(void) { datetime_update(); return datetime_t->tm_i
 static const dei_handler dei_handlers[256] = {
 	[0x04] = system_dei_wst,
 	[0x05] = system_dei_rst,
+	[0x15] = console_dei_live,
+	[0x16] = console_dei_code,
 	[0x28] = screen_dei_rx,
 	[0x2a] = screen_dei_ry,
 	[0x2c] = screen_dei_ra,
@@ -1275,6 +1376,7 @@ static const deo_handler deo_handlers[256] = {
 	[0x11] = console_deo_vector,
 	[0x18] = console_deo_stdout,
 	[0x19] = console_deo_stderr,
+	[0x1f] = console_deo_exec,
 	[0x21] = screen_deo_vector,
 	[0x23] = screen_deo_width,
 	[0x25] = screen_deo_height,
