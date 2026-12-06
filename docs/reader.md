@@ -50,6 +50,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 * **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
 * **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
 * **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local host-graph watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
+* **Proactive gateway, reactive device (RRCP Content Sync profile):** all external internet polling — feed polls, article fetches, Wayback fallbacks, weather/tide refreshes — happens **proactively on the content gateway** (the shore node, boat Pi, or a host-side background daemon when this device is its own gateway), per the RRCP Content Sync profile ([`profiles/content-sync.md`](https://github.com/bergie/rrcp)): the gateway lands every result in its canonical content store (`/sys/spool/content/`) *before* any device asks, so a device's sync is a spool fetch at link speed, never a live HTTP session. ROMs are strictly passive — they read the materialized views below and enqueue *requests* (`spool/out/fetch/`, §9.1) that gateways fulfill asynchronously; they never perform network I/O themselves.
 * **Standalone-first** (`app.md` §7.5): with no host present, the reader and all index ROMs work fully over working-directory files — reading, triage, highlights, and linking; only fetching and remote archives degrade, visibly (`[ QUEUED: NO SPOOLER ]`).
 
 ## 2. Storage Layout & Retention Classes
@@ -99,6 +100,18 @@ sys/
   nomad/<dest_hash>/page/...    # Direct on-device Reticulum/Micron filesystem
 ```
 
+### Retention classes: the gateway store & device projections (`100K` / RRCP Content Sync profile)
+
+Every externally-fetched object in the reader bundle is classified by the RRCP Content Sync profile's retention classes ([`profiles/content-sync.md`](https://github.com/bergie/rrcp), RRCP `SPEC.md` §2.3) — the classes keep devices offline-or-off for days from accumulating stale backlogs:
+
+| Class | Reader-bundle objects | Gateway-side canonical store | Sync after downtime |
+|---|---|---|---|
+| **`replace`** (latest-wins) | `var/cache/feeds.tsv`, `var/cache/catalogs.tsv`, `var/cache/toc/`, `var/cache/site/`, `var/cache/img/`, `var/cache/doc/` | `/sys/spool/content/slots/<name>.ndb` (weather, tides, per-feed indices — `feed-<slug>`); pool objects `/sys/spool/content/web/<url_hash>/` | Only the single latest revision (`rev=` counter) downloads — a device off for 30 days gets one snapshot, never 30. Nobody syncs yesterday's weather. |
+| **`ttl`** (time-bounded events) | hazard/meteo warnings surfaced through `notify/` (§ notifications contract) | `/sys/spool/content/events/<event-id>.ndb` — GDACS & meteorological alerts keyed by canonical event ID with `expires_at` | Only currently-valid events transport; expired/downgraded records are pruned (or tombstoned) on the gateway before sync. |
+| **`append`** (cursor-deduplicated log) | `feed/**/new/`, `feed/**/cur/*:2,S` Maildirs | `/sys/spool/content/items/<slot>/` — deduplicated on the gateway by normalized item GUID/link hash | Past items remain valid; a reconnecting device resumes at its per-slot cursor, capped by the profile's catch-up cap (default 50 items) — deduplicated, so a story carried by two feeds for three days is one item, not six. Retention is a **per-slot policy** (profile §2.1): `read` (default — keep until the item is marked read, then the 5-day grace below) or `latest` (`keep=N` — a rolling window of the freshest items; yesterday's headlines are pruned gateway-side before they ever sync). |
+
+The **gateway** (shore node, boat Pi, or a host-side background daemon when this device is its own gateway) owns the canonical store: it fetches proactively on its own schedule, applies deduplication and conditional-fetch rules (ETag/Last-Modified, §9.4), and lands results there *before* any device connects. The **device** holds only the materialized plain-text projections above — Maildirs, TSV tables, cached images — written by its host graph from delivered `content-sync` records; the ROM-facing paths never change, and the ROM never learns the store exists.
+
 ### Retention & garbage collection rules
 
 Garbage collection runs event-driven inside the ingest pipeline immediately after any RRCP bundle arrival (and as an emergency sweep if free storage drops below 128 MB):
@@ -110,6 +123,8 @@ Garbage collection runs event-driven inside the ingest pipeline immediately afte
 | Ephemeral | `feed/**/new/`, `feed/**/cur/*:2,S`, `var/cache/doc/`, `var/cache/opds/`, `var/cache/img/` | Unread RSS purged at 21 days; seen RSS at 5 days; `var/cache/{doc,opds,img}/` trimmed by LRU above 32 MB |
 
 Whenever GC deletes a file, it compacts `var/cache/url.tsv` in a single sequential pass, pruning rows whose target path no longer exists (while preserving `TOMBSTONE:` rows for 90 days).
+
+**Pooled-article GC (refcounted):** article bodies fetched from multiple feeds or reappearing across multi-day feed windows are stored once in the gateway's content-addressed pool (`/sys/spool/content/web/<url_hash>/`, §3.1 of the profile) and referenced by every index row that points at the canonical URL. The device's host graph keeps per-object refcounts from the `refs=` manifests of every `content-sync` batch (§9.5); a pooled article unreferenced by any active feed index and unpinned (user bookmarks — `content-pin` in the profile) is pruned from both gateway and device after the profile's grace window. Starred items (`:2,FS`, above) pin their articles exactly like a user bookmark, so a starred story never evaporates mid-read.
 
 ## 3. Provenance Headers & Subscription Lists
 
@@ -143,7 +158,7 @@ Proper raw-water flow depends on impeller condition and heat-exchanger cleanline
 
 ### 3.2 Canonical [OPML](http://opml.org/spec2.opml) lists (`notes/feeds.opml` & `notes/catalogs.opml`)
 
-* `notes/feeds.opml` (RSS/Atom): nested `<outline text="Category">` folders map to `feed/<category>/<slug>/`; top-level `<outline type="rss" xmlUrl="..." htmlUrl="..." />` items map to `feed/<slug>/`. Projected to `var/cache/feeds.tsv` (`<slug>⇥<category>⇥<title>⇥<xmlUrl>⇥<htmlUrl>`).
+* `notes/feeds.opml` (RSS/Atom): nested `<outline text="Category">` folders map to `feed/<category>/<slug>/`; top-level `<outline type="rss" xmlUrl="..." htmlUrl="..." />` items map to `feed/<slug>/`. Projected to `var/cache/feeds.tsv` (`<slug>⇥<category>⇥<title>⇥<xmlUrl>⇥<htmlUrl>`). Per-feed retention rides the `volvelle:` extension namespace (§5.2, `comms.md`): `volvelle:retention="read"` (default — keep items until marked read) or `volvelle:retention="latest" volvelle:keep="N"` (rolling window of the freshest N unreads; the gateway prunes older records before sync, profile §2.1) — alongside the `volvelle:media`/`volvelle:priority` attributes that govern image handling and delivery grade.
 * `notes/catalogs.opml` (OPDS book catalogs): stores `<outline type="opds" text="Project Gutenberg" xmlUrl="https://m.gutenberg.org/ebooks.opds/" />` entries separately so the background RSS poller never floods Maildirs with tens of thousands of catalog entries. Projected to `var/cache/catalogs.tsv` (`<slug>⇥<title>⇥<xmlUrl>`).
 * BonBon site outlines (`toc.opml`, §3.3) are **never** written into `notes/` — they are server-owned navigation metadata, cached read-only under `var/cache/toc/<host_hash>.opml`.
 
@@ -169,6 +184,8 @@ Both `reader.rom` (in Uxntal) and all ingest workers normalize URLs identically 
 * Strip known tracking query parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`).
 * Remove trailing `/` unless path is `/`.
 * Compute 64-bit FNV-1a hash formatted as 16 lowercase hex characters (`<url_hash>`).
+
+The `<url_hash>` is the single canonical identity for an article everywhere it is stored: the gateway's content-addressed pool keys objects by it (`/sys/spool/content/web/<url_hash>/`, RRCP Content Sync profile §3.2), so every normalization rule above runs identically on both sides — a device-queued fetch of an already-pooled URL is a revision bump, never a second copy.
 
 ### Index file format (`var/cache/url.tsv`)
 
@@ -399,6 +416,8 @@ Otherwise the page **passes**:
 
 ### 9.1 Spool job schema (`spool/out/fetch/<seq>.msg`)
 
+Fetch jobs are **requests, not fetches**: the ROM never opens a connection — it enqueues a job describing *what* to retrieve, and the content gateway (the user's shore node, boat Pi, or the local host-side daemon) fulfills it asynchronously through the RRCP Content Sync profile's `content-fetch` verb ([`profiles/content-sync.md`](https://github.com/bergie/rrcp) §4.3). The result syncs back through ordinary `content-sync` delivery like every other gateway-fetched article. The exception is the reactive, not the rule: scheduled feed polls, weather, and hazard fetches all run proactively gateway-side.
+
 Jobs follow the standard spool message format (`utility.md` §7.6, `components.md` §4): eight-digit sequence filename, `key: value` headers, blank line, flat body, final `--end--`, under 2048 bytes:
 
 ```text
@@ -426,7 +445,7 @@ Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `boo
 
 ### 9.3 Escalating web-to-md fetch pipeline
 
-Workers draining `fetch` jobs execute four stages in order:
+The fetch pipeline is **gateway-side**: only internet-connected hosts (shore node, boat Pi, desktop/phone running the WebExtension) execute these stages — a device never does. Workers draining `fetch` jobs — scheduled feed polls, `content-fetch` requests, and refetches alike — execute four stages in order, and every fetch is **conditional first**: stored `ETag`/`Last-Modified` values (Content Sync profile §3.2) are replayed before any request goes out; an upstream `304 Not Modified` re-verifies the pooled article without transferring a byte.
 
 * **Stage 1 — fast direct / fingerprint-matched fetch:**
   * `gemini://` URLs: direct TLS request on port 1965 (`20 text/gemini` → Gemtext-to-Markdown).
@@ -442,11 +461,11 @@ Workers draining `fetch` jobs execute four stages in order:
 
 ### 9.4 RSS/Atom poller ingest (lossless Markdown path)
 
-The background RSS poller draining `notes/feeds.opml` writes directly into `feed/<slug>/new/` Maildirs with the §3.1 provenance ledger, and short-circuits the whole §9.3 conversion pipeline when the feed speaks Markdown:
+The gateway's background RSS poller drains `notes/feeds.opml` on its own schedule (default 2 h per feed, per-feed override in the OPML; never while a metered bearer is active unless the feed's grade demands it). It is the canonical instance of the profile's dual-class feed shape: each poll **first** sends a conditional GET — the stored `ETag`/`Last-Modified` of the feed (gateway-local, in the slot's store state; `var/cache/feeds.tsv` on the device is only the materialized projection) — so an unchanged feed transfers nothing; **then** it deduplicates every item by its normalized identity (the item's `<guid>`, falling back to the canonicalized link hash, then `<source:linkFull>`-normalized URL) against the gateway's per-slot dedup set (`/sys/spool/content/state/dedup/<slot>.ndb`, Content Sync profile §1), and writes the surviving items into `feed/<slug>/new/` Maildirs with the §3.1 provenance ledger. The feed's per-slot *index* is a `replace`-class slot (`feed-<slug>`, rev-bumped every poll), while the entries themselves are `append`-class: after a device's long absence the device pulls its per-slot cursor forward under the profile's catch-up cap, deduplicated, instead of re-fetching the feed's full history. Each feed's `volvelle:retention` attribute (§3.2) sets the slot's per-slot retention policy (profile §2.1): the default `read` keeps every item across the catch-up horizon until the device marks it read; `latest keep=N` prunes the gateway's retained log to the freshest N items **before enqueueing**, so a headline stream never floods a rejoining device with a week of stale news — the profile's `window_start` cursor tells the device where the window began. The poller short-circuits the whole §9.3 conversion pipeline when the feed speaks Markdown:
 
 * **`<source:markdown>` (item-level, [Source namespace](https://source.scripting.com/)):** when present, it is the Markdown source of the item's `<description>` and the poller **must** use it verbatim as the Maildir item body — Markdown in, Markdown out, no HTML flattening, no Readability — and records `Item-Source: markdown` in the ledger. HTML `<description>` is used only as the fallback (then it runs the §8.2 HTML-to-Markdown rules). Live reference implementation: [bergie.iki.fi/blog/rss.xml](https://bergie.iki.fi/blog/rss.xml) (all items carry Markdown; namespace declared as `xmlns:source="https://source.scripting.com/"`). WordLand and micro.blog hosted feeds emit it as well.
-* **`<source:linkFull>` (item-level):** the unshortened item URL; used in place of `<link>` before URL normalization/hashing (§4) whenever `<link>` is a shortener.
-* **`<source:self>` (channel-level):** the canonical feed URL; feeds reached under multiple URLs (redirects, mirror hosts) deduplicate to one `feeds.tsv` row.
+* **`<source:linkFull>` (item-level):** the unshortened item URL; used in place of `<link>` before URL normalization/hashing (§4) whenever `<link>` is a shortener — and before the GUID-fallback identity hash, so shortener links never fragment an item's dedup identity.
+* **`<source:self>` (channel-level):** the canonical feed URL; feeds reached under multiple URLs (redirects, mirror hosts) deduplicate to one `feeds.tsv` row and one slot.
 * **BonBon front-matter synthesis (§3.1):** the poller emits `title` from `<title>`, `pubDate` from `<pubDate>`, `author`/`description` from the item (falling back to channel), and `link` from the item permalink, so feed items, fetched articles, and BonBon pages share one provenance shape. Channel-level `<source:account>` (e.g. `service="mastodon"`) maps to `Author:` when the item has no byline.
 * **Scope:** the Source namespace is an RSS 2.0 extension; Atom and JSON Feed entries always take the fallback path. Channel-level `source:archive` (calendar-structured feed archives) is a natural later fit for backfilling a feed's history, but is out of scope for the initial poller.
 
@@ -464,6 +483,22 @@ Checked in order; first match wins:
 
 * **Partial paywall results are still failures:** an article extracted up to a metered cut and then "subscribe to continue" is *worse* than nothing — it reads as complete and lies by truncation. The stub MAY be kept in `var/cache/` for later diffing against the browser-fetched full text, but is never surfaced as unread content.
 * `read-later.rom` renders the reason beside the existing `[Browser]` badge (§6): `[Browser: paywall]`, `[Browser: login]` — the user knows why an item waits before committing a browser roundtrip.
+
+### 9.5 Content Sync lifecycle over RRCP: revisions, refcounts & grades
+
+Delivery of fetched content to devices is the RRCP Content Sync profile's job ([`profiles/content-sync.md`](https://github.com/bergie/rrcp)) — never a bespoke reader mechanism. The mapping onto this bundle's working root:
+
+| Profile record | Class | Device-side materialization | Grade |
+|---|---|---|---|
+| `slot=` (feed index, weather, tides — rev-counted) | `replace` | `var/cache/feeds.tsv` / `catalogs.tsv` / `toc/` / `site/` rebuilt atomically; the device host graph applies the latest revision only (older `rev` ignored) | `G` (normal) — syncs whenever a link allows; a device offline for a month still receives exactly one revision |
+| `article=` (pool object, rev-counted) | `replace` | `read-later/` Maildir Markdown + `var/cache/img/<hash>.pbm`; overwrite in place on `rev` bump — multi-feed appearances converge on one object | `G`; `W` (bulk, custody) above the profile's 64 KiB threshold — waits for an unmetered window like every other deferred payload |
+| `item=` (feed entry row, GUID-deduped) | `append` | `feed/<slug>/new/<ts>.<rand>.<node>` Maildir files | `G` (normal), batched — the profile's catch-up cap (default 50) bounds post-downtime backlog on every bearer |
+| `event=` (hazard/meteo, `expires_at`) | `ttl` | `notify/new/<seq>.msg` via the platform notification contract (`notifications.md` §2) | `0` (flash) on high severity — immediate priority push over any bearer; `A` otherwise |
+
+* **Link-aware ordering:** flash/priority classes never queue behind bulk; the `rrcp/Drain` component's grade ladder (§ components.md) already orders this — a GDACS Red alert rides the next LoRa window while webcomic images wait for broadband. Device-side enqueue always reflects user intent (`content-fetch` requests at grade `A`, §9.1) and gateway-side pushes reflect event severity (§5 of the profile).
+* **Refcounted GC on both ends:** every `content-sync` batch ends with a `refs=` manifest enumerating retained pool references (profile §4.1); the device's host graph reconciles local refcounts against it and prunes pooled articles no active index references and the user has not pinned — the reader's `:2,FS` star pins exactly like a `content-pin` (profile §4.4). The gateway prunes with the same rule after every batch, so `/sys/spool/content/web/` never grows unbounded and a device never carries orphaned payloads its indices no longer name.
+* **Revision discipline, no history:** `replace` objects carry only the newest revision — the device's 30-day-old weather slot updates to one snapshot. `append` slots keep history but stay deduplicated: the gateway's dedup set collapses repeated GUIDs/links across days and feeds, and the catch-up cap keeps a long-absent device's first sync from drowning the link (the client learns the skipped window from the reply's `window_start` cursor, profile §4.2). Per-slot retention policies (§3.2, §9.4) then narrow the window per feed: a `read` feed's effective catch-up window is the smaller of the profile cap and its 21-day unread retention — an item that both windows still cover is one the user could still read — while a `latest keep=N` feed's window is the rolling window itself, so a rejoining device receives the freshest N unreads and nothing older.
+* **Requests never bypass the store:** even a user-initiated `content-fetch` resolves through the pool — if the canonical URL is already stored, fulfillment is a revision check (§3.2 of the profile), so tapping the same link on two devices, or across two feed appearances, fetches the article once.
 
 ## 10. Deep-Link Contract (`sys/plumb`, `open`, argv)
 
