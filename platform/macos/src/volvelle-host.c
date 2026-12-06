@@ -32,6 +32,7 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,8 +52,10 @@
 #include "sys_tree.h"
 #include "rns_node.h"
 #include "factotum.h"
+#include "fs_port_posix.h"
 #include "cocoa_bridge.h"
 #include "frame_state.h"
+#include "context.h"
 #include <mach-o/dyld.h>
 
 #define SHELL_W 320
@@ -318,6 +321,89 @@ static int status_visible = 1, status_alive, focus_status;
 static int st_dirty, app_dirty;
 static uint32_t *comp; /* shell_w x shell_h RGBA */
 
+/* --- context engine (docs/context.md) --------------------------------- */
+
+/* First-party bundled utilities: §5 defaults until ROM provenance/signing
+   lands (the same recorded deviation as the web host). */
+static const char *const g_context_first_party[] = { "launcher", "status", "notes" };
+static struct ContextEngine g_context;
+static struct CxGrants g_context_grants;
+static char g_context_workdir[1100];
+static char g_context_workdir[1100];
+
+static int64_t
+clock_ms(void)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+static int64_t
+context_now(void)
+{
+	return clock_ms();
+}
+
+static int
+aead_seal(void *ud, const char *store, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn)
+{
+	(void)ud;
+	return factotum_aead_seal(".", store, NULL, 0, in, n, out, outn);
+}
+
+static int
+aead_open(void *ud, const char *store, const uint8_t *in, size_t n,
+    uint8_t **out, size_t *outn)
+{
+	(void)ud;
+	return factotum_aead_open(".", store, NULL, 0, in, n, out, outn);
+}
+
+static const struct CxAead g_aead = { NULL, aead_seal, aead_open };
+
+/* the File-device choke point (§3.2): the hook fires for every read
+   and write; the engine applies exclusion, blacklist, and dwell */
+static void
+capture_cb(void *ud, const char *path, int is_write, long bytes, int existed)
+{
+	char actor[CX_ACTOR_CAP];
+	(void)ud;
+	snprintf(actor, sizeof actor, "rom:%s", ctx_id);
+	cx_capture_file(&g_context, path, is_write, bytes, existed, actor);
+}
+
+/* mount the foreground ROM's session views per its grants (CE10: the
+   shared sys tree carries exactly the foreground ROM's views; a ROM
+   with no grants gets none, and the previous ROM's are unmounted) */
+static void
+context_mount_for(const char *ctx)
+{
+	const char *env[2] = { NULL, NULL };
+	char link_profile[24];
+	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
+	env[0] = rns_alive ? link_profile : NULL;
+	g_context_grants = cx_grants_for(ctx, g_context_first_party,
+	    (int)(sizeof g_context_first_party / sizeof *g_context_first_party));
+	snprintf(g_context_workdir, sizeof g_context_workdir, "%s", ctx);
+	cx_mount_views(&g_context, "sys", g_context_grants, env);
+}
+
+/* the slow tick: consume plumb leftovers routed to context (none reach
+   here normally — sys_plumb_cb handles them), refresh the views, and
+   persist the ciphertext store (§4.1) */
+static void
+context_tick(void)
+{
+	const char *env[2] = { NULL, NULL };
+	char link_profile[24];
+	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
+	env[0] = rns_alive ? link_profile : NULL;
+	cx_mount_views(&g_context, "sys", g_context_grants, env); /* refresh */
+	cx_persist(&g_context, &g_aead, ".");
+}
+
 static void layout_vm(int width, int height);
 static int app_viewport_height(void);
 static void save_frame(void);
@@ -478,6 +564,13 @@ sys_plumb_cb(void *ctx, const char *slug, const char *request)
 {
 	char path[1200], openPath[1300];
 	(void)ctx;
+	if(!strcmp(slug, "context")) {
+		/* the context engine's plumb channel (§3.3): nudges and
+		   admin-gated posture overrides; consumed either way */
+		struct CxPlumbResult r;
+		cx_consume_plumb(&g_context, request, g_context_grants, &r);
+		return;
+	}
 	if(!resolve_app(slug, path, sizeof path)) {
 		/* unresolvable destinations drop with a host log line, never an
 		   error to the plumbing ROM (launcher.md §2.8) */
@@ -589,6 +682,10 @@ boot_vm2(const char *rom_path, const char *ctx)
 	/* the incoming app's last-chosen frame wins over its boot-time
 	   size request (§7.4: the host restores placement per app) */
 	restore_frame();
+	/* the context engine's session views follow the foreground ROM
+	   (§4, CE10): unmount the previous ROM's, mount per this one's
+	   grants */
+	context_mount_for(ctx);
 	{
 		char root[1100];
 		snprintf(root, sizeof root, "apps/%s", ctx);
@@ -1357,9 +1454,14 @@ static void
 quit_host(int code)
 {
 	save_frame();
+	/* the context store persists as ciphertext on the way out (§4.1);
+	   the session views unmount per CE10 */
+	cx_persist(&g_context, &g_aead, ".");
+	cx_unmount_views("sys");
 	ren->destroy();
 	exit(code);
 }
+
 
 static void
 dbglog(const char *fmt, ...)
@@ -1456,6 +1558,14 @@ main(int argc, char **argv)
 			return 2;
 		}
 	}
+	/* the context engine: load the privacy blacklist and restore the
+	   ciphertext store before any VM boots, so capture covers the first
+	   session from the start (context.md §4, §4.1) */
+	cx_init(&g_context);
+	g_context.now = context_now;
+	cx_load_ignore(&g_context, "sys");
+	cx_restore(&g_context, &g_aead, ".");
+	fs_port_set_capture(capture_cb, NULL);
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
 	else if(!strcmp(renderer_name, "sdl")) ren = &volvelle_renderer_sdl2;
 	else {
@@ -1567,6 +1677,7 @@ main(int argc, char **argv)
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		system_meta_parse();
 		set_ctx_from_rom(argv[argstart]);
+		context_mount_for(ctx_id);
 	}
 	in_launcher = shell_mode;
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
@@ -1620,6 +1731,14 @@ main(int argc, char **argv)
 			if(now - lastRefresh >= 5) {
 				lastRefresh = now;
 				sys_tree_refresh();
+			}
+		}
+		{
+			static time_t lastContext;
+			const time_t now = time(0);
+			if(now - lastContext >= 60) {
+				lastContext = now;
+				context_tick();
 			}
 		}
 		if(st_dirty || app_dirty) {
