@@ -1,0 +1,34 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Console resize fixture — volvelle-cli delivers the SIGWINCH chord as
+  a type-0x5 Console event with the column count on 0x13 and the row
+  count on 0x14. This ROM echoes "C<hex>R<hex>" on the first resize. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $2 &live $1 &code $1 &type $1 &write $1 &pad3 $3 &addr $2 &mode $1 &exec $1
+
+|0100
+@on-reset ( -> )
+	;on-console .Console/vector DEO2
+	BRK
+
+@on-console ( -- )
+	.Console/type DEI #05 EQU ?&resize
+	BRK
+	&resize
+		#43 .Console/write DEO ( C )
+		.Console/pad DEI ;emit-byte JSR2
+		#52 .Console/write DEO ( R )
+		.Console/pad INC DEI ;emit-byte JSR2
+		#0a .Console/write DEO
+	BRK
+
+@emit-byte ( byte -- )
+	DUP #04 SFT #0f AND ;nib JSR2 .Console/write DEO
+	#0f AND ;nib JSR2 .Console/write DEO
+	JMP2r
+
+@nib ( nibble -- char )
+	DUP #09 GTH ?&alpha
+	#30 ADD JMP2r
+	&alpha
+		#57 ADD JMP2r

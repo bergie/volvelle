@@ -3,8 +3,8 @@
 // per-app CLI shim resolves its ROM against the data root (absolute path,
 // runs from any cwd), honors the ~/.volvelle/host override, and keeps the
 // headless Screen contract (width == 0) plus console argument delivery.
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync } from 'node:fs'
+import { spawnSync, spawn } from 'node:child_process'
+import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync, symlinkSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -68,6 +68,57 @@ const dual = spawnSync(cli, [join(platformDir, 'build/dualmode.rom')], {
 	encoding: 'utf8', timeout: 30000 })
 check('headless detection (Screen width == 0) takes the Console path',
 	dual.status === 0 && (dual.stdout || '').trim() === 'w0000')
+
+// ---- SIGWINCH resize chord (platform_macos.md §CLI) ----
+// The CLI delivers terminal dimensions as the Console type-0x5 event
+// (cols on 0x13, rows on 0x14); a non-tty run falls back to COLUMNS/LINES
+await new Promise((resolve) => {
+	const resizeRom = join(platformDir, 'build/resize.rom')
+	const p = spawn(cli, [resizeRom], {
+		env: { ...process.env, COLUMNS: '64', LINES: '24' }, stdio: ['pipe', 'pipe', 'pipe'] })
+	let out = ''
+	p.stdout.on('data', (d) => { out += d })
+	setTimeout(() => { p.kill('SIGWINCH') }, 300)
+	setTimeout(() => {
+		p.kill('SIGKILL')
+		check('SIGWINCH delivers the resize event (cols/rows via Console)',
+			out.includes('C40R18'))
+		resolve()
+	}, 900)
+})
+
+// ---- the volvelle multi-call entry point (ls / install / open) ----
+{
+	const mroot = join(scratch, 'mroot')
+	mkdirSync(mroot, { recursive: true })
+	const volvelleBin = join(scratch, 'volvelle')
+	symlinkSync(cli, volvelleBin)
+	const envM = { ...process.env, VOLVELLE_DATA_ROOT: mroot }
+	const inst = spawnSync(volvelleBin, ['install', join(platformDir, 'build/hello.rom')],
+		{ encoding: 'utf8', env: envM, timeout: 30000 })
+	check('volvelle install copies the ROM into the data root',
+		inst.status === 0 && existsSync(join(mroot, 'apps', 'hello', 'hello.rom')))
+	const ls = spawnSync(volvelleBin, ['ls'], { encoding: 'utf8', env: envM, timeout: 30000 })
+	check('volvelle ls lists the installed app', (ls.stdout || '').includes('hello'))
+	const open = spawnSync(volvelleBin, ['open', 'volvelle://hello'],
+		{ encoding: 'utf8', env: envM, timeout: 30000 })
+	const ctl = existsSync(join(mroot, 'sys', 'ctl')) ? readFileSync(join(mroot, 'sys', 'ctl'), 'utf8') : ''
+	check('volvelle open dispatches through sys/ctl exec',
+		open.status === 0 && ctl.includes('exec sys/app/hello/hello.rom'))
+}
+
+// ---- shim cleanup on uninstall (orphan sweep removes dead shims) ----
+rmSync(join(scratch, 'apps', 'hello'), { recursive: true, force: true })
+rmSync(join(scratch, 'apps', 'hello.rom'), { force: true })
+rmSync(join(scratch, 'launch'), { force: true })
+// shell mode with --app boots straight into a halting ROM, so the run
+// exits within the restarts budget while still reconciling
+const sweep = spawnSync(host, ['--renderer', 'dummy', '--restarts', '1', '--status', 'none',
+	'--app', join(platformDir, 'build/args.rom'),
+	'--launcher', join(platformDir, 'build/launcher.rom'), '--apps', 'apps', '--shell'],
+	{ encoding: 'utf8', cwd: scratch, env, timeout: 30000 })
+check('reconcile after uninstall exits cleanly', sweep.status === 0)
+check('orphan CLI shim removed on uninstall', !existsSync(shimPath))
 
 rmSync(scratch, { recursive: true, force: true })
 

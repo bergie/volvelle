@@ -57,7 +57,7 @@ $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
 
 LIB_TESTS := manifest menubar theme
 # platform-local conformance fixtures (parity-checked against uxn_test)
-LOCAL_TESTS := opcode file factotum
+LOCAL_TESTS := opcode file factotum resize
 # runner-only fixture (argv delivery); runs last with console args
 ARGS_ROM := args
 # cli fixtures: stdin/stdout echo, dual-mode width detection
