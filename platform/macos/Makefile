@@ -201,8 +201,8 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h $(FT_O) $(R
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -c -o $(BUILD)/run-core.o src/core/uxn2_core.c
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(BUILD)/run-main.o $(BUILD)/run-core.o $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) -lc++ -lz
 
-$(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h | $(BIN)
-	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/core/uxn2_core.c
+$(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h src/trampoline.h $(TRAMP_O) $(ICON_O) $(MANIFEST_O) | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/rom_meta.c $(TRAMP_O) $(ICON_O) $(MANIFEST_O) src/core/uxn2_core.c -lz
 
 # the host builds the core WITH audio (SDL headers reachable); the status
 # VM is a second instance of the same TU with prefixed symbols

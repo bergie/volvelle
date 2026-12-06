@@ -31,3 +31,6 @@ platform/macos/volvelle-debug.log
 
 # runtime sys/ tree debris from host runs in the source dir
 platform/macos/sys/
+
+# runtime context store debris from host runs in the source dir
+platform/macos/.context/
