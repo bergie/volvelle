@@ -375,20 +375,25 @@ capture_cb(void *ud, const char *path, int is_write, long bytes, int existed)
 	cx_capture_file(&g_context, path, is_write, bytes, existed, actor);
 }
 
-/* mount the foreground ROM's session views per its grants (CE10: the
-   shared sys tree carries exactly the foreground ROM's views; a ROM
-   with no grants gets none, and the previous ROM's are unmounted) */
+/* mount the foreground ROM's session views per its grants (CE10): the
+   views are session-scoped and follow the foreground ROM — system ROMs
+   mount into the shared tree, app ROMs into their policy-gated per-ROM
+   sys view, so an ungranted ROM never sees another's context */
+static char g_context_sysdir[1100];
 static void
-context_mount_for(const char *ctx)
+context_mount_for(const char *ctx, const char *workdir)
 {
 	const char *env[2] = { NULL, NULL };
 	char link_profile[24];
 	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
 	env[0] = rns_alive ? link_profile : NULL;
+	/* the previous ROM's views unmount first (CE10: removed at teardown) */
+	if(g_context_sysdir[0]) cx_unmount_views(g_context_sysdir);
 	g_context_grants = cx_grants_for(ctx, g_context_first_party,
 	    (int)(sizeof g_context_first_party / sizeof *g_context_first_party));
 	snprintf(g_context_workdir, sizeof g_context_workdir, "%s", ctx);
-	cx_mount_views(&g_context, "sys", g_context_grants, env);
+	snprintf(g_context_sysdir, sizeof g_context_sysdir, "%s/sys", workdir);
+	cx_mount_views(&g_context, g_context_sysdir, g_context_grants, env);
 }
 
 /* the slow tick: consume plumb leftovers routed to context (none reach
@@ -401,7 +406,7 @@ context_tick(void)
 	char link_profile[24];
 	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
 	env[0] = rns_alive ? link_profile : NULL;
-	cx_mount_views(&g_context, "sys", g_context_grants, env); /* refresh */
+	cx_mount_views(&g_context, g_context_sysdir, g_context_grants, env); /* refresh */
 	cx_persist(&g_context, &g_aead, ".");
 }
 
@@ -656,8 +661,10 @@ boot_vm2(const char *rom_path, const char *ctx)
 	/* per-app working root (app.md §5.1): the launcher stays at the data
 	   root (it holds the M1 index contract); installed apps get their own
 	   apps/<id>/ root so their state never collides */
-	if(!strcmp(ctx, "launcher"))
+	if(!strcmp(ctx, "launcher")) {
 		core_set_file_root(NULL);
+		context_mount_for(ctx, ".");
+	}
 	else {
 		char approot[1100];
 		snprintf(approot, sizeof approot, "apps/%s", ctx);
@@ -667,6 +674,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
 		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
 		load_menu(rom_path);
+		context_mount_for(ctx, approot);
 	}
 	screen_width = screen_height = 0;
 	screen_resize(APP_W, app_viewport_height());
@@ -690,10 +698,6 @@ boot_vm2(const char *rom_path, const char *ctx)
 	/* the incoming app's last-chosen frame wins over its boot-time
 	   size request (§7.4: the host restores placement per app) */
 	restore_frame();
-	/* the context engine's session views follow the foreground ROM
-	   (§4, CE10): unmount the previous ROM's, mount per this one's
-	   grants */
-	context_mount_for(ctx);
 	{
 		char root[1100];
 		snprintf(root, sizeof root, "apps/%s", ctx);
@@ -1471,7 +1475,7 @@ quit_host(int code)
 	/* the context store persists as ciphertext on the way out (§4.1);
 	   the session views unmount per CE10 */
 	cx_persist(&g_context, &g_aead, ".");
-	cx_unmount_views("sys");
+	if(g_context_sysdir[0]) cx_unmount_views(g_context_sysdir);
 	ren->destroy();
 	exit(code);
 }
@@ -1664,13 +1668,12 @@ main(int argc, char **argv)
 		/* a direct Volvelle-ROM run works in its own bundle directory:
 		   the graph, spool/ and .kv/ live next to the ROM (the same
 		   folder is the standalone bundle), and the transport is up */
+		char romdir[1024];
+		snprintf(romdir, sizeof romdir, ".");
 		if(volvelle_rom) {
-			char romdir[1024];
 			const char *slash = strrchr(argv[argstart], '/');
 			if(slash)
 				snprintf(romdir, sizeof romdir, "%.*s", (int)(slash - argv[argstart]), argv[argstart]);
-			else
-				snprintf(romdir, sizeof romdir, ".");
 			core_set_file_root(romdir);
 			host_graph_boot(romdir);
 		}
@@ -1691,7 +1694,7 @@ main(int argc, char **argv)
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		system_meta_parse();
 		set_ctx_from_rom(argv[argstart]);
-		context_mount_for(ctx_id);
+		context_mount_for(ctx_id, romdir);
 		/* the standalone path emits the same lifecycle event (§3.4) */
 		{
 			char subj[CX_SUBJECT_CAP];
