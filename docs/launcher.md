@@ -335,6 +335,7 @@ Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` o
 * Header: `P4\n<width> <height>\n` (ASCII decimal, `#` comment lines permitted).
 * Constraints: `width <= 160` (multiple of 8), `height <= 16`.
 * Payload: `ceil(width / 8) * height` bytes, MSB-first (`1` = foreground ink, `0` = transparent background).
+* The P4 frame is a **compiled runtime artifact** (`file_formats.md` §5): its human-editable canonical source is ASCII Netpbm (`file_formats.md` §4.7), from which producers compile or stream the packed rows.
 
 
 2. **Typography & Producers:**

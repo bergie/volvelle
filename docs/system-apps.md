@@ -44,7 +44,7 @@ iface=rnode1 type=RNode enabled=yes port=/dev/ttyACM0
 iface=boat-ble type=BLE enabled=yes addr=E6:5F:01:AA:BB:CC
 ```
 
-* **Known types** (normative set; unknown types are preserved verbatim, like unknown vCard properties — `pim.md` §3.2): `AutoInterface`, `TCPClient`, `TCPServer`, `Serial`, `RNode`, `BLE`, `Pipe`, `WebSocket` — the common RNS interface family. (`uxn-networking.md` maps several of these onto Console transports for *standalone* ROMs; this file configures the *host's* node.)
+* **Known types** (normative set; unknown types are preserved verbatim, like unknown contact-record fields — `pim.md` §3.2): `AutoInterface`, `TCPClient`, `TCPServer`, `Serial`, `RNode`, `BLE`, `Pipe`, `WebSocket` — the common RNS interface family. (`uxn-networking.md` maps several of these onto Console transports for *standalone* ROMs; this file configures the *host's* node.)
 * `enabled=no` keeps the record but brings the interface down; hosts report `state=down` in `sys/rns/state`.
 * **Radio coupling:** an interface whose transport radio is powered off reports `state=radio-down` until the radio returns, and RRCP drains prefer interfaces that are up — `power.rom` profiles gate the windows.
 
