@@ -20,6 +20,13 @@ extern "C" {
  * destructor contract). */
 const VolvelleFs *fs_port_posix(const char *root);
 
+/* The context-engine capture hook (context.md §3.2): every File-device
+ * read of >0 bytes and every write invokes @fn with the root-relative
+ * path. The engine applies the exclusion list, blacklist, and dwell
+ * filter — the hook itself fires unconditionally. NULL disables. */
+typedef void (*fs_capture_fn)(void *ud, const char *path, int is_write, long bytes, int existed);
+void fs_port_set_capture(fs_capture_fn fn, void *ud);
+
 #ifdef __cplusplus
 }
 #endif
