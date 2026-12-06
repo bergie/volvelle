@@ -43,10 +43,12 @@ lib/ui/
 │                      warning badges)
 ├── split.tal         (Master-detail container: split record, pane regions, Esc/back,
 │                      wide divider, pane-routed hit-testing — hig.md §2 tier table, §5 Esc semantics)
+├── slip.tal          (Modal overlay card: slip record, centered card geometry, save/
+│                      restore around dismiss — app.md §5.3 ui-modal, hig §2.5)
 └── all.tal           (Module bundle: core, draw, font, and all widgets)
 ```
 
-Remaining planned modules (not yet built — tracked as future scope, §10): `topbar.tal`/`softkeys.tal` (chrome beyond the built-in title/hint rows), `slip.tal` (modal overlay), `segmented.tal`, `gauge.tal`, and the picker's modal dropdown.
+Remaining planned modules (not yet built — tracked as future scope, §10): `topbar.tal`/`softkeys.tal` (chrome beyond the built-in title/hint rows), `segmented.tal`, `gauge.tal`, and the picker's modal dropdown (which builds on the slip container).
 
 ### Inclusion Rules
 
@@ -98,6 +100,24 @@ The **unified focus ring**: at the Wide tier `ui/focus-next`/`ui/focus-prev` wal
 Single-form ROMs are unaffected: with no registered record every region helper defaults to the full viewport, hit-testing and redraws behave exactly as before.
 
 Host wiring (`apps/ui-gallery/ui-gallery.tal`): fill the record, call `ui/split` when the ROM wants the split view and park `form*` back with the gallery form (clearing the record pointer) when it leaves; keep `ui/calc-viewport` free to reflow on tier changes.
+
+### 3.4 Modal Slip (`lib/ui/slip.tal`)
+
+A **slip** is the modal overlay card (`app.md` §5.3 `ui-modal`): a centered dialog that owns the viewport while open and restores the covered view on dismiss. The ROM fills a slip record in its own RAM:
+
+```text
++00 form*  2B  the slip's descriptor table (a plain widget form)
++02 title* 2B  card title string (0000 = no title row)
+```
+
+* `ui/slip ( rec* -> )` — open: parks `form*`/`focus*`/scroll/offsets into toolkit state (regular RAM in `@ui/state`; zero-page untouched), measures the slip form (widest `col+w`, bottom-most row), centers the card (clamped so an oversized card pins to the top-left), repoints the viewport origin at the card's inner top-left, narrows the region to the card, and focuses the slip's first focusable widget.
+* Drawing — on a full tick the card paints between the background and the widget walk: paper inner, 1px ink border — square at the compact cell, 2px rounded per hig §2.5 from standard up — with the title on the card's first row. The widget walk then paints the slip form inside the card region unchanged.
+* `ui/slip-close ( -> )` — dismiss: restores the parked view, resets the region to the full viewport, and marks a full dirty so the background repaints (no ghosts).
+* `ui/slip-esc ( -- flag )` — Esc closes an open slip and reports the key consumed; `ui/on-key` routes Esc here first, then to `ui/split-esc`, then bubbles to the ROM (hig §5).
+* **Focus and input containment:** while a slip is open the Tab ring walks the slip form alone (`ui/focus-tables` collapses to a single table), taps route through the card region (`ui/split-hit-reg` keeps the card region), and split reflow/back-title stand down.
+* **Geometry invalidation:** a viewport or scale change closes the slip — the card was laid out against the old geometry, so `ui/calc-viewport` restores the covered view before reflowing. One slip at a time; reopening while open is ignored.
+
+The gallery's `Alt+A` About verb is the reference ROM.
 
 ---
 

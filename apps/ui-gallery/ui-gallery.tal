@@ -193,6 +193,24 @@ JMP2r
 
 @on-split-back ( -> ) ui/split-back JMP2r
 
+@on-about ( -> ) ;slip-rec ui/slip JMP2r
+@on-slip-close ( -> ) ui/slip-close JMP2r
+
+( --- About slip --- )
+
+@slip-form
+	01 01 01 10 =slip-text 0000 0000 0000
+	06 02 01 06 =slip-done =on-slip-close 0000 0000
+	00
+
+@slip-rec
+	=slip-form
+	=slip-title
+
+@slip-title "About 00
+@slip-text "Volvelle 20 "gallery 20 "ROM 00
+@slip-done "Done 00
+
 ( --- Split Demo Forms: catalog master + editor detail --- )
 
 @split-master
@@ -335,6 +353,7 @@ JMP2r
 	02 "d =on-save =dict/dump
 	02 "r =on-reset =dict/reset
 	02 "s =on-split =dict/split
+	02 "a =on-about =dict/about
 	02 "q =on-quit =dict/quit
 	02 "t =on-zoom =dict/zoom
 	}
@@ -344,6 +363,7 @@ JMP2r
 	&dump "Dump 20 "KV 00
 	&reset "Reset 00
 	&split "Split 00
+	&about "About 00
 	&zoom "Zoom 00
 	&quit "Quit 00
 

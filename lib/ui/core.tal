@@ -31,6 +31,13 @@ JMP2r
 	STH2r SWP2 .ui-zp/cell-h LDZ #00 SWP MUL2 SUB2 #01 SFT2 .ui-zp/off-y STZ2
 	( HIG Large tier drives split layout: wide when width >= 800 and
 	  height >= 600 — hig.md section 2.1, the normative tier test )
+	( geometry invalidation dismisses an open slip: the card was laid
+	  out against the old viewport/scale — app.md modal discipline )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&cv-slip
+	!&cv-go
+	&cv-slip
+	ui/slip-restore
+	&cv-go
 	.Screen/width DEI2 #0320 LTH2 ?&tier-narrow
 	.Screen/height DEI2 #0258 LTH2 ?&tier-narrow
 	#01 ;ui/is-wide STA
@@ -111,6 +118,10 @@ JMP2r
   must always follow it — a chrome-only dirty (toast set or expired)
   otherwise wipes the canvas and leaves it blank: app.md §6 discipline )
 	ui/draw-bg
+	( the slip card over the background, under its widgets )
+	;ui/slip-rec* LDA2 #0000 EQU2 ?&skip-frame
+	ui/slip-frame
+	&skip-frame
 	ui/draw-widgets
 	( fixed hairline separating content from the bottom bar/hint row —
 	  drawn after the widget pass so content tiles cannot erase it;
@@ -162,6 +173,9 @@ JMP2r
 JMP2r
 
 @ui/draw-widgets ( -> )
+	( an open slip owns the viewport: its region is already set and
+	  form* points at the slip's table )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&dw-modal
 	;ui/split-rec* LDA2 #0000 EQU2 ?&dw-one
 	;ui/is-wide LDA #00 EQU ?&dw-one
 	( wide split: master region, hairline divider, detail region —
@@ -169,6 +183,9 @@ JMP2r
 	ui/split-reg-master ui/draw-table
 	ui/split-divider
 	ui/split-reg-detail ui/draw-table
+	JMP2r
+	&dw-modal
+	.ui-zp/form* LDZ2 ui/draw-table
 	JMP2r
 	&dw-one
 	ui/reg-full
@@ -438,7 +455,9 @@ JMP2r
 	ui/widget-key
 	JMP2r
 
-	&esc POP ui/split-esc JMP2r
+	&esc POP ui/slip-esc ?&esc-done
+	ui/split-esc
+	&esc-done JMP2r
 
 	&tab POP ui/focus-next JMP2r
 	&ctrl-s POP ;on-save JSR2 JMP2r
@@ -1007,4 +1026,6 @@ JMP2r
 	&tl-top $1 &tl-wrow $1 &tl-wcol $1 &tl-i $1 &tl-yr $1
 	&tl-cap $1 &tl-tw $1 &tl-nxt $1 &tl-prev $1
 	&tl-rc $1 &tl-th $1 &tl-off $1
+	&slip-rec* $2 &slip-form* $2 &slip-focus* $2
+	&slip-scroll* $2 &slip-off-x* $2 &slip-off-y* $2
 

@@ -51,6 +51,8 @@ JMP2r
 	( re-derive form* for the current tier: called by ui/calc-viewport
 	  on every viewport or scale change, and by ui/split on register )
 	;ui/split-rec* LDA2 #0000 EQU2 ?&srf-done2
+	( an open slip owns form*: reflow resumes after it closes )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&srf-done2
 	;ui/is-wide LDA #00 NEQ ?&srf-wide
 	( compact: form* follows the active pane )
 	;ui/split-rec* LDA2 #0005 ADD2 LDA #00 EQU ?&srf-master
@@ -71,6 +73,7 @@ JMP2r
 
 @ui/focus-tables ( -- t0* t1* )
 	( the tables a focus walk spans in order; t1 = 0000 for a single form )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&ft-single
 	;ui/split-rec* LDA2 #0000 EQU2 ?&ft-single
 	;ui/is-wide LDA #00 EQU ?&ft-single
 	;ui/split-rec* LDA2 LDA2
@@ -113,6 +116,8 @@ JMP2r
 @ui/split-hit-reg ( -- table* )
 	( pane selection for a tap: a wide split routes by pointer x
 	  against the pane boundary and sets the region for the column math )
+	( an open slip owns the region and the walked form )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&shr-slip
 	;ui/split-rec* LDA2 #0000 EQU2 ?&shr-single
 	;ui/is-wide LDA #00 EQU ?&shr-single
 	;ui/split-rec* LDA2 #0004 ADD2 LDA #00 SWP .ui-zp/cell-w LDZ #00 SWP MUL2 .ui-zp/off-x LDZ2 ADD2
@@ -124,6 +129,9 @@ JMP2r
 	JMP2r
 	&shr-single
 	ui/reg-full
+	.ui-zp/form* LDZ2
+JMP2r
+	&shr-slip
 	.ui-zp/form* LDZ2
 JMP2r
 
@@ -143,6 +151,7 @@ JMP2r
 
 @ui/in-detail ( -- flag )
 	( 01 when the focused descriptor lives in the detail table )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&id-no
 	;ui/split-rec* LDA2 #0000 EQU2 ?&id-no
 	;ui/is-wide LDA #00 EQU ?&id-no
 	;ui/split-rec* LDA2 INC2 INC2 LDA2
@@ -177,6 +186,7 @@ JMP2r
 
 @ui/split-backtitle ( -- flag )
 	( compact split detail: compose and draw the automatic back title )
+	;ui/slip-rec* LDA2 #0000 NEQ2 ?&bt-no
 	;ui/split-rec* LDA2 #0000 EQU2 ?&bt-no
 	;ui/is-wide LDA #00 NEQ ?&bt-no
 	;ui/split-rec* LDA2 #0005 ADD2 LDA #01 EQU ?&bt-draw
