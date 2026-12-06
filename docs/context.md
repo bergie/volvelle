@@ -96,7 +96,7 @@ The algorithms are implementation, not contract: hosts MAY differ in scoring int
 
 ## 7. `lib/context.tal`
 
-A vendored shared library (the `lib/ui.tal` pattern, `utility.md` §6.6): read `sys/context/` keys with graceful fallback when a file or capability is absent; iterate `related` lines into `lib/ui.tal` margin columns; dispatch `nudge` messages through `sys/plumb`. Bounded buffers per `app.md` §8; no assumptions beyond the File device.
+A vendored shared library (the `lib/ui/` pattern, `utility.md` §6.6): read `sys/context/` keys with graceful fallback when a file or capability is absent; iterate `related` lines into `lib/ui/` margin columns; dispatch `nudge` messages through `sys/plumb`. Bounded buffers per `app.md` §8; no assumptions beyond the File device.
 
 ## 8. ROM surfaces (consumers, never instruments)
 

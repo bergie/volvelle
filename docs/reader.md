@@ -222,7 +222,7 @@ The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); hum
 | Address range | Size | Allocation |
 |---|---|---|
 | `0x0000–0x00ff` | 256 B | Zero-page variables (viewport dims, cursor state, active context mode, byte offsets) |
-| `0x0100–0x2fff` | ~11.7 KB | `reader.rom` code + `lib/ui.tal` + `lib/docview.tal` |
+| `0x0100–0x2fff` | ~11.7 KB | `reader.rom` code + `lib/ui/` + `lib/docview.tal` |
 | `0x3000–0x37ff` | 2 KB | Page history ring buffer (512 × 32-bit page-start byte offsets) |
 | `0x3800–0x3bff` | 1 KB | Document navigation stack (32 entries: path_hash + byte_offset) |
 | `0x3c00–0x47ff` | 3 KB | Current-page link & image hitbox table (64 interactive targets per page) |
@@ -346,7 +346,7 @@ When the user activates `[label](target)` or `![alt](target)`:
 
 ## 6. Collection Index ROMs (~3–6 KB each)
 
-All four index ROMs reuse `lib/ui.tal` and open `reader.rom` via the deep-link contract (`app.md` §7.6, `launcher.md` §2.8): a plumb message `to: reader` with `path:`, `cursor:`/`anchor:`, `mode:`, and the ROM-declared `return:` key carrying the index slug (so `q` comes back).
+All four index ROMs reuse `lib/ui/` and open `reader.rom` via the deep-link contract (`app.md` §7.6, `launcher.md` §2.8): a plumb message `to: reader` with `path:`, `cursor:`/`anchor:`, `mode:`, and the ROM-declared `return:` key carrying the index slug (so `q` comes back).
 
 * **`notes.rom`** (`notes/`): lists recent and starred Markdown notes with instant type-to-filter path/title matching. Softkey 1 New prompts for a filename and plumbs `to: edit` with `path: notes/<name>.md`; Softkey 2 Highlights opens `notes/highlights.md` in `reader.rom`.
 * **`read-later.rom`** (`read-later/` + PENDING jobs): displays NEEDS_BROWSER / PENDING items at top with `[Browser]` / `[Queued]` badges, followed by unread `new/` items showing title, domain, and estimated reading time (size / 1200 min). Softkey 1 Read opens in `reader.rom`; Softkey 2 Archive renames `new/` → `cur/…:2,S`; Softkey 3 Tombstone cancels a pending job or archives an item.

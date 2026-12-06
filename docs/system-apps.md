@@ -21,7 +21,7 @@ System apps administer the **platform itself** — connectivity, energy, the spo
 * **Settings are host-applied config files.** Persistent preferences live as `sys/config/<slug>.conf` — flat `key: value` (`utility.md` §7.15). The ROM writes the file; the **host watches, applies, and persists** it (surviving reboots), and status files (§2 in `launcher.md`) always show effective state. No immediacy applies here either: a config write is a request the host honors on its next apply cycle.
 * **Destructive actions** — purging spools, forgetting credentials, resetting config — are the only confirmed modals (HIG §7.3).
 * **Degradation** (`app.md` §7.5): each section renders the absence of its service honestly (`ABSENT`), and spool views follow the graded, no-immediacy delivery semantics (`utility.md` §7.6).
-* **UI:** standard `lib/ui.tal` + `lib/menubar.tal`, pagination per `app.md` §4.4, chrome discipline, UI state persistence per §7.4.
+* **UI:** standard `lib/ui/` + `lib/menubar.tal`, pagination per `app.md` §4.4, chrome discipline, UI state persistence per §7.4.
 
 ## 3. `net.rom` — connectivity manager
 
