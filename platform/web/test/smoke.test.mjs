@@ -142,9 +142,9 @@ async function testSmokeRom() {
   check('smoke rom exists and is non-trivial', rom.length > 128)
   check('smoke rom opens with metadata registration', rom[0] === 0xa0 && rom[3] === 0x80 && rom[4] === 0x06 && rom[5] === 0x37)
 
-  const { parseMetadata } = await import(join(webDir, 'js/rom-meta.js'))
+  const { parseMetadata, displayName } = await import(join(webDir, 'js/rom-meta.js'))
   const meta = parseMetadata(rom)
-  check('rom metadata parses', meta && meta.name === 'Smoke')
+  check('rom metadata parses', meta && displayName(meta) === 'Smoke')
   check('rom declares Varvara 80K', meta.fields[0x56] === 0x50)
   check('rom declares Volvelle 100K', meta.fields[0x57] === 0x64)
 
@@ -205,11 +205,11 @@ async function testSmokeRom() {
 }
 
 async function testLauncherRom() {
-  const { parseMetadata } = await import(join(webDir, 'js/rom-meta.js'))
+  const { parseMetadata, displayName } = await import(join(webDir, 'js/rom-meta.js'))
   const rom = new Uint8Array(await readFile(join(webDir, 'roms/launcher/launcher.rom')))
   check('launcher rom exists', rom.length > 128)
   const meta = parseMetadata(rom)
-  check('launcher metadata parses', meta && meta.name === 'Volvelle')
+  check('launcher metadata parses', meta && displayName(meta) === 'Volvelle')
 
   const { FileDevice } = await import(join(webDir, 'js/file-device.js'))
   const { VolvelleFs, SubFs } = await import(join(webDir, 'js/volvelle-fs.js'))

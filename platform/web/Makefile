@@ -136,7 +136,7 @@ $(ROM_INDEX): $(ROMS) $(ROM_BIN_FILES) tools/rom-index.mjs
 $(ROM_DIR)/launcher/launcher.rom: \
 		$(REPO_ROOT)/apps/launcher/launcher.tal \
 		$(wildcard $(REPO_ROOT)/apps/launcher/lib/*.tal) \
-		$(REPO_ROOT)/lib/ui.tal \
+		$(wildcard $(REPO_ROOT)/lib/ui/*.tal) \
 		$(REPO_ROOT)/fonts/volvelle-fonts.tal \
 		$(UXNASM_JS) $(UXNASM_WASM) tools/assemble.mjs
 	cd $(REPO_ROOT)/apps/launcher && node $(CURDIR)/tools/assemble.mjs launcher.tal $(CURDIR)/$(ROM_DIR)/launcher/launcher.rom
@@ -150,7 +150,7 @@ $(ROM_DIR)/smoke/smoke.rom: \
 $(ROM_DIR)/ui-gallery/ui-gallery.rom: \
 		$(REPO_ROOT)/apps/ui-gallery/ui-gallery.tal \
 		$(wildcard $(REPO_ROOT)/apps/ui-gallery/*.tal) \
-		$(REPO_ROOT)/lib/ui.tal \
+		$(wildcard $(REPO_ROOT)/lib/ui/*.tal) \
 		$(REPO_ROOT)/lib/manifest.tal \
 		$(REPO_ROOT)/lib/menubar.tal \
 		$(REPO_ROOT)/fonts/volvelle-fonts.tal \
@@ -167,7 +167,7 @@ $(ROM_DIR)/notes/notes.rom: \
 		$(REPO_ROOT)/apps/notes/notes.tal \
 		$(wildcard $(REPO_ROOT)/apps/notes/*.tal) \
 		$(wildcard $(REPO_ROOT)/apps/notes/lib/*.tal) \
-		$(REPO_ROOT)/lib/ui.tal \
+		$(wildcard $(REPO_ROOT)/lib/ui/*.tal) \
 		$(REPO_ROOT)/lib/theme.tal \
 		$(REPO_ROOT)/lib/manifest.tal \
 		$(REPO_ROOT)/lib/menubar.tal \
