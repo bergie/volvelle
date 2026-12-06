@@ -184,10 +184,11 @@ buzz_consume(const char *sysDir)
 	snprintf(path, sizeof path, "%s/buzz", sysDir);
 	f = fopen(path, "r");
 	if(!f) return -1;
-	/* consumed either way, granted or not (§6) */
-	unlink(path);
 	if(!fgets(line, sizeof line, f)) line[0] = 0;
 	fclose(f);
+	/* an empty file is not a request: the mount's pre-created empty
+	   control file (and a ROM's open-before-write) must survive */
+	if(line[0]) unlink(path);
 	if(strstr(line, "chime")) cadence = BUZZ_CHIME;
 	else if(strstr(line, "urgent")) cadence = BUZZ_URGENT;
 	else if(strstr(line, "alarm")) cadence = BUZZ_ALARM;
