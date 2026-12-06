@@ -292,11 +292,12 @@ BRK
 
 @meta
 	00 ( version )
-	"Volvelle 20 "Gallery 00
-	"bergie 00
-	"2025-11-28 00
+	( one NUL-terminated block, newline-separated lines )
+	"Volvelle 20 "Gallery 0a
+	"bergie 0a
+	"2025-11-28 0a
 	"Widget 20 "gallery 20 "showcasing 20 "the 20 "Volvelle 20 "UI 20 "framework 00
-	04
+	04 ( fields )
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
 	a0 =manifest/dat ( menu bar categories, hig.md §8.1 )

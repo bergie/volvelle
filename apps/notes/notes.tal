@@ -316,12 +316,13 @@ JMP2r
 	&copy "Copy 00
 
 @meta
-	00
-	"Notes 00
-	"bergie 00
-	"2026-12-03 00
+	00 ( version )
+	( one NUL-terminated block, newline-separated lines )
+	"Notes 0a
+	"bergie 0a
+	"2026-12-03 0a
 	"Plain-text 20 "logbook 20 "with 20 "spool 20 "sync 00
-	04
+	05 ( fields )
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
 	58 0080 ( utility bundle degree, 128K )

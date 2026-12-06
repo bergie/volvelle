@@ -144,7 +144,7 @@ JMP2r
 	00
 
 ( host callback stubs: lib/ui.tal references these )
-@on-save JMP2r
+@on-save ( -> ) JMP2r
 
 ( --- includes --- )
 ~tap.tal

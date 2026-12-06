@@ -206,12 +206,13 @@ JMP2r
 @solid-tile ( -- ) ff ff ff ff ff ff ff ff
 
 @meta
-	00
-	"Volvelle 20 "Status 00
-	"bergie 00
-	"2025-11-29 00
+	00 ( version )
+	( one NUL-terminated block, newline-separated lines )
+	"Volvelle 20 "Status 0a
+	"bergie 0a
+	"2025-11-29 0a
 	"Pinned 20 "system 20 "telemetry 20 "strip 00
-	02
+	02 ( fields )
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
 

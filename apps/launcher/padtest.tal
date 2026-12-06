@@ -8,11 +8,12 @@
 	BRK
 @buf $400
 @meta
-	00
-	"Padtest 00
-	"bergie 00
-	"2025-11-28 00
+	00 ( version )
+	( one NUL-terminated block, newline-separated lines )
+	"Padtest 0a
+	"bergie 0a
+	"2025-11-28 0a
 	"testing 20 "pads 00
-	02
+	02 ( fields )
 	56 0050
 	57 0064
