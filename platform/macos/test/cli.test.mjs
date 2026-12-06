@@ -93,7 +93,7 @@ await new Promise((resolve) => {
 	mkdirSync(mroot, { recursive: true })
 	const volvelleBin = join(scratch, 'volvelle')
 	symlinkSync(cli, volvelleBin)
-	const envM = { ...process.env, VOLVELLE_DATA_ROOT: mroot }
+	const envM = { ...process.env, VOLVELLE_DATA_ROOT: mroot, HOME: join(scratch, 'home') }
 	const inst = spawnSync(volvelleBin, ['install', join(platformDir, 'build/hello.rom')],
 		{ encoding: 'utf8', env: envM, timeout: 30000 })
 	check('volvelle install copies the ROM into the data root',
@@ -105,6 +105,21 @@ await new Promise((resolve) => {
 	const ctl = existsSync(join(mroot, 'sys', 'ctl')) ? readFileSync(join(mroot, 'sys', 'ctl'), 'utf8') : ''
 	check('volvelle open dispatches through sys/ctl exec',
 		open.status === 0 && ctl.includes('exec sys/app/hello/hello.rom'))
+
+	// a CLI-capable install regenerates the shim immediately (no GUI boot)
+	mkdirSync(join(mroot, 'apps', 'notes'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/args.rom'), join(mroot, 'apps', 'notes', 'notes-cli.rom'))
+	copyFileSync(join(platformDir, 'build/hello.rom'), join(mroot, 'apps', 'notes', 'notes.rom'))
+	const rinst = spawnSync(volvelleBin, ['reconcile'], { encoding: 'utf8', env: envM, timeout: 30000 })
+	check('volvelle reconcile regenerates shims headlessly', rinst.status === 0)
+	const cliShim = join(scratch, 'home', '.local', 'bin', 'notes')
+	check('install-time reconcile wrote the CLI shim', existsSync(cliShim))
+
+	// uninstall removes the app, its trampoline and its shim
+	const rm = spawnSync(volvelleBin, ['uninstall', 'notes'], { encoding: 'utf8', env: envM, timeout: 30000 })
+	check('volvelle uninstall removes the app', rm.status === 0 &&
+		!existsSync(join(mroot, 'apps', 'notes')))
+	check('uninstall removed the orphan CLI shim', !existsSync(cliShim))
 }
 
 // ---- shim cleanup on uninstall (orphan sweep removes dead shims) ----
