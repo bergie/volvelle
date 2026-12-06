@@ -66,11 +66,11 @@ JMP2r
 		ui/calc-viewport
 		#03 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&vp-ok
-	( keep the ttl under the zero test: EQU consumes its operands, and
-  the decrement below needs the surviving copy — ui/toast's ttl is
-  frame-counted per tick, HIG §2.5 toast persistence )
-	.ui-zp/toast-ttl LDZ DUP #00 EQU ?&no-toast
-		#01 SUB DUP .ui-zp/toast-ttl STZ
+	( toast countdown: test first so the idle path jumps clean — a DUP
+	  before the zero-test would jump with the copy still on the stack;
+	  expiry marks a full dirty so the next frame restores the bar )
+	.ui-zp/toast-ttl LDZ #00 EQU ?&no-toast
+		.ui-zp/toast-ttl LDZ #01 SUB DUP .ui-zp/toast-ttl STZ
 		#00 NEQ ?&no-toast
 		#01 .ui-zp/dirty LDZ ORA .ui-zp/dirty STZ
 	&no-toast
@@ -773,7 +773,6 @@ JMP2r
 		&sl-ok
 		;&p-step LDA2 INC2 LDA ;&tl-prev STA       ( prev = old sel )
 		;&v-step LDA ;&p-step LDA2 INC2 STA        ( store at list+1 )
-		;&tl-new STA                                ( new = sel' )
 		#04 ui/mark-dirty
 		JMP2r
 
