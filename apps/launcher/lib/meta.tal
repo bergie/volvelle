@@ -20,10 +20,10 @@
 		( id field )
 		;mp LDA2 ;meta-id ;meta-n LDA #00 SWP #0002 MUL2 ADD2 STA2
 		&lm-id
-			;mp LDA2 LDA DUP ?&lm-id-ch
-			POP !&lm-done
-			&lm-id-ch
-			#09 EQU ?&lm-id-end
+			( each check consumes its byte: the EQU pops both operands,
+			  so the zero check takes the loaded c and later checks reload )
+			;mp LDA2 LDA #00 EQU ?&lm-done
+			;mp LDA2 LDA #09 EQU ?&lm-id-end
 			;mp LDA2 INC2 ;mp STA2
 			!&lm-id
 		&lm-id-end
@@ -32,10 +32,8 @@
 		( display name field )
 		;mp LDA2 ;meta-name ;meta-n LDA #00 SWP #0002 MUL2 ADD2 STA2
 		&lm-name
-			;mp LDA2 LDA DUP ?&lm-name-ch
-			POP !&lm-done
-			&lm-name-ch
-			#09 EQU ?&lm-name-end
+			;mp LDA2 LDA #00 EQU ?&lm-done
+			;mp LDA2 LDA #09 EQU ?&lm-name-end
 			;mp LDA2 INC2 ;mp STA2
 			!&lm-name
 		&lm-name-end
@@ -45,12 +43,7 @@
 		;mp LDA2 LDA #76 EQU #01 EOR
 		;meta-warn ;meta-n LDA #00 SWP ADD2 STA
 		&lm-flag
-			;mp LDA2 LDA DUP ?&lm-flag-ch
-			POP !&lm-done
-			&lm-flag-ch
-			( each check reloads the current byte: an EQU consumes its
-			  operands, and the tab check must not starve the newline
-			  check's — the c from the DUP above feeds the first EQU )
+			;mp LDA2 LDA #00 EQU ?&lm-done
 			;mp LDA2 LDA #09 EQU ?&lm-flag-tab
 			;mp LDA2 LDA #0a EQU ?&lm-flag-end
 			;mp LDA2 INC2 ;mp STA2
@@ -61,10 +54,8 @@
 			( description field: everything to end of line )
 			;mp LDA2 ;meta-desc ;meta-n LDA #00 SWP #0002 MUL2 ADD2 STA2
 			&lm-desc
-				;mp LDA2 LDA DUP ?&lm-desc-ch
-				POP !&lm-done
-				&lm-desc-ch
-				#0a EQU ?&lm-desc-end
+				;mp LDA2 LDA #00 EQU ?&lm-done
+				;mp LDA2 LDA #0a EQU ?&lm-desc-end
 				;mp LDA2 INC2 ;mp STA2
 				!&lm-desc
 			&lm-desc-end

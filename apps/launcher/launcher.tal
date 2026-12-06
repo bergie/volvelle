@@ -510,7 +510,7 @@ JMP2r
 @band-of ( -- 0 none / 1 suggestion / 2 list / 3 filter )
 	.Mouse/y DEI2 ;by STA2
 	( the hint bar and the separator below it are chrome: no band )
-	.Screen/height DEI2 #0010 SUB2 ;by LDA2 GTH2 ?&bo-done
+	;by LDA2 .Screen/height DEI2 #0010 SUB2 GTH2 ?&bo-done
 	( the filter row: the top 16px )
 	;by LDA2 .ui-zp/off-y LDZ2 #0010 ADD2 LTH2 ?&bo-filter
 	( the suggestion band when showing: up to the list top )
@@ -658,9 +658,11 @@ JMP2r
 	;path-focus ;sug-buf #0080 ctx-load
 	sug-parse
 	sug-verify
-	;sug-flag LDA ?&sc-build
+	( only a verified candidate gets row text — build after a match )
+	;sug-flag LDA ?&sc-do
+	JMP2r
+	&sc-do
 	sug-build
-	&sc-build
 JMP2r
 
 ( sug-parse: walk the focus TSV; the header skips, the first rom row's )
@@ -693,17 +695,22 @@ JMP2r
 			;sug-n LDA #0f LTH ?&sug-copy-go
 			!&sug-copied
 			&sug-copy-go
-			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA DUP
-			DUP #00 EQU ?&sug-done
-			DUP #09 EQU ?&sug-done
-			STH
+			( the c: each EQU consumes the loaded byte plus its literal,
+			  so the checks reload — no DUP copies left on the stack )
+			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA #00 EQU ?&sug-done
+			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA #09 EQU ?&sug-done
+			( the store: the value byte first, the address short second —
+			  STA takes addr from the top short, value from the byte under )
+			;sug-p LDA2 ;sug-n LDA #00 SWP ADD2 LDA
 			;sug-id ;sug-n LDA #00 SWP ADD2
-			STHr STA
+			STA
 			;sug-n LDA INC ;sug-n STA
 			!&sug-copy
-			&sug-done
-			POP POP
-			!&sug-copied
+		&sug-done
+		( terminate the id, raise the flag, return to the caller )
+		#00 ;sug-id ;sug-n LDA #00 SWP ADD2 STA
+		#01 ;sug-flag STA
+		!&sp-done
 		&sug-copied
 		#00 ;sug-id ;sug-n LDA #00 SWP ADD2 STA
 		#01 ;sug-flag STA
@@ -739,14 +746,16 @@ JMP2r
 	;sug-eb STA2
 	;sug-ea STA2
 	&eq-loop
-		;sug-ea LDA #00 EQU ?&eq-a-end
-		;sug-ea LDA ;sug-eb LDA NEQ ?&eq-no
+		( the c = the byte the field's pointer points at; the EQU )
+		( consumes the c and its literal, so later checks reload )
+		;sug-ea LDA2 LDA #00 EQU ?&eq-a-end
+		;sug-ea LDA2 LDA ;sug-eb LDA2 LDA NEQ ?&eq-no
 		;sug-ea LDA2 INC2 ;sug-ea STA2
 		;sug-eb LDA2 INC2 ;sug-eb STA2
 		!&eq-loop
 	&eq-a-end
 	( a ended: b must end too )
-	;sug-eb LDA #00 EQU #01 EOR ?&eq-no
+	;sug-eb LDA2 LDA #00 EQU #01 EOR ?&eq-no
 	#01
 	JMP2r
 	&eq-no
@@ -770,8 +779,9 @@ JMP2r
 
 ( build the row text once after a successful load: "> " + id )
 @sug-build ( -> )
+	( ctx-append returns the new cursor — chain the id after "> " )
 	;sug-line ;str-gt ctx-append
-	;sug-line ;sug-id ctx-append
+	;sug-id ctx-append
 JMP2r
 
 @on-save ( -> )
@@ -897,7 +907,7 @@ JMP2r
 	BRK
 	&k-up-sug
 	#01 ;sug-sel STA
-	#04 ;rom-dirty ORA
+	;rom-dirty LDA #04 ORA ;rom-dirty STA
 	BRK
 	&k-up-stay
 	BRK
@@ -909,7 +919,7 @@ JMP2r
 	BRK
 	&k-down-list
 	#00 ;sug-sel STA
-	#04 ;rom-dirty ORA
+	;rom-dirty LDA #04 ORA ;rom-dirty STA
 	BRK
 
 ( --- Form & Static Data --- )
@@ -947,11 +957,13 @@ JMP2r
 ~../../lib/pxdraw.tal
 
 @meta
-	00
-	"Volvelle 00
-	"bergie 00
-	"2025-11-28 00
+	00 ( version )
+	( one NUL-terminated block, lines separated by newlines — the
+	  Varvara metadata text is a single string, per the inspector )
+	"Volvelle 0a
+	"bergie 0a
+	"2025-11-28 0a
 	"Volvelle 20 "system 20 "launcher 00
-	02
+	02 ( fields )
 	56 0050 ( Varvara 80K )
 	57 0064 ( Volvelle platform 100K )
