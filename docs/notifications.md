@@ -53,6 +53,7 @@ The ingress layer normalizes protocol-specific urgent indicators into the notifi
 | LXMF | explicit alert field in MsgPack `fields`, or `0x07` in content/title |
 | Email | `X-Priority: 1`, `Importance: high`, or `[URGENT]` / `[ALERT]` in `Subject:` |
 | Winlink | B2F `Precedence: Z` (Flash) or `O` (Immediate) |
+| GDACS / meteorological hazards | Red/Orange severity → `level: error` + trigger; Green → `level: warn` (visual only). ttl-class records with `expires_at` (`comms.md` §7) — expired or lifted events are pruned before sync, so a rejoining device never replays stale hazards |
 | Chat channels | direct `@mention` of the user's name/callsign, or `0x07` from a non-muted peer |
 | Local system | `level: warn` / `level: error` notifications |
 

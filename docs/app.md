@@ -90,6 +90,7 @@ Inspired by **Plan 9 Acme**, every view owns a 1-row editable command bar. On Co
   - Example (Mail Inbox): `internet/inbox | Sync  Compose  Filter  Snarf  Del`
   - Example (LXMF Thread): `4d12a8.. | Send  PaperSeal  SyncProp  Snarf`
   - Example (Weather): `Kawau 48h | ReqGrib 72h  Baro  Snarf`
+  - Fetch verbs enqueue requests, never fetch: `ReqGrib 72h` writes a `spool/out/` job (`utility.md` §7.6) that the content gateway fulfills asynchronously through its replace-class weather slot (RRCP Content Sync profile §7); the ROM renders queue state, never a spinner.
 - **Keyboard execution:** Pressing `:` (or `Ctrl+T` on desktop/PWA) summons the command bar with focus on the editable right side. Moving the cursor onto a verb (or selecting a multi-word phrase like `ReqGrib 96h`) and pressing `Enter` executes that verb against the current view/selection, then dismisses the bar and returns focus to the content pane. Typing appends arguments directly (e.g., `Filter from:mark` + `Enter`). `Esc` dismisses the bar without executing.
 - **Pointer execution (Regular/Large):** Tapping or middle-clicking any word in the tag line executes that verb immediately.
 - **Persistence:** Each view initializes its tag line from ROM defaults; users may edit/customize each view's tag line, and changes persist per view in `prefs.tsv` when saved.
