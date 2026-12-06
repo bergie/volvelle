@@ -24,7 +24,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include <SDL.h>
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,6 +65,8 @@ static int zoom = 1;
 static int hidden_window;
 static int restarts_limit = -1, restarts_done;
 static int stdin_done;
+static int stdin_seen; /* any stdin bytes read this run */
+static int args_ended; /* deliver_args ran to its terminating END */
 static int argstart, g_argc;
 static char **g_argv;
 static const char *status_path;
@@ -76,6 +84,215 @@ static char ctx_id[16];
 static int bundle_mode, owns_theme;
 static char cur_appearance[8];
 static char snarf_path[1024] = ".snarf";
+
+/* --- Console transport fulfillment (launcher.md §1.4) --------------------- */
+
+/* BSD-socket byte streams for `nc <host> <port>` requests. The core
+   calls exec; this vtable owns the sockets and the main loop pumps
+   readiness + inbound bytes into the console vector. Allowlist: the
+   first word must be `nc` — a ROM-supplied string is never passed to
+   any shell. */
+#define TRANSPORT_STREAMS 4
+#define TRANSPORT_PEND_CAP 256
+struct TransportStream {
+	int fd;
+	int connecting;
+	Uint8 live, code;
+	char pend[TRANSPORT_PEND_CAP];
+	int pend_n;
+};
+static struct TransportStream transport_streams[TRANSPORT_STREAMS] = {
+	[0 ... TRANSPORT_STREAMS - 1] = { .fd = -1 }
+};
+
+static void
+transport_reset(struct TransportStream *s)
+{
+	if(s->fd >= 0) close(s->fd);
+	s->fd = -1;
+	s->connecting = 0;
+	s->pend_n = 0;
+}
+
+static int transport_dbg(void)
+{
+	static int dbg = -1;
+	if(dbg < 0) dbg = getenv("VOLVELLE_TRANSPORT_DEBUG") ? 1 : 0;
+	return dbg;
+}
+
+static int
+transport_connect(void *ud, const char *request)
+{
+	(void)ud;
+	if(transport_dbg()) fprintf(stderr, "[transport] connect '%s'\n", request);
+	char verb[16], host[64], port[8];
+	/* bounded parse: verb host port — nothing else is allowlisted */
+	if(sscanf(request, "%15s %63s %7s", verb, host, port) != 3) {
+		if(transport_dbg()) fprintf(stderr, "[transport] parse fail\n");
+		return -1;
+	}
+	if(strcmp(verb, "nc") != 0) {
+		if(transport_dbg()) fprintf(stderr, "[transport] verb '%s' rejected\n", verb);
+		return -1;
+	}
+	{
+		int i, fd, n;
+		struct addrinfo hints, *res = NULL;
+		struct TransportStream *s = NULL;
+		for(i = 0; i < TRANSPORT_STREAMS; i++)
+			if(transport_streams[i].fd < 0) { s = &transport_streams[i]; break; }
+		if(!s) return -1; /* table full: no new stream */
+		for(n = 0; port[n]; n++) if(port[n] < '0' || port[n] > '9') return -1;
+		if(n == 0 || n > 5 || atoi(port) < 1 || atoi(port) > 65535) return -1;
+		for(n = 0; host[n]; n++) if(n >= (int)sizeof host - 1) return -1;
+		memset(&hints, 0, sizeof hints);
+		hints.ai_family = AF_UNSPEC;
+		hints.ai_socktype = SOCK_STREAM;
+		if(getaddrinfo(host, port, &hints, &res) != 0 || !res) {
+			if(transport_dbg())
+				fprintf(stderr, "[transport] getaddrinfo fail for '%s' port '%s'\n", host, port);
+			return -1;
+		}
+		fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+		if(fd < 0) { freeaddrinfo(res); return -1; }
+		{
+			int flags = fcntl(fd, F_GETFL, 0);
+			fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+			{ int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one); }
+		}
+		if(connect(fd, res->ai_addr, res->ai_addrlen) != 0 && errno != EINPROGRESS) {
+			close(fd);
+			freeaddrinfo(res);
+			return -1;
+		}
+		freeaddrinfo(res);
+		s->fd = fd;
+		s->connecting = 1;
+		s->live = 0;
+		s->code = 0;
+		s->pend_n = 0;
+		return i;
+	}
+}
+
+static int
+transport_write(void *ud, int handle, Uint8 byte)
+{
+	(void)ud;
+	struct TransportStream *s;
+	if(handle < 0 || handle >= TRANSPORT_STREAMS) return -1;
+	s = &transport_streams[handle];
+	if(!s->live) {
+		if(transport_dbg()) fprintf(stderr, "[transport] write to dead stream %d\n", handle);
+		return -1;
+	}
+	if(s->pend_n >= TRANSPORT_PEND_CAP) return -1; /* backpressure: dropped */
+	s->pend[s->pend_n++] = (char)byte;
+	return 0;
+}
+
+static void
+transport_close(void *ud, int handle)
+{
+	(void)ud;
+	struct TransportStream *s;
+	if(handle < 0 || handle >= TRANSPORT_STREAMS) return;
+	s = &transport_streams[handle];
+	if(s->fd >= 0) shutdown(s->fd, SHUT_WR);
+	transport_reset(s);
+	s->live = 0;
+}
+
+static void
+transport_poll(void *ud, int handle, Uint8 *live, Uint8 *code)
+{
+	(void)ud;
+	struct TransportStream *s;
+	if(handle < 0 || handle >= TRANSPORT_STREAMS) {
+		*live = 0;
+		*code = 0xff;
+		return;
+	}
+	s = &transport_streams[handle];
+	*live = s->live;
+	*code = s->code;
+}
+
+static const UxnConsoleTransport host_transport = {
+	NULL, transport_connect, transport_write, transport_close, transport_poll
+};
+
+/* Main-loop pump: connect completions, inbound bytes into the console
+   vector, pending-byte flushes, and hangups (status bytes 0x15/0x16). */
+static void
+transport_pump(void)
+{
+	struct pollfd fds[TRANSPORT_STREAMS];
+	int i, n = 0, map[TRANSPORT_STREAMS];
+	for(i = 0; i < TRANSPORT_STREAMS; i++) {
+		struct TransportStream *s = &transport_streams[i];
+		if(s->fd < 0) continue;
+		map[n] = i;
+		fds[n].fd = s->fd;
+		fds[n].events = POLLIN | (s->connecting ? POLLOUT : 0) |
+		    (s->pend_n > 0 ? POLLOUT : 0);
+		fds[n].revents = 0;
+		n++;
+	}
+	if(n > 0) poll(fds, (nfds_t)n, 0);
+	for(i = 0; i < n; i++) {
+		struct TransportStream *s = &transport_streams[map[i]];
+		short re = fds[i].revents;
+		if(s->connecting && (re & (POLLOUT | POLLERR | POLLHUP))) {
+			int err = 0;
+			socklen_t len = sizeof err;
+			getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len);
+			if(err == 0) {
+				s->connecting = 0;
+				s->live = 1;
+				s->code = 0;
+				if(transport_dbg()) fprintf(stderr, "[transport] connected\n");
+				console_stream_event(); /* link-up: ROM reads 0x15 */
+			} else {
+				s->connecting = 0;
+				s->live = 0;
+				s->code = 0xff;
+				transport_reset(s);
+				console_stream_event();
+			}
+			continue;
+		}
+		if(re & (POLLIN | POLLHUP)) {
+			char buf[256];
+			ssize_t k;
+			while((k = recv(s->fd, buf, sizeof buf, 0)) > 0) {
+				ssize_t b;
+				for(b = 0; b < k; b++)
+					console_stream_byte((Uint8)buf[b]);
+			}
+			if(k == 0 || (k < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+				/* clean EOF: code 0; error: code 1 (nc exit-code convention) */
+				s->live = 0;
+				s->code = (k == 0) ? 0 : 1;
+				transport_reset(s);
+				console_stream_event(); /* link-down: ROM reads 0x15 */
+			}
+		}
+		if(s->live && s->pend_n > 0 && (re & (POLLOUT | POLLIN | POLLHUP))) {
+			ssize_t k = send(s->fd, s->pend, (size_t)s->pend_n, 0);
+			if(k > 0) {
+				memmove(s->pend, s->pend + k, (size_t)(s->pend_n - k));
+				s->pend_n -= (int)k;
+			} else if(k < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+				s->live = 0;
+				s->code = 1;
+				transport_reset(s);
+				console_stream_byte(0);
+			}
+		}
+	}
+}
 static const char *data_root_override;
 static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
 static int rns_peer_port = 0; /* 0: the default pair (rns_port + 1) */
@@ -109,11 +326,14 @@ deliver_args(int argstart, int argc, char **argv)
 {
 	int i;
 	if(!((dev[0x10] << 8) | dev[0x11])) return;
-	for(i = argstart; i < argc; i++) {
+	/* argv[argstart] is the ROM itself — only the words after it are
+	   ROM arguments (same contract as volvelle-run/volvelle-cli) */
+	for(i = argstart + 1; i < argc; i++) {
 		char *p;
 		for(p = argv[i]; *p; p++) console_input(*p, CONSOLE_ARG);
 		console_input('\n', i == argc - 1 ? CONSOLE_END : CONSOLE_EOA);
 	}
+	args_ended = i > argstart + 1;
 }
 
 static void
@@ -355,6 +575,8 @@ boot_vm2(const char *rom_path, const char *ctx)
 		return;
 	}
 	stdin_done = 0;
+	stdin_seen = 0;
+	args_ended = 0;
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
 	{
@@ -422,6 +644,7 @@ restart_rom(unsigned int soft)
 	screen_resize(APP_W, app_viewport_height());
 	uxn_eval(0x100);
 	stdin_done = 0;
+	stdin_seen = 0;
 	deliver_args(argstart, g_argc, g_argv);
 	if(shell_mode) set_ctx(ctx_id); /* launched app keeps its ctx */
 	else set_ctx_from_rom(g_argv[argstart]);
@@ -1062,10 +1285,14 @@ pump_stdin(void)
 	if(poll(&p, 1, 0) <= 0) return;
 	n = read(0, buf, sizeof buf);
 	if(n <= 0) {
-		console_input('\n', CONSOLE_END);
+		/* EOF is the END of a piped stream — but with launch args the
+		   delivery already ended in CONSOLE_END, and an empty stdin
+		   must not fire a second one (ROMs exec on END) */
+		if(!args_ended || stdin_seen) console_input('\n', CONSOLE_END);
 		stdin_done = 1;
 		return;
 	}
+	stdin_seen = 1;
 	for(ssize_t i = 0; i < n; i++) console_input(buf[i], CONSOLE_STD);
 }
 
@@ -1201,6 +1428,7 @@ main(int argc, char **argv)
 {
 	int i = 0;
 	const char *renderer_name = "sdl";
+	core_set_console_transport(&host_transport);
 	rename_for_rom(argc, argv);
 	setup_bundle_mode(argc, argv);
 	while(argv[++i]) {
@@ -1380,6 +1608,7 @@ main(int argc, char **argv)
 		poll_launch();
 		if(sys_tree_poll()) continue; /* a ctl/plumb dispatch booted a ROM */
 		host_graph_tick();
+		transport_pump();
 		if(rns_alive) {
 			volvelle_rns_host_loop();
 			rrcp_node_tick();
