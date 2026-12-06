@@ -52,6 +52,7 @@
 #include "rns_node.h"
 #include "factotum.h"
 #include "cocoa_bridge.h"
+#include "frame_state.h"
 #include <mach-o/dyld.h>
 
 #define SHELL_W 320
@@ -67,6 +68,7 @@ static int restarts_limit = -1, restarts_done;
 static int stdin_done;
 static int stdin_seen; /* any stdin bytes read this run */
 static int args_ended; /* deliver_args ran to its terminating END */
+static int frame_dirty; /* window moved/resized since last save */
 static int argstart, g_argc;
 static char **g_argv;
 static const char *status_path;
@@ -318,6 +320,8 @@ static uint32_t *comp; /* shell_w x shell_h RGBA */
 
 static void layout_vm(int width, int height);
 static int app_viewport_height(void);
+static void save_frame(void);
+static void restore_frame(void);
 
 /* --- VM lifecycle ------------------------------------------------------ */
 
@@ -534,6 +538,9 @@ pump_menu(void)
 static void
 boot_vm2(const char *rom_path, const char *ctx)
 {
+	/* app.md §7.4: persist the outgoing app's frame across the swap —
+	   the host may suspend or crash, so quit-time save is not enough */
+	save_frame();
 	/* the Factotum synthetic VFS (factotum-like.md §3): re-created per
 	   boot so every ROM's session slots are reclaimed and zeroized */
 	core_set_synthetic_fs(factotum_vtable());
@@ -579,6 +586,9 @@ boot_vm2(const char *rom_path, const char *ctx)
 	args_ended = 0;
 	in_launcher = !strcmp(ctx, "launcher");
 	set_ctx(ctx);
+	/* the incoming app's last-chosen frame wins over its boot-time
+	   size request (§7.4: the host restores placement per app) */
+	restore_frame();
 	{
 		char root[1100];
 		snprintf(root, sizeof root, "apps/%s", ctx);
@@ -1182,8 +1192,11 @@ pump_events(void)
 		}
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 			int w = event.window.data1 / zoom, h = event.window.data2 / zoom;
+			frame_dirty = 1;
 			if(w > 0 && h > 0) layout_vm(w, h);
 		}
+		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_MOVED)
+			frame_dirty = 1;
 		else if(event.type == SDL_MOUSEMOTION) {
 			int vm = (status_visible && status_alive && event.motion.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
 			int y = vm == VM_STATUS ? event.motion.y : event.motion.y - (status_visible ? STATUS_H * zoom : 0);
@@ -1319,48 +1332,25 @@ pace_frame(void)
 
 /* --- window frame persistence (app.md 7.4) -------------------------------- */
 
-/* state/<ctx>.json in the working root: {"x":N,"y":N,"w":N,"h":N} */
+/* state/<ctx>.json in the data root via frame_state; saved on every
+   mutation (window move/resize, app switch), never only on quit */
 static void
 save_frame(void)
 {
 	int x, y, w, h;
-	char path[1100];
-	FILE *f;
 	if(!ctx_id[0] || !ren->get_frame(&x, &y, &w, &h)) return;
-	mkdir("state", 0755);
-	snprintf(path, sizeof path, "state/%s.json", ctx_id);
-	f = fopen(path, "w");
-	if(!f) return;
-	fprintf(f, "{\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}\n", x, y, w, h);
-	fclose(f);
+	frame_state_save(".", ctx_id, x, y, w, h);
 }
 
 static void
 restore_frame(void)
 {
-	char path[1100], buf[128];
-	FILE *f;
 	int x, y, w, h;
-	char *xp, *yp, *wp, *hp;
 	if(!ctx_id[0]) return;
-	snprintf(path, sizeof path, "state/%s.json", ctx_id);
-	f = fopen(path, "r");
-	if(!f) return;
-	if(fgets(buf, sizeof buf, f)) {
-		xp = strstr(buf, "\"x\":");
-		yp = xp ? strstr(xp + 4, "\"y\":") : NULL;
-		wp = yp ? strstr(yp + 4, "\"w\":") : NULL;
-		hp = wp ? strstr(wp + 4, "\"h\":") : NULL;
-		if(xp && yp && wp && hp &&
-			sscanf(xp + 4, "%d", &x) == 1 && sscanf(yp + 4, "%d", &y) == 1 &&
-			sscanf(wp + 4, "%d", &w) == 1 && sscanf(hp + 4, "%d", &h) == 1 &&
-			w > 0 && h > 0) {
-			ren->set_frame(x, y, w, h);
-			if(getenv("VOLVELLE_DEBUG"))
-				fprintf(stderr, "[frame] %d %d %d %d\n", x, y, w, h);
-		}
-	}
-	fclose(f);
+	if(!frame_state_load(".", ctx_id, &x, &y, &w, &h)) return;
+	ren->set_frame(x, y, w, h);
+	if(getenv("VOLVELLE_DEBUG"))
+		fprintf(stderr, "[frame] %d %d %d %d\n", x, y, w, h);
 }
 
 static void
@@ -1607,6 +1597,10 @@ main(int argc, char **argv)
 		if(status_alive) svm_update();
 		poll_launch();
 		if(sys_tree_poll()) continue; /* a ctl/plumb dispatch booted a ROM */
+		if(frame_dirty) {
+			frame_dirty = 0;
+			save_frame();
+		}
 		host_graph_tick();
 		transport_pump();
 		if(rns_alive) {
