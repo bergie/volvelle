@@ -9,202 +9,64 @@
 
 ## 1. Architectural Overview & VM Lifecycle
 
-Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. All hardware access, radio management, cryptographic unlocking, and display refresh scheduling occur through Plan 9-style virtual files under that tree and standard [Varvara](https://wiki.xxiivv.com/site/varvara.html) devices (`System`, `Screen`, `Controller`, `Mouse`, `File`, `Datetime`); direct byte-stream transports ride the Console transport fulfillment (§1.4). **All Volvelle paths are relative:** the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
-
-### 1.1 Concurrent Dual-VM Topology
-
-The host maintains two isolated 64 KB Uxn VM instances with non-overlapping screen viewports and strict zero-idle execution (a VM executes only during its boot vector or when an external device/file/timer event fires):
-
-| VM Slot | Active ROM | Logical Viewport (`W × H`) | Lifecycle & Focus Ownership |
-| --- | --- | --- | --- |
-| **VM #1 (System Chrome)** | `sys/roms/status.rom` | `W × 16` (`y: 0..15`) | Resident while unlocked; suspended while `lock.rom` is active. Receives pointer events in `y < 16` and keyboard focus only when toggled via `Alt+Space` or Softkey 2 (hold). |
-| **VM #2 (Foreground)** | `sys/roms/launcher.rom` or `sys/app/<slug>/<slug>.rom` | `W × (H - 16)` (`y: 16..H-1`) | Single active foreground slot (in-place replacement on launch). Defaults to `launcher.rom` on unlock or exit to launcher. |
-| **Full-Screen Lock** | `sys/roms/lock.rom` | `W × H` (`y: 0..H-1`) | Replaces both VM #1 and VM #2 when locked or entering deep sleep. |
+Volvelle separates system chrome from host firmware by running three replaceable Uxn/Varvara ROMs stored under `sys/roms/` in the system tree. The host-side dual-VM topology, display geometry, input HAL, Console transport fulfillment, and VM lifecycle are normative in [`SPEC.md`](../SPEC.md) (§1); this section retains only the ROM-relevant summary: VM #1 runs `status.rom` in a `W × 16` strip, VM #2 the foreground ROM in `W × (H - 16)`, and `lock.rom` takes the full screen when locked or asleep. All Volvelle paths are relative: the host synthesizes the system tree into a ROM's working directory under `sys/`, so ROMs never reference absolute paths. System ROMs mount the full tree; foreground app ROMs receive only the policy-gated subtrees their provenance grants (e.g. `sys/plumb`, `sys/ui/font-scale`, and `sys/factotum` when Factotum is granted — `utility.md` §5.10, §7.6). Where the tree lives on the host disk (Flatpak data root, Android `filesDir`, OPFS) is a host detail, never visible to ROM code.
 
 ### 1.2 Display Scaling & Monochrome Palette Contract
 
-* **Color Model:** Strictly 1-bit / 4-color Varvara palette (`#FFFFFF` paper background, `#000000` primary ink, plus optional 2-bit highlight/dim roles). All built-in ROMs MUST remain legible in pure 1-bit monochrome without anti-aliasing.
-* **Viewport Scaling:**
-* **T-Deck Max (`320×240` physical):** `W = 320`, `H = 240` (`1:1` pixel mapping).
-* **Mobile / Desktop / AR Web PWA:** Host exposes logical dimensions `(W, H)` scaled at integer multiples (`2×`, `3×`) so `status.rom` always spans full width at `16` logical pixels high (`W × 16`) and `launcher.rom` fills `W × (H - 16)`.
-
-
-* **E-Ink Refresh Discipline:**
-* Each ROM updates only dirty bounding boxes via `.Screen/auto` / host dirty-rect tracking so the e-ink driver triggers fast partial refreshes (`~150 ms`).
-* A full clean refresh is forced on `lock.rom` entry, on unlock, and automatically after a host-configurable number of partial refreshes (default: `32`) to clear ghosting. The cadence is platform detail — governed by the panel driver (e.g. the T-Deck Max `GDEQ031T10` controller) and adjustable from `power.rom` (`system-apps.md` §4); specs never hardcode it.
+The 4-color monochrome palette, viewport scaling (integer zoom only, applied host-side), and the e-ink refresh discipline are normative in `SPEC.md` §1.2. ROM-relevant summary: built-in ROMs MUST remain legible in pure 1-bit monochrome without anti-aliasing; ROMs never scale sprites or fonts — integer pixel zoom is the host's job; the e-ink partial-refresh cadence and full-refresh threshold (default: `32`) are platform detail — governed by the panel driver (e.g. the T-Deck Max `GDEQ031T10` controller) and adjustable from `power.rom` (`system-apps.md` §4); specs never hardcode it.
 
 
 
 ### 1.3 Normalized Hardware Input Contract (HAL)
 
-To ensure identical navigation across the LilyGO T-Deck Max (4-row QWERTY keyboard + capacitive touch + 3 softkeys, **no trackball**) and Web/Desktop hosts, the host HAL normalizes platform inputs before delivering events to Varvara `Controller` (`0x80`) and `Mouse` (`0x90`):
-
-| Physical Input (T-Deck Max) | Physical Input (PWA / Desktop) | Varvara Event Delivered | Target VM & Action |
-| --- | --- | --- | --- |
-| `Alt + H / J / K / L` | `ArrowLeft/Down/Up/Right` or `Alt+HJKL` | `Controller/button` bits `0x40 / 0x20 / 0x10 / 0x80` (suppressing printable ASCII key) | Active VM directional navigation |
-| `Esc` (tap) | `Esc` | Delivered verbatim to the focused VM (`Controller/key` `0x1b`) | Back / cancel inside the ROM (HIG §5.2); never host-intercepted |
-| `Softkey 1–3` (tap) | Browser touch softkey strip | Host intercept → delivers `Controller/key` `#f1`–`#f3` to the focused VM | Positional menu-bar action (HIG §5.3, §7) |
-| `Softkey 1` (hold), or `Alt+Esc` (PWA/desktop) | `Alt+Esc`, or Browser Back gesture | Host intercept → flushes pending spool/`kv` writes, loads `sys/roms/launcher.rom` into VM #2 | Return to Launcher |
-| `Softkey 2` (hold) or `Alt + Space` | `Alt + Space` | Host intercept → shows/hides the `status.rom` strip and toggles keyboard focus between VM #2 and VM #1 | Toggle system chrome (HIG §5.2) |
-| `Softkey 3` (hold) | `Ctrl + Alt + L` | Host intercept → wipes Factotum PSRAM keys & loads `sys/roms/lock.rom` | Immediate warm lock & sleep card |
-| Printable `0x20..0x7e`, `Enter` (`0x0d`), `Backspace` (`0x08`) | Standard keyboard keys | `Controller/key` (`0x83`) | Focused VM |
-| `Volume Up / Down` (rocker, where fitted) | `PageUp` / `PageDown` keys | `Controller/key` `#0e` / `#0f` (Volvelle-assigned, HIG §5.1) | Pagination in the focused VM (`app.md` §4.4) |
-| Capacitive touch down/move/up | Pointer / Mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` (`0x92..0x96`) | Routed to VM #1 if `y < 16` (or overlay open), else VM #2 (`y - 16`) |
+The normalization table — how the T-Deck Max's QWERTY + softkeys + touch and the web/desktop keyboards map onto Varvara `Controller` and `Mouse` events, which chords are host-intercepted (Tier A), and how the volume rocker delivers PageUp/PageDown — is normative in `SPEC.md` §1.3 and HIG §5.1–§5.2. ROM-relevant summary: navigation is identical across platforms (`Alt+HJKL` ≡ arrows); bare `Esc` always reaches the ROM; softkeys deliver `Controller/key` `#f1`–`#f3` (positional menu-bar actions, HIG §5.3, §7); the host-intercepted chords are `Alt+Esc` (return to launcher / restart), `Alt+Space` (toggle system chrome), and `Ctrl+Alt+L` (warm lock).
 
 ### 1.4 Console Transport Fulfillment (Volvelle Host Extension, `100K`)
 
-The ROM-side contract is the Console transport request (`app.md` §7.3): spool-first networking, with a direct Console byte stream reserved for latency-sensitive app classes. Varvara itself has no network device; Volvelle-controlled VMs — the T-Deck firmware VM, the WASM/PWA runtime, and the native hosts (`volvelle-host`, `libvolvelle_host.so`) — fulfill the request in-process instead of spawning a child:
-
-* **No shell in the path.** Hosts parse the request grammar themselves and treat the first word as an allowlisted transport verb (`nc <host> <port>` byte-stream; device-attachment verbs per platform). A malformed or unallowlisted request fails the exec with status `0xff 0xff` — a ROM-supplied string is never passed to any shell.
-* **Constant ROM-visible semantics** across backends: the request grammar, mode semantics (`#03` streaming, `#08` close-only — close MUST NOT reconnect), the status bytes (`0x15` live/dead, `0x16` code), and 8-bit-clean byte-stream fidelity. Receive is non-blocking and delivered vector-per-byte; hosts MAY batch internally (collect bytes, fire the vector once per byte in a single host→VM crossing) to amortize crossing cost.
-* **Transport resolution per platform:** browser/WASM — a binary WebSocket to the resolved endpoint (plain-TCP far ends need a ws↔tcp proxy in the path); native desktop — BSD sockets, device verbs through the platform transport owner; T-Deck firmware — the serial and radio drivers the firmware already owns, subject to radio power policy.
-* **Optional per host.** Hosts without the extension deliver a plain stdio console; ROMs degrade to spool/standalone (`app.md` §7.3) and MUST NOT depend on the extension for correctness.
+The ROM-side contract is the Console transport request (`app.md` §7.3): spool-first networking, with a direct Console byte stream reserved for latency-sensitive app classes. The host-side fulfillment contract — the request grammar, the transport-verb allowlist, the mode and status-byte semantics, per-platform transport resolution, and the extension's degradation rule — is normative in `SPEC.md` §1.4. ROM-relevant summary: no shell is ever in the path; the same request grammar and status bytes (`0x15` live/dead, `0x16` code) hold on every host; hosts without the extension deliver a plain stdio console, and ROMs degrade to spool/standalone (`app.md` §7.3).
 
 ---
 
 ## 2. Shared `sys/` Virtual Filesystem Contract
 
-The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `sys/`, the system tree each ROM reads relative to its own working directory (§1). The context engine's synthesized files (`sys/context/`, `context.md`) follow the same contract — host-materialized, Dacar-gated per ROM.
+The three built-in ROMs perform no direct hardware I/O. All telemetry, network state, spool counts, widgets, and authentication flow through flat UTF-8 `key:value` virtual files under `sys/`, the system tree each ROM reads relative to its own working directory (§1). The system tree — every file, its access mode, and its exact format — is normative in [`SPEC.md`](../SPEC.md) §2.3; this chapter describes only how the system ROMs consume it. The context engine's synthesized files (`sys/context/`, `context.md`) follow the same contract — host-materialized, Dacar-gated per ROM.
 
 ### 2.1 `sys/net/state` (Read-Only)
 
-Reports the active upstream IP/cellular/Wi-Fi bearer for display in `status.rom`:
-
-```text
-bearer:cell
-label:Spark NZ
-tech:4G
-signal:3
-online:1
-
-```
-
-* `bearer`: `cell` | `wifi` | `eth` | `none`
-* `label`: Carrier operator name (e.g., `Spark NZ`), Wi-Fi SSID (e.g., `Starlink`), or `OFF-GRID` when `bearer:none`. Maximum 16 UTF-8 bytes.
-* `tech`: `4G` | `5G` | `LTE` | `WiFi` | `LoRa` | `none`
-* `signal`: Integer `0..4`
-* `online`: `1` (IP route available) or `0`
+Reports the active upstream IP/cellular/Wi-Fi bearer for the `status.rom` NET zone. Fields (`bearer`, `label`, `tech`, `signal`, `online`) and their vocabularies are normative in `SPEC.md` §2.3.
 
 ### 2.2 `sys/radio/state`, `sys/radio/ctl` & `sys/rns/state`
 
-* `sys/radio/state` (read-only): the airplane master plus one line per radio and mesh telemetry:
-```text
-airplane:off
-wifi:on
-bt:off
-lora:active
-cell:stby
-peers:4
-rssi:-91
-
-```
-`airplane`: `on | off` — the master switch: while `on`, every radio reads `off` here regardless of stored values, and no duty cycle, sync window, or per-radio control may power a radio; exiting airplane restores the stored per-radio values. `lora`: `on | rxonly | active | off`; `cell`: `on | stby | off`; `wifi` / `bt`: `on | off`. `peers` and `rssi` report LoRa/RNS mesh telemetry for the status strip (`HIG §6.1`).
-
-* `sys/radio/ctl` (write-only): accepts `airplane=on|off` plus per-radio `key=value` lines (`wifi=on`, `bt=off`, `lora=active`, `cell=on`); writes arriving while airplane is on are accepted and stored but take effect only after airplane exits. The bare LoRa shorthand (`active`, `rxonly`, `off`) remains valid for the single-radio quick-toggle path.
-
-* `sys/rns/state` (read-only): the local RNS node's effective view — written by the host from `sys/config/rns.conf` (`system-apps.md` §3.1):
-```text
-identity:3b7a1c9d0e2f4a6b8c0d2e4f6a8b0c2d
-announce:stamping
-announce_eta:412
-ifaces:3
-iface=auto type=AutoInterface state=up peers=2
-iface=rnode1 type=RNode state=up bitrate=13629
-iface=boat type=TCPClient state=down
-
-```
-`state`: `up | down | radio-down | absent` — `radio-down` means the interface's transport radio is currently powered off (`sys/radio/ctl`).
-* **Announce stamping (`announce` / `announce_eta`):** RNS 1.6.2 proof-of-reach stamps are enforced on the wire: an announce carries a proof-of-work stamp the receiving transport verifies, so the node's destination cannot announce until a stamp of the required cost has been mined — **independent of radio state**. `announce`: `ready | stamping`; while `stamping`, `announce_eta` estimates seconds to a mined stamp (absent or `0` when `ready`). Interfaces may all read `up` while the node is still undiscoverable: `stamping` is a cryptographic ledger, not a connectivity fault, and must never be rendered as an error (HIG §7.9). Mining is bounded work on the host stack (µRNS budgets it off the main loop) and typically completes in minutes on the Max — worst case ~10 minutes on a fresh flash, because mined stamps persist across restarts and are revalidated on load; only a changed stamp cost or invalidated store re-triggers the full wait. After firmware update the host should keep the previous stamp store where the destination material is unchanged, so the post-flash stamping window stays the exception, not the routine.
+The airplane master switch semantics, per-radio mode vocabularies, and the RNS node state fields (`identity`, `announce`, `announce_eta`, interface lines with `state: up | down | radio-down | absent`) are normative in `SPEC.md` §2.3. ROM-relevant summary on announce stamping: `announce:stamping` is a cryptographic ledger, not a connectivity fault — interfaces may all read `up` while the node is still undiscoverable, and it must never be rendered as an error (HIG §7.9). Mining is bounded work on the host stack and typically completes in minutes on the Max (worst case ~10 on a fresh flash); mined stamps persist across restarts and are revalidated on load, so the post-flash stamping window stays the exception, not the routine.
 
 ### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
-* `sys/rrcp/spool/stat` (read-only) — grade letters are the RRCP standard priority grades (`0` flash, `A` priority, `G` normal, `W` bulk, [RRCP](https://github.com/bergie/rrcp) `SPEC.md` §2.2):
-```text
-queued:4
-urgent:1
-active:0
-summary:A:2 G:0 W:1
-
-```
-`queued` totals pending jobs, `urgent` counts flash-grade (`0`) jobs — the inverted-pill trigger, §3.1 — `active` counts transfers in flight, and `summary` gives pending counts per grade letter.
-
-
-* `sys/rrcp/spool/ctl` (write-only): Accepts `flush` (triggers immediate spool drain over available bearers).
+The stat fields (`queued`, `urgent`, `active`, `summary` — grade letters are the RRCP standard priority grades `0`/`A`/`G`/`W`, [RRCP](https://github.com/bergie/rrcp) `SPEC.md` §2.2) and the write-only `flush` verb are normative in `SPEC.md` §2.3. ROM-relevant summary: `urgent > 0` is the inverted-pill trigger (§3.1).
 
 ### 2.4 `sys/power/stat` (Read-Only)
 
-```text
-pct:84
-mv:4010
-state:discharging
-
-```
-
-* `state`: `discharging` | `charging` | `full` | `ac`
+The battery fields (`pct`, `mv`, `state: discharging | charging | full | ac`) are normative in `SPEC.md` §2.3.
 
 ### 2.5 `sys/clock/now` & `sys/clock/ctl`
 
-* `sys/clock/now` (read-only):
-```text
-iso:2026-11-29T09:40:00+13:00
-utc:2026-11-28T20:40:00Z
-epoch:1795898400
-date:2026-11-29
-time:09:40
-watch:FORENOON
-
-```
-
-
-* `sys/clock/ctl` (write-only):
-* `+60`: Arm next minute-boundary wakeup (`:00` seconds) while device is unlocked.
-* `+3600`: Arm next top-of-hour wakeup (`:00` minutes) while device is in deep sleep (`lock.rom`).
-* `quiet:2200-0600`: Suppress non-urgent sleep-screen clock refreshes during quiet hours.
-
+The clock fields (`iso`, `utc`, `epoch`, `date`, `time`, `watch`) and the wakeup/quiet-hour verbs (`+<sec>`, `quiet:HHMM-HHMM`) are normative in `SPEC.md` §2.3. ROM-relevant summary: `+60` arms the next minute-boundary wakeup while unlocked; `+3600` arms the next top-of-hour wakeup while in deep sleep (`lock.rom`); quiet hours suppress non-urgent sleep-screen refreshes.
 
 
 ### 2.6 `sys/widget/epoch` & `sys/app/<slug>/`
 
-* `sys/widget/epoch` (read-only): Monotonically increasing ASCII integer incremented atomically by the host whenever any `sys/app/<slug>/widget.pbm` is replaced via `sys/fs/mv`.
-* `sys/app/<slug>/`:
-* `<slug>.rom`: Executable Uxn ROM binary (`<slug>` matches `^[a-z0-9-]{1,10}$`).
-* `favorite`: Optional empty marker file; presence pins the app to the default `launcher.rom` home list.
-* `widget.pbm`: Optional Netpbm binary bitmap (`P4`) rendered on the app's launcher row.
-
-
+The widget epoch, the app-tree layout (`<slug>.rom`, `favorite`, `widget.pbm`, `group.txt`), the slug grammar, and the Netpbm `P4` widget format are normative in `SPEC.md` §2.3 (`sys/app/<slug>/` and `sys/widget/epoch` rows); `launcher.rom`'s discovery, ordering, and rendering behavior over that tree is §4 of this document.
 
 ### 2.7 `sys/factotum/ctl` & `sys/ctl`
 
-* `sys/factotum/ctl` (read/write):
-* Read returns `locked` or `unlocked <principal-id>`.
-* Write `unlock <passphrase>` derives the session key into PSRAM/memory and unlocks the system.
-* Write `ring <d0> <d1> <d2>` is a **screen relock only**: it unlocks from the session key already resident in PSRAM (aligning the volvelle rings, `4096` combinations). When no session key is resident — after a warm lock (`lock` zeroes the keys) or deep sleep — the write is refused and only the passphrase unlock is accepted.
-* Write `lock` zeroes session keys and transitions the host to `lock.rom`.
-
-
-* `sys/ctl` (write-only):
-* `exec <path>`: Loads `<path>` into VM #2 (e.g., `exec sys/app/mail/mail.rom`); paths are relative to the system tree root. A pending `open` request in the target's working root (§2.8) is delivered at boot.
-* `home`: Loads `sys/roms/launcher.rom` into VM #2.
-* `sleep`: Suspends VM #1/VM #2, renders `lock.rom`, and enters low-power sleep.
-* A halt carries the `System/state` byte as the ROM's **exit code**: GUI hosts restart a halted ROM (single-ROM modes), while console-driven sessions (e.g. a `$VISUAL`-style front-end launched by an external tool) surface the byte as the process exit code — nonzero = failure.
+The `sys/factotum/ctl` verbs (`unlock`, the `ring` screen-relock-only path, `lock`) and the `sys/ctl` verbs (`exec <path>`, `home`, `sleep`) are normative in `SPEC.md` §2.3; the lock lifecycle behavior is §5 of this document. ROM-relevant summary: `ring` never derives keys — it unlocks from the session key already resident, and is refused after a warm lock or deep sleep; a halt carries the `System/state` byte as the ROM's exit code (SPEC §1.1): GUI hosts restart a halted ROM (single-ROM modes), console-driven sessions surface the byte as the process exit code.
 
 ### 2.8 `sys/plumb` & the `open` Request (Deep Links)
 
-ROMs hand content off to other ROMs by writing a plumb message to `sys/plumb` (HIG §5.3); hosts open a ROM straight to a piece of content by writing an **open request** into the target's working root and exec-ing (or waking) it. Both use the same shape — flat UTF-8 `key: value` lines, optional blank line, optional free-form body, no terminator:
-
-```text
-to: edit
-path: notes/todo.md
-cursor: 1037
-```
-
-* **`sys/plumb` (ROM-write-only, host-consumed):** `to:` carries the destination slug (`edit`) or a scheme; remaining keys and the body are free-form. The host resolves the destination — slug match always accepted, scheme match via the host's routing table (`comms.md` §6.1; ROM-declared `Plumb:` hints are a proposal, [proposals.md](proposals.md) P2) — then writes the message (minus `to:`) as the target's `open` file and execs it into VM #2, or wakes it if already foreground. An unresolvable destination is dropped with a host-side log line, never surfaced as an error to the plumbing ROM (a content-kind `Open As …` fallback is proposed, [proposals.md](proposals.md) P7).
-* **`open` (host-write-only, in each ROM's working root):** common keys are `path` (relative to the target ROM's working root), `cursor` (byte offset, or `end` for the append position), `line` / `col`, `page` (`N` for paginated views, `app.md` §4.4), and `mode` (target-defined context hint — a reader's context mode, an editor's temp session); ROMs declare additional keys in their README and ignore unknown keys. Hosts write `open` atomically (staging file + `sys/fs/mv`) so ROMs never see a partial request. The ROM consumes it at reset — read, apply, delete — and on every wake delivered by the file-change extension (§3.3) for already-running targets; hosts without the wake support boot-time open only. An explicit open overrides state restoration (`app.md` §7.4) for the opened content; consuming deletes the file, so the next boot restores normally.
-* **Platform entry points:** `volvelle://<slug>/open?<key>=<value>` URIs (percent-encoded) route through the same contract — Android pinned shortcuts and the Flatpak URI handler translate query parameters into the target's `open` file. **argv is the bare-Varvara entry point:** stock emulators deliver command-line arguments via Console type `0x2`, so `uxnemu edit.rom notes/todo.md +1037` is a deep link with no Volvelle host at all; the positional grammar (`path`, `+<N>`, `+<L>:<C>`, `p<N>`, `key=value`) is defined in `app.md` §7.6. The M1 web host's `launch` file remains the interim app-switch contract until the system-tree host lands.
+The plumb message shape, the `open`-request keys (`path`, `cursor`/`line`/`col`, `page`, `mode`, ROM-declared keys), the `volvelle://` URI form, and the argv grammar are normative in `SPEC.md` §2.3 and §6.3 (`app.md` §7.6 owns the ROM-side handling: consume at reset and on wake, apply known keys, delete the file). Host-relevant summary: hosts translate `sys/plumb` messages and `volvelle://` URIs into the target's `open` file atomically (staging + `sys/fs/mv`), exec or wake the target, and resolve scheme destinations through the host's routing table (`comms.md` §6.1; ROM-declared `Plumb:` hints are a proposal, [proposals.md](proposals.md) P2). An unresolvable destination is dropped with a host-side log line, never surfaced as an error to the plumbing ROM (a content-kind `Open As …` fallback is proposed, [proposals.md](proposals.md) P7). The M1 web host's `launch` file remains the interim app-switch contract until the system-tree host lands (§4.2.1).
 
 ### 2.9 `sys/fs/mv` — atomic rename control file
 
-* **`sys/fs/mv` (write-only):** the platform's atomic-rename primitive. A producer (ROM or graph) that cannot rename through the File device writes `src<TAB>dst` — both paths relative to the writer's mounted root(s) — to `sys/fs/mv`; the host validates that they stay inside the writer's roots, renames atomically, and (for `sys/app/<slug>/widget.pbm`) bumps `sys/widget/epoch`. Hosts use the same primitive internally for every synthetic-file update (`sys/` state files, `open` requests, `notify/new/` delivery), so readers never observe a partial file. Staged siblings follow the `.tmp` convention (`widget.pbm.tmp`).
+The `sys/fs/mv` semantics — `src<TAB>dst` scoped to the writer's mounted root(s), containment validation, atomic rename, the `widget.pbm` epoch bump, and the `.tmp` staging convention — are normative in `SPEC.md` §2.3. Hosts use the same primitive internally for every synthetic-file update (`sys/` state files, `open` requests, `notify/new/` delivery), so readers never observe a partial file.
 
 ---
 
@@ -331,11 +193,7 @@ Until the system-tree host ships, the web platform implements a reduced launcher
 
 Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` on `320px` width; `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
 
-1. **File Format:** Raw binary [Netpbm](https://en.wikipedia.org/wiki/Netpbm) PBM (`P4`) at `sys/app/<slug>/widget.pbm`:
-* Header: `P4\n<width> <height>\n` (ASCII decimal, `#` comment lines permitted).
-* Constraints: `width <= 160` (multiple of 8), `height <= 16`.
-* Payload: `ceil(width / 8) * height` bytes, MSB-first (`1` = foreground ink, `0` = transparent background).
-* The P4 frame is a **compiled runtime artifact** (`file_formats.md` §5): its human-editable canonical source is ASCII Netpbm (`file_formats.md` §4.7), from which producers compile or stream the packed rows.
+1. **File Format:** Raw binary [Netpbm](https://en.wikipedia.org/wiki/Netpbm) PBM (`P4`) at `sys/app/<slug>/widget.pbm` — header, constraints (`width <= 160` multiple of 8, `height <= 16`), MSB-first packed rows, and the compiled-artifact rule are normative in `SPEC.md` §2.3 (`sys/app/<slug>/` row; canonical source is ASCII Netpbm, `file_formats.md` §4.7/§5).
 
 
 2. **Typography & Producers:**
