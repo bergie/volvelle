@@ -388,7 +388,7 @@ This document defines the host surface. The following documents are part of the 
 * `launcher.md` — the system ROMs (`status`, `launcher`, `lock`): their behavior; host contracts they consume live here.
 * `notifications.md`, `context.md`, `file_formats.md`, `fonts.md`, `hig.md`, `comms.md`, `system-apps.md` — domain specifications.
 * The **conformance corpus** (§10, `proposals.md` P5.4) — the executable definition of conformance.
-* RRCP `SPEC.md` — the spool wire protocol (github.com/bergie/rrcp, CC0; referenced throughout as "RRCP SPEC.md"). It is an external document pinned by the vendored engine (`vendor/rrcp`); its §10.3 profile registry does not yet include the Content Sync profile — the retention-class vocabulary is owned by `reader.md` §2 / `comms.md` until that profile document lands.
+* RRCP `SPEC.md` — the spool wire protocol (github.com/bergie/rrcp, CC0; referenced throughout as "RRCP SPEC.md"). It is an external document pinned by the vendored engine (`vendor/rrcp`); its §2.3 carries the retention classes, and its §10.3 registry carries the Mail (`mail-*`, `profiles/mail.md`) and Content Sync (`content-*`, `profiles/content-sync.md`) profiles as **Draft** — documented, awaiting first reference implementations.
 
 ## 12. Decisions and assumptions
 

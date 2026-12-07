@@ -50,7 +50,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 * **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
 * **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
 * **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local host-graph watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
-* **Proactive gateway, reactive device (Content Sync):** all external internet polling — feed polls, article fetches, Wayback fallbacks, weather/tide refreshes — happens **proactively on the content gateway** (the shore node, boat Pi, or a host-side background daemon when this device is its own gateway), per the Content Sync profile (§2 here; the RRCP profile document is pending registry registration): the gateway lands every result in its canonical content store (`/sys/spool/content/`) *before* any device asks, so a device's sync is a spool fetch at link speed, never a live HTTP session. ROMs are strictly passive — they read the materialized views below and enqueue *requests* (`spool/out/fetch/`, §9.1) that gateways fulfill asynchronously; they never perform network I/O themselves.
+* **Proactive gateway, reactive device (RRCP Content Sync profile):** all external internet polling — feed polls, article fetches, Wayback fallbacks, weather/tide refreshes — happens **proactively on the content gateway** (the shore node, boat Pi, or a host-side background daemon when this device is its own gateway), per the RRCP Content Sync profile ([`profiles/content-sync.md`](https://github.com/bergie/rrcp) §1): the gateway lands every result in its canonical content store (`/sys/spool/content/`) *before* any device asks, so a device's sync is a spool fetch at link speed, never a live HTTP session. ROMs are strictly passive — they read the materialized views below and enqueue *requests* (`spool/out/fetch/`, §9.1) that gateways fulfill asynchronously; they never perform network I/O themselves.
 * **Standalone-first** (`app.md` §7.5): with no host present, the reader and all index ROMs work fully over working-directory files — reading, triage, highlights, and linking; only fetching and remote archives degrade, visibly (`[ QUEUED: NO SPOOLER ]`).
 
 ## 2. Storage Layout & Retention Classes
@@ -102,7 +102,7 @@ sys/
 
 ### Retention classes: the gateway store & device projections (`100K` / RRCP Content Sync profile)
 
-Every externally-fetched object in the reader bundle is classified by the Content Sync retention classes — defined in this document (§2) and `comms.md`, and delivered as RRCP profile-defined `args` under the RRCP §10 opacity model. The Content Sync profile document (`profiles/content-sync.md`) is **pending registration** in the RRCP profile registry (§10.3 lists it as neither shipped nor proposed); this document's class vocabulary is the source until it lands — the classes keep devices offline-or-off for days from accumulating stale backlogs:
+Every externally-fetched object in the reader bundle is classified by the RRCP Content Sync profile's retention classes ([`profiles/content-sync.md`](https://github.com/bergie/rrcp) §2, [RRCP](https://github.com/bergie/rrcp) `SPEC.md` §2.3) — the classes keep devices offline-or-off for days from accumulating stale backlogs:
 
 | Class | Reader-bundle objects | Gateway-side canonical store | Sync after downtime |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Garbage collection runs event-driven inside the ingest pipeline immediately afte
 
 Whenever GC deletes a file, it compacts `var/cache/url.tsv` in a single sequential pass, pruning rows whose target path no longer exists (while preserving `TOMBSTONE:` rows for 90 days).
 
-**Pooled-article GC (refcounted):** article bodies fetched from multiple feeds or reappearing across multi-day feed windows are stored once in the gateway's content-addressed pool (`/sys/spool/content/web/<url_hash>/`, §3.1 of the profile) and referenced by every index row that points at the canonical URL. The device's host graph keeps per-object refcounts from the `refs=` manifests of every `content-sync` batch (§9.5); a pooled article unreferenced by any active feed index and unpinned (user bookmarks — `content-pin` in the profile) is pruned from both gateway and device after the profile's grace window. Starred items (`:2,FS`, above) pin their articles exactly like a user bookmark, so a starred story never evaporates mid-read.
+**Pooled-article GC (refcounted):** article bodies fetched from multiple feeds or reappearing across multi-day feed windows are stored once in the gateway's content-addressed pool (`/sys/spool/content/web/<url_hash>/`, §3.1 of the profile) and referenced by every index row that points at the canonical URL. The device's host graph keeps per-object refcounts from the `refs=` manifests of every `content-sync` batch (profile §4.1); a pooled article unreferenced by any active feed index and unpinned (user bookmarks — `content-pin` in the profile, §4.4) is pruned from both gateway and device after the profile's grace window. Starred items (`:2,FS`, above) pin their articles exactly like a user bookmark, so a starred story never evaporates mid-read.
 
 ## 3. Provenance Headers & Subscription Lists
 
@@ -418,7 +418,7 @@ Otherwise the page **passes**:
 
 ### 9.1 Spool job schema (`spool/out/fetch/<seq>.msg`)
 
-Fetch jobs are **requests, not fetches**: the ROM never opens a connection — it enqueues a job describing *what* to retrieve, and the content gateway (the user's shore node, boat Pi, or the local host-side daemon) fulfills it asynchronously through the Content Sync profile's `content-fetch` verb (§9.1 here; the RRCP profile document is pending registry registration). The result syncs back through ordinary `content-sync` delivery like every other gateway-fetched article. The exception is the reactive, not the rule: scheduled feed polls, weather, and hazard fetches all run proactively gateway-side.
+Fetch jobs are **requests, not fetches**: the ROM never opens a connection — it enqueues a job describing *what* to retrieve, and the content gateway (the user's shore node, boat Pi, or the local host-side daemon) fulfills it asynchronously through the RRCP Content Sync profile's `content-fetch` verb ([`profiles/content-sync.md`](https://github.com/bergie/rrcp) §4.3). The result syncs back through ordinary `content-sync` delivery like every other gateway-fetched article. The exception is the reactive, not the rule: scheduled feed polls, weather, and hazard fetches all run proactively gateway-side.
 
 Jobs follow the standard spool message format (`utility.md` §7.6, `components.md` §4): eight-digit sequence filename, `key: value` headers, blank line, flat body, final `--end--`, under 2048 bytes:
 
@@ -488,7 +488,7 @@ Checked in order; first match wins:
 
 ### 9.5 Content Sync lifecycle over RRCP: revisions, refcounts & grades
 
-Delivery of fetched content to devices is the Content Sync profile's job (§2 here; the RRCP profile document is pending registry registration) — never a bespoke reader mechanism. The mapping onto this bundle's working root:
+Delivery of fetched content to devices is the RRCP Content Sync profile's job ([`profiles/content-sync.md`](https://github.com/bergie/rrcp), §4.1) — never a bespoke reader mechanism. The mapping onto this bundle's working root:
 
 | Profile record | Class | Device-side materialization | Grade |
 |---|---|---|---|
