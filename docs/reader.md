@@ -326,7 +326,7 @@ When the user activates `[label](target)` or `![alt](target)`:
     * prio 8 (PENDING): toast `Already queued for fetch`.
     * prio 9 (TOMBSTONE:`<reason>`): prompt `Dead link (<reason>). [Enter] Retry anyway [Esc] Cancel`.
   * If not in `url.tsv`, check `sys/url/prefixes.tsv` (e.g. mounted ZIM); if matched and `File/stat` succeeds, open the virtual `.md` path.
-  * Otherwise display the bottom prompt bar: `Not downloaded. [Enter] Queue Fetch [Esc] Cancel` → pressing Enter writes a fetch job (§9.1), inserts `<url_hash>⇥8⇥PENDING:<url_hash>` into `url.tsv`, and toasts `Queued via spool`. With no spooler present (`spool/ctl` absent), the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (`app.md` §7.5, `utility.md` §7.6).
+  * Otherwise display the bottom prompt bar: `Not downloaded. [Enter] Queue Fetch [Esc] Cancel` → pressing Enter writes a fetch job (§9.1), inserts `<url_hash>⇥8⇥PENDING:<url_hash>` into `url.tsv`, and toasts `Queued via spool` — the view stays on the current page, reading state untouched (§5.10). With no spooler present (`spool/ctl` absent), the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (`app.md` §7.5, `utility.md` §7.6).
 * **Image placeholder (`![alt](target)`):**
   * Compute `<img_hash>` from the resolved local path or normalized URL.
   * Check `var/cache/img/<img_hash>.pbm` (or `sys/zim/.../I/...`, `sys/book/...`):
@@ -343,6 +343,24 @@ When the user activates `[label](target)` or `![alt](target)`:
 * **Input:** the console decoder (`edit` §9.3) emits the same Controller-shaped events, so the §5.4 key model is shared unchanged — `Space`/`b`, `Tab` link focus, `Enter` activation, `l`, `i`, `h`, `[`/`]`, `Esc`, `q`/`Backspace`. The rocker and tap targets have no console equivalent; their actions stay keyboard-reachable.
 * **Pager contract:** invoked as `uxncli reader.rom <path> [+N|pN]` (§10), the reader behaves like `less`: `q` exits, the page keys page. Exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — `#80` (status 0) after a normal `q`, `#01` (status 1) when the document failed to load — making it composable in scripts. Piped stdin follows the `$VISUAL` pattern: hosts materialize the stream into a temp file and pass its path as host data; temporary-file sessions skip progress persistence — paths under `/tmp/`, `/var/tmp/`, or `/dev/shm/` never write `var/cache/pos/` (§5.3), so paging `git log` output leaves no reading-progress residue.
 * **Context degradation:** without a host graph there is no plumb daemon; transitions that would launch another ROM (§5.8 link resolution, §5.5 softkeys) degrade per `app.md` §7.5 — Edit/Clip/Save render as a one-line toast (`EDIT: NO HOST`) instead of failing silently. Links that resolve inside the working root (cached URLs, relative notes, ZIM/article pages) remain fully functional, since they are `File`-device operations.
+
+### 5.10 Deferred fetch UX: spool-and-stay, completion prompt
+
+Plumbing a resource to read — an in-page link, an index-ROM selection, the editor's `gf` (§7), an OS share, a notification action — meets one of three cases, and only the first changes the view:
+
+* **Local hit → open right away.** The target resolves in `url.tsv` (prio 1–4), a prefix mount (`sys/url/prefixes.tsv`), or the working directory: the reader opens it immediately at the requested cursor/anchor, wherever the request came from. Local availability is always checked before anything queues.
+* **Already queued → confirm in place.** The `<url_hash>` is prio 8 (PENDING): toast `Already queued for fetch` (§5.8) and change nothing else.
+* **Miss → queue and stay put.** Fetch-and-convert latency spans seconds (fast direct fetch, §9.3 Stage 1) to days (custody across mesh bearers, `NEEDS_BROWSER` escalation waiting for a browser-equipped host, §9.2) — so an open request for a non-local target must never strand the user mid-transition. The reader enqueues (through the §5.8 consent prompt when the activation happened inside the reader; automatically when the request was plumbed in) and then keeps the user exactly where they were:
+  * *In-reader activation, or a wake-delivered open request (`app.md` §7.6) with a document open:* toast `Queued via spool` and stop — the current page, page-history ring, highlight mode, and reading position are untouched; the queued document is reached later through the completion prompt below or the collection index.
+  * *Cold-boot request (no document open):* the reader enqueues, then immediately plumbs back `to: <return>` carrying the ROM-declared `queued:` key (§10) — it never renders an empty document view; without a `return:` key it plumbs `to: launcher`. The receiving ROM renders the standard `[ QUEUED VIA SPOOL ]` toast and continues in its own restored state; handlers that do not know the key ignore it (`app.md` §7.6).
+  * With no spooler the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (§5.8); a console session (§5.9) renders the same notices as one-line status text.
+* **Completion → prompt, never interrupt.** When a queued job resolves — seconds or days later — the content lands through the ordinary content-sync path (`read-later/new/`, `books/`, `var/cache/`, §9.5) and the `url.tsv` PENDING row flips to its real target. The host graph then writes exactly one notification record (`notify/`, `notifications.md` §2) per resolved device-enqueued job: `level: info` with `action: to=reader path=<target>` on `DONE`; `level: warn` carrying the reason on `TOMBSTONE`. Gateway-proactive arrivals (feed polls, weather, pool revisions) never produce one — they surface as ordinary unread counts, per the notifications contract's silent-success rule. The notification is the offer, wherever the user is:
+  * *Reader in foreground:* the inline bottom prompt bar offers `Fetched: <title>. [Enter] Open now [Esc] Keep reading`. Enter opens the fetched document — the current position pushes onto the document stack so `Backspace` returns, images open their overlay, books their `index.md`; Esc dismisses byte-exact and the item simply waits unread in its collection. Multiple resolutions prompt oldest-first, one at a time.
+  * *Reader not foreground:* the notification itself is the offer — launcher badge row, status-strip count, lock bulletin (`notifications.md` §3); activating it executes the `action` deep link and the reader opens the document.
+  * *Device off during resolution:* the record syncs with its content-sync batch like any `notify/` file, so the prompt is waiting at next boot.
+  * Opening the fetched path by any route consumes matching completion notifications silently (matched on `path:`), so answering one offer never leaves a stale twin behind; dismissal consumes a tombstone record.
+
+The queue and its resolution are one state seen from three surfaces: a `read-later.rom` `[Queued]` badge row (§6), a PENDING `✓` link cue (§5.2), and the completion prompt above.
 
 ## 6. Collection Index ROMs (~3–6 KB each)
 
@@ -443,7 +461,7 @@ Supported `kind` values: `article` (HTML/PDF/Gemini → `read-later/new/`), `boo
 * **Origin enqueue (`state: NEW`):** T-Deck Max writes the fetch job and hands the bundle to the RRCP stack.
 * **Relay / boat node acceptance (`CUSTODY_ACCEPTED`):** when the boat Linux node (or relay) verifies the bundle over Reticulum, it emits RRCP CUSTODY_ACCEPTED. The T-Deck Max clears its active radio retransmission queue while keeping `PENDING:<url_hash>` in `url.tsv`.
 * **Escalation (`state: NEEDS_BROWSER`):** if the boat node's automated worker hits a bot challenge or paywall, it updates `state: NEEDS_BROWSER` and holds custody until a browser-equipped host (MacBook Air or Galaxy-class phone running the reticulum-js WebExtension) accepts custody of the NEEDS_BROWSER job — over any bearer, including a sneakernet stick from the T-Deck's media slot to a broadband laptop (`utility.md` §7.6).
-* **Terminal resolution (`DONE` or `TOMBSTONE`):** custody is released only when the resolved Maildir Markdown bundle, `books/` file, or signed tombstone bundle is accepted back toward `origin_node`. If TTL expires before resolution, RRCP TTL_EXPIRED transitions `PENDING:<url_hash>` to `TOMBSTONE:ttl-expired`.
+* **Terminal resolution (`DONE` or `TOMBSTONE`):** custody is released only when the resolved Maildir Markdown bundle, `books/` file, or signed tombstone bundle is accepted back toward `origin_node`. Resolution of a device-enqueued job also emits the one-time completion notification of §5.10 (host-written `notify/` record; `info` on `DONE`, `warn` with the reason on `TOMBSTONE`) — gateway-proactive arrivals never do. If TTL expires before resolution, RRCP TTL_EXPIRED transitions `PENDING:<url_hash>` to `TOMBSTONE:ttl-expired`.
 
 ### 9.3 Escalating web-to-md fetch pipeline
 
@@ -514,6 +532,7 @@ All inter-ROM transitions use the platform deep-link contract (`app.md` §7.6, `
 | `anchor` | Heading slug to jump to after open (overrides `cursor` when both present) | `anchor: cooling-loop` |
 | `mode` | Context override for the softkey bar (§5.5); defaults to path-prefix inference | `mode: rss` |
 | `return` | Slug to plumb back to on `q`/exit (ROM-declared key) | `return: read-later` |
+| `queued` | ROM-declared key the reader puts on its return plumb after enqueueing a non-local target instead of opening it (§5.10): the `<url_hash>` of the new PENDING row; receiving ROMs toast `[ QUEUED VIA SPOOL ]`, others ignore it (`app.md` §7.6) | `queued: 19b4e02a77c1d804` |
 
 Equivalently on the command line (bare Varvara, no host needed): `uxnemu reader.rom notes/clippings/yanmar-cooling.md +1037`, `uxnemu reader.rom books/odyssey.txt p3`, `uxnemu edit.rom notes/highlights.md cursor=end`.
 
