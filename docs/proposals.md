@@ -59,6 +59,8 @@ Optional `Key: Value` metadata lines a ROM may embed in its metadata block:
 * `Capabilities: <dacar-scopes>` — declares required `sys/` services and spool permissions (e.g., `Capabilities: radio:cell,spool:sms`).
 * A future revision may also add a machine-readable `License:` field.
 
+Extended by P26: verb-scoped `View:`/`Edit:` declaration lines and OS ingress normalization.
+
 ## P3 — `proto=kosync` (KOReader Sync authentication)
 
 *Owning specification: `factotum-like.md` §4 (protocol modules & algorithm registry). Status: draft, unimplemented — **DO NOT BUILD AGAINST IT.***
@@ -189,6 +191,8 @@ The design keeps one mechanism: every dispatch is still a plumb, and the fallbac
 * **No gatekeeping, no auto-exec.** This is a user-visible convenience over the same no-sideloading stance as the rest of the platform: the chooser never runs anything automatically, upstream ROMs with no `Handles:` hint still appear as *Open raw* (`exec` with the path as argv, `app.md` §7.6), and the feature is pure host-side routing — no ROM-visible contract changes beyond messages that previously died in the log line now surviving to a decision the user makes.
 
 What this deliberately does *not* do: no MIME-sniffing, no default-application registry (a `Handles:` overlap is simply shown in list order), no background resumption of pending dispatches beyond the existing notification — the user's chooser click is the only executor.
+
+Extended by P26: verb scoping (`View:`/`Edit:` replacing the flat `Handles:` relation), the pinned kind grammar this entry leaves open, and OS share/drag ingress routed through the same pending-dispatch lane.
 
 ## P8 — Derived binding labels in the menu bar & hint bar
 
@@ -479,3 +483,46 @@ Motivation: the storage half of the book question is already settled and worth s
 **ZIM stays host-side, explicitly.** Zstd/XZ cluster decompression and native-index queries are far beyond a bounded Tal budget; ZIM remains a host adapter and stays `.zim` on disk. The storage rationale — share as-is, outlive the platform — applies to it unchanged; only its consumption stays host-side.
 
 Scope guard: no format changes on disk (`books/` stays `.epub` as the canonical copy, Markdown remains cache); no new device contract — the experiment is pure ROM + File device, portable across every host by construction; no ZIM in-ROM ambitions; no second rendering format; no specification change until the graduation criteria pass — until then this entry is an experiment and §8 remains normative.
+
+## P26 — Verb-scoped dispatch: every entry point is a plumb (`View` / `Edit` / `Attach`)
+
+*Owning specifications: `launcher.md` §2.8 (`sys/plumb` & the `open` request), `app.md` §7.6 (deep links & argv), `comms.md` §6.1 (routing table), `hig.md` §8.1 (manifest vocabulary), `file_formats.md` §2 (filenames), with proposals.md P2 (`Plumb:` hints), P7 (`Open As …`), and P12 (OS capture targets) as dependencies. Status: proposed, unimplemented — nothing depends on this text yet.*
+
+Motivation: the dispatch machinery has all the pieces but no unifying rule. P7 gives a content-kind fallback lane for unresolvable plumbs; P12 wires OS capture targets but hard-codes the destination (`to: reader`); the routing table (`comms.md` §6.1) smuggles intent into prose ("Markdown *with edit intent*"). Three shapes of app capability don't fit one flat `Handles:` relation: **view** is kind-specialized (many narrow ROMs — reader for `.md`/`.epub`/`.zim`, an image viewer for `.pbm`/`.svg`, an audio player for `.mp3`); **edit** is class-broad (`edit.rom` claims *any* plain text, so its claim is a class, not a list); **attach** is destination-free (mail and chat accept pretty much any file, because the destination is whichever ROM is composing). The rule this proposal pins: **the verb is part of dispatch**, and every entry point — ROM plumb, `volvelle://` URI, drag-and-drop, system share, argv — normalizes to the same plumb-shaped message, resolved by the same host-side machinery, exiting as the target's `open` file.
+
+**One normalization rule.** Every entry point produces one message shape; resolution (slug pass, then P7's pending-dispatch lane) is identical regardless of origin:
+
+* **ROM `sys/plumb` write** — already the form.
+* **`volvelle://` URI** — percent-decoded into the same keys. Today only `volvelle://<slug>/open?…` is defined (target pre-resolved); the target-less form `volvelle://open?path=…&verb=edit` becomes legal and flows through the same resolution ladder as a dropped file.
+* **argv (bare Varvara)** — Console type `0x2` delivers the same key grammar (`app.md` §7.6); a ROM that handles the `open` contract handles argv for free. The degrade ladder for any ROM is argv → `open` file → plumb.
+* **Drag-and-drop / system share / open-with** — the only entry points that carry *bytes* rather than a path: the host materializes the file into the landing directory first, then emits a `path:`-only message (below). No ROM ever sees a host URI or a temp path.
+* **Message keys:** `verb: view|edit|attach` (absent = `view`), `path:` (relative), `to:` (optional — absent means unresolved), `origin: host|volvelle|external`. The verb is a dispatch-side key, distinct from `mode:` (the target-defined context hint, unchanged).
+
+**Verb-scoped declaration lines** (P2's hint pattern, adopted into the metadata-block budget of `hig.md` §8.1; P7's `Handles:` line becomes the `view` verb):
+
+* `View: md,epub,zim,audio/mpeg` — kinds the ROM renders read-only; this is P7's chooser vocabulary.
+* `Edit: text` — kinds the ROM opens writable. Class claims are the point: `edit.rom` declares `text` once instead of enumerating extensions forever, and binary-kind ROMs declare nothing.
+* No `Attach:` line exists — the attach verb's handler is always the requesting ROM's own compose surface, so there is nothing to declare and nothing to choose.
+* **Kind grammar (pinning the question P7 leaves open):** comma-separated list; each item is an extension (`md`), a MIME type with wildcards (`text/*`), a bare top-level class (`text` ≡ `text/*`), or `*`. Chooser rows sort by first match in declaration order; kinds come from the filename extension plus whatever MIME the delivering OS declared — never from content sniffing.
+
+**Resolution ladder per verb** (all host-side; `to:`-absent messages queue as P7 pending dispatches and the chooser resolves them):
+
+* **view** — `View:` matches → the P7 chooser → *Open raw* as the floor. The default verb of a file tap.
+* **edit** — a class claimant (`text`) → direct dispatch, no chooser; no claimant (binary kind) → degrade to `view` rather than dead-end.
+* **attach** — never dispatches: the requesting ROM's compose flow opens the file picker, and the chosen file follows `comms.md`'s attachment conventions (`X-Volvelle-Attachments`, `media/` staging, >16 KB into `W`-grade custody bundles) — bulk policy, not handler capability, governs it.
+
+**Verb defaults per surface.** A file tap in any list view is `view`; the long-press context menu (the launcher's existing menu, `launcher.md` §4) gains `Edit` / `Open As…` / `Attach…` rows emitting the corresponding verb; compose views emit `verb: attach` straight into their own attachment staging and never see the chooser; the P7 chooser header renders the pending message's verb alongside the content kind.
+
+**Ingress landing: `files/inbox/`.** Foreign bytes need a path before any verb can apply. The host writes them to a new top-level `files/` domain — `files/inbox/`, the "belongs to no domain yet" triage dir, following the existing per-domain inbox pattern (`cal/inbox/`, `read-later/new/`): basenames sanitized per `file_formats.md` §2 (lowercase ASCII; collisions resolved with `-2` suffixes), extension preserved for kind matching, `origin: external` recorded on the landing message. The arrival is acknowledged through the existing notification surface (P12's acknowledgment pattern — never silent). Triage is then ordinary file work: the chooser's Acme-editable `path:` renames the file out of `files/inbox/` into a domain (`notes/`, `books/`) by ordinary move; P12's reader captures become one resolver outcome (`to: reader`) of the same ladder instead of a hard-coded destination, keeping its heavy-transcode split (`spool/out/doc-convert/`) unchanged.
+
+**Per-platform wiring** (each `platform_*.md` gains an ingress section; the platform owns the OS plumbing, the contract stays identical):
+
+* **macOS:** extend `CFBundleDocumentTypes` beyond the `org.volvelle.uxn-rom` UTI with the content kinds the installed set claims, plus drag destinations on the host window; both land through `application:openFiles:` → normalized message.
+* **Linux/Flatpak:** extend the shell `.desktop` `MimeType=` line the same way; Document Portal paths from file-manager opens normalize before dispatch.
+* **Android:** `ACTION_SEND`/`ACTION_VIEW` intent filters with MIME groups on the shell app (P12's surface, now shared with generic dispatch).
+* **Web/PWA:** drop zone on the shell page plus the P12 Web Share Target declaration.
+* The externally advertised kind set is the union of installed ROMs' `View:`/`Edit:` claims, reconciled idempotently exactly like the DynamicLauncher set (`platform_flatpack.md` §4): install a player ROM and the host starts advertising `audio/mpeg`; remove it and the advertisement retracts on next reconciliation.
+
+**Policy & provenance.** `origin: external` lets `policy.ndb` rules and the Factotum provenance layer treat OS arrivals differently from in-system handoffs without changing dispatch. The install/open split is preserved: a dropped `.rom` hits the P7 `*.rom` floor (install remains the host moving it into `sys/app/<slug>/`), and bundle tars follow the P15 envelope path.
+
+Scope guard: no MIME sniffing (kind is extension plus what the OS declared, P12's rule); no default-application registry (overlaps list in declaration order, the chooser click is the only executor — P7's stance unchanged); no new plumb transport or wire format (same `sys/plumb` file, two new optional keys); no background execution (pending dispatches are consumed only by user action); no chooser in the attach path; argv grammar unchanged; no new notification class (ingress acknowledges through the existing surface).
