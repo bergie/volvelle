@@ -77,7 +77,7 @@ ROMs must never hardcode absolute pixel coordinates for layout. Instead, ROMs qu
 | **Regular** | everything between Compact and Large | falls out of the two conditions above | scales with the viewport | Single-pane stack navigation; optional bottom softkey bar once touch is detected. |
 | **Large (Laptop / Desktop)** | Laptop / Desktop PWA or `uxnemu` | `width ≥ 800 and height ≥ 600` px | `≥ 100 × 37` cells | Master-detail split pane (`List` left, `Detail/Editor` right). Foreground ROM gets `H − 16` pixels when the `status.rom` strip is shown. |
 
-These conditions are the **normative tier definitions** for the whole doc set (`app.md` §3.4 links here rather than restating them) — t-shirt sizes, Compact / Regular / Large, with the portrait row being Regular-tier reference hardware rather than a fourth tier. A `uxncli` terminal session is **not** a viewport tier: it is a separate Console front-end (`app.md` §7.8), whose monochrome rendering inherits the two-tone discipline (§3) directly.
+These conditions are the **normative tier definitions** for the whole doc set (`app.md` §3.4 links here rather than restating them) — t-shirt sizes, Compact / Regular / Large, with the portrait row being Regular-tier reference hardware rather than a fourth tier. Tier evaluation is a total partition evaluated in this precedence: **Large** when `width >= 800 && height >= 600`; else **Compact** when `width <= 400 && height <= 320`; else **Regular** — so `800×480` is Regular and `900×1000` is Large. A `uxncli` terminal session is **not** a viewport tier: it is a separate Console front-end (`app.md` §7.8), whose monochrome rendering inherits the two-tone discipline (§3) directly.
 
 ### 2.2 Chrome Discipline & E-Ink Refresh Hygiene
 

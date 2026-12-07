@@ -11,7 +11,7 @@ A **Volvelle host** is a runtime that can boot a Uxn/Varvara ROM and provide, al
 
 Conformance is behavioral, not structural, and is tiered:
 
-* **Required core.** A conforming Volvelle host MUST implement §1 (the VM contract) and §2 (the storage contract) completely.
+* **Required core.** A conforming Volvelle host MUST implement §1 (the VM contract) and §2 (the storage contract) completely — **except the clauses marked as extensions in those sections** (E1 console transport, E3 fixed screen, E6 chrome within §1; E4 `factotum/`, E5 `sys/` tree within §2). §6.1's launch modes are core; within §6.3 the argv transport is core and the `open`-file/plumb transports ride E5.
 * **Optional services.** Every service beyond the core — the Factotum VFS (§3), the host-graph runtime (§4), the transports (§5), the chrome and power lifecycle (§7), and the host services (§8) — is an **extension** listed in the registry (§1.5). A host MAY omit any extension; a ROM MUST NOT depend on any extension for correctness. When an extension is absent, the ROM degrades along the ladder in `app.md` §7.5 (features visibly unavailable — badges, disabled verbs, `[ STANDALONE ]` — never broken, hung, or fake success). Where a host *does* implement an extension, it MUST conform to that section in full — a half-implemented service is a non-conformance.
 * **Independent implementations.** Host implementations are expected to be developed against this specification, not forked from the reference repository. Nothing here requires sharing code, structure, or language with any existing host.
 * **The conformance corpus is the executable definition** (§10): every normative clause maps to at least one corpus ROM, and passing the corpus is the definition of a conforming host. Where this document and the corpus disagree, this document is wrong and gets fixed; both move together.
@@ -25,7 +25,7 @@ Conformance is behavioral, not structural, and is tiered:
 
 ### 0.2 Kelvin versioning
 
-Specifications, the platform component set, and utility bundles use Kelvin versioning: integer degrees counting down toward `0K` (frozen forever). The ladder is Varvara `80K` < the Volvelle specifications and platform — which ship together as one layer, stamped at first release (in flux at `100K` until then) and cooling together — < utility bundles (starting at `128K`). A supporting component is always strictly cooler than anything it supports. Every line this layer carries at its stamped degree is a line all conforming hosts must match forever; the same razor that governs the contracts governs this document: a clause a host cannot implement identically across platforms is wrong, and its complexity belongs on the encoding side (`utility.md` §5, constraint 16).
+Specifications, the platform component set, and utility bundles use Kelvin versioning: integer degrees counting down toward `0K` (frozen forever). The ladder is Varvara `80K` < the Volvelle specifications and platform, which ship together as one layer and cool together — < utility bundles (starting at `128K`). A supporting component is always strictly cooler than anything it supports. Once the layer's degree is stamped, every line it carries is a line all conforming hosts must match forever; the same razor that governs the contracts governs this document: a clause a host cannot implement identically across platforms is wrong, and its complexity belongs on the encoding side (`utility.md` §5, constraint 16).
 
 ### 0.3 Glossary
 
@@ -88,16 +88,16 @@ The host normalizes platform input before delivering Varvara `Controller` (`0x80
 
 The Console device (`0x10`–`0x1f`) carries three roles; the first two are stock Varvara, the third is a named Volvelle extension.
 
-* **stdio console.** Program output on `Console/write` (`0x18`, `0x19` error); stdin arrives via the Console vector with type byte `0x1`. Headless hosts leave `Screen/width`/`Screen/height` at `0` so ROMs select a Console front-end at reset (`app.md` §7.8); terminal dimensions and resize are delivered through the Console resize vector when the platform has a terminal.
-* **argv.** Command-line arguments arrive via the Console vector, type byte `0x2`, one newline-terminated argument per delivery, ending with a final type `0x2` EOA marker. Positional grammar: first argument is a `path`, `+<N>` a cursor offset, `+<L>:<C>` a line/column pair, `p<N>` a page, `key=value` ROM-declared keys (`app.md` §7.6).
+* **stdio console.** Program output on `Console/write` (`0x18`, `0x19` error); stdin arrives via the Console vector with type byte `0x1`. The canonical Console pads `0x13`–`0x16` are Volvelle's extension register space: `0x13`/`0x14` carry the terminal column/row counts on resize delivery, `0x15`/`0x16` carry the transport link state and code (below). The `addr`/`mode`/`exec` ports (`0x1c`/`0x1e`/`0x1f`) are canonical Varvara ports — upstream gives them process-spawning semantics; Volvelle keeps the port interface and fulfills the request itself (a request, not a process — `app.md` §7.3). Headless hosts leave `Screen/width`/`Screen/height` at `0` so ROMs select a Console front-end at reset (`app.md` §7.8); terminal dimensions and resize are delivered through the Console resize vector when the platform has a terminal.
+* **argv.** Command-line arguments arrive via the Console vector in canonical form: each argument byte arrives with type `0x2`; arguments are separated by a line-feed spacer byte with type `0x3`; the argument stream ends with a final line-feed byte with type `0x4`. Positional grammar: first argument is a `path`, `+<N>` a cursor offset, `+<L>:<C>` a line/column pair, `p<N>` a page, `key=value` ROM-declared keys (`app.md` §7.6).
 * **Transport fulfillment (extension E1, normative clause).** A Volvelle-controlled VM fulfills the Console transport request in-process — no shell in the path:
 
   1. The ROM writes a NUL-terminated request into RAM, points `Console/addr` (`0x1c/0x1d`) at it, latches `Console/mode` (`0x1e`) to `#03` (write + read) and writes any byte to `Console/exec` (`0x1f`) to connect; `mode #08` + `exec` closes (close MUST NOT reconnect).
-  2. The host parses the grammar itself and treats the first word as an allowlisted transport verb: `nc <host> <port>` byte-streams in `100K`; device-attachment verbs (serial, BLE) per platform. A malformed or unallowlisted request fails the exec: `0x15` (live/dead) reads `0x00` and `0x16` (code) reads `0xff`. A ROM-supplied string is NEVER passed to a shell or interpreted as anything but a transport request.
+  2. The host parses the grammar itself and treats the first word as an allowlisted transport verb: `nc <host> <port>` byte-streams in `100K`; device-attachment verbs (serial, BLE) per platform. A malformed or unallowlisted request fails the exec: `0x15` (live/dead) reads `0x00` and `0x16` (code) reads `0xff` — the code set is pinned in item 4. A ROM-supplied string is NEVER passed to a shell or interpreted as anything but a transport request.
   3. Send goes to `Console/out` (`0x18`); receive arrives via the Console vector from `Console/in` (`0x12`), with the vector-delivery type byte (`Console/type`, `0x17`) to be ignored by the ROM. Receive is non-blocking; hosts MAY batch internally (collect bytes, fire the vector once per byte within one host→VM crossing) to amortize crossing cost.
-  4. Status bytes: `0x15` link state — `0x01` live, `0x00` dead; `0x16` status code — `0x00` success, host-defined failure codes, `0xff` exec failure. Dead renders `[ OFFLINE ]` in the ROM. (The vector-delivery type byte at `0x17` and the link state at `0x15` are distinct registers; the ROM ignores `0x17` and polls `0x15`/`0x16`.)
+  4. Status bytes: `0x15` link state — `0x01` live, `0x00` dead; `0x16` status code — `0x00` success, host-defined failure codes, `0xfe` denied by policy (the capability gate did not grant this ROM), `0xff` malformed or unallowlisted request. Dead renders `[ OFFLINE ]` in the ROM. (The vector-delivery type byte at `0x17` and the link state at `0x15` are distinct registers; the ROM ignores `0x17` and polls `0x15`/`0x16`.)
   5. Transport resolution is a platform choice (`platform_*.md`): any byte-stream the host can offer — sockets, WebSocket bridges, serial/radio drivers — provided the request grammar, mode semantics, status bytes, and 8-bit-clean fidelity are identical.
-  6. *Availability is policy-gated like every other capability:* a host grants transport verbs per ROM provenance (`utility.md` §7.10). Untrusted ROMs get no transport verbs — their exec attempts fail with the standard unavailable status (§2.7).
+  6. *Availability is policy-gated like every other capability:* a host grants transport verbs per ROM provenance (`utility.md` §7.10). Untrusted ROMs get no transport verbs — their exec attempts fail with `0x15` = `0x00` and `0x16` = `0xfe`, so a ROM can distinguish denial from a malformed request.
   7. *Degradation:* a host without the extension delivers a plain stdio console and the ROM runs standalone/spool-only.
 
 ### 1.5 Host extensions registry
@@ -150,12 +150,12 @@ Both File devices (`0xa0`, `0xb0`) implement identical semantics over the ROM's 
 
 * Each ROM runs with its own working directory; the host implements it as a **prefix-scoped view** over a shared host tree (reference layout: `apps/<id>/` for utility working roots, `sys/` for the system tree; the physical location is a platform detail never visible to ROM code).
 * **Mount policy.** System chrome ROMs mount the full shared tree **except the keyring** (§3: keyring paths are host-internal and excluded from every mount, including chrome's). Foreground utility ROMs receive their own working directory plus a **policy-gated view** of `sys/`: at minimum the writable control files their policy grants (`sys/plumb`, `sys/ctl` subsets), and the service files their provenance grants (`sys/factotum` when Factotum is granted, `sys/context/` views per capability, `sys/ui/`, `sys/fs/`). Unresolvable requests through the sandbox fail honestly (§2.1 missing semantics).
-* **Host-owned entries inside the working directory** are read-only to the ROM's File device, enforced per §2.1: `graphs/` (the bundle's host graph, pinned at install — a ROM MUST NOT be able to rewrite its own graph), and `.kv/` (graph `storage/*` state, `components.md` §7). A ROM attempting to write them fails; the host MAY additionally omit them from listings.
+* **Host-owned entries inside the working directory** are read-only to the ROM's File device, enforced per §2.1: `graphs/` (the bundle's host graph, pinned at install — a ROM MUST NOT be able to rewrite its own graph), and `.kv/` (graph `storage/*` state, `components.md` §7). A ROM attempting to write them fails; the host MAY additionally omit them from listings. Neither holds secrets — `utility.md` §5 constraint 13 keeps secrets out of working directories entirely — which is what makes read-only visibility safe.
 * The mounted `sys/` is the *shared* tree's view, not a private copy: host state files are the same files across ROMs (control files consumed by the host's poller), while per-ROM synthesized state (context views) is session-scoped and removed at teardown (§8.2).
 
 ### 2.3 The system tree (`sys/`)
 
-All files are UTF-8 lines in the system-tree grammar: `key:value` — the key, a colon, and the value with **no space** after the colon; one `key:value` per line, blank-line separated records where noted. The corpus asserts this grammar; documents showing spaced examples are cosmetic. ROMs write only the documented writable control files; everything else is read-only to them (enforced per §2.1).
+All files are UTF-8 lines in one of two grammars: scalar `key:value` lines — key, colon, value, **no space** after the colon in host-written files — and `key=value` attribute records (ndb-style; used by `sys/rns/state` interface lines and `sys/radio/ctl`). Host-written files use exactly the forms in the table below; hosts parsing ROM-written control files MUST tolerate optional whitespace after `:` or `=`. Message-shaped files (`sys/plumb`, the `open` request) carry `key:value` headers, one blank line, and an optional free-form body. The corpus asserts the host-written grammar byte-exactly. ROMs write only the documented writable control files; everything else is read-only to them (enforced per §2.1).
 
 | File | Access | Contents |
 |---|---|---|
@@ -186,11 +186,11 @@ All files are UTF-8 lines in the system-tree grammar: `key:value` — the key, a
 
 **Announce stamping honesty.** Where the host's Reticulum stack enforces announce proof-of-reach stamps, an announce is withheld until the destination's stamp is mined — independent of radio state. `announce:stamping` is a cryptographic ledger, not a connectivity fault; interfaces may all read `up` while the node cannot announce. Hosts keep the mined stamp store across restarts so the stamping window stays the exception after a fresh flash. (Upstream Reticulum protocol versions are background, not frozen by this layer: the host follows the RNS stack it embeds, and the ROM-visible file grammar above is the frozen surface.)
 
-**Control files: message atomicity.** A control-file message (`sys/plumb`, `sys/fs/mv`, `sys/ctl`, `sys/clock/ctl`, `sys/radio/ctl`, `sys/buzz`) is delivered as **one File `write` DEO2**: the host treats each write operation as one complete message. Hosts MUST consume control files only between VM events (never mid-message): the poller reads a file only when no ROM write is in flight against it, and processes what it read atomically. A second write to an unconsumed control file appends and remains part of the pending message. Consumers of message directories (`spool/out/`) likewise require complete files: a `spool/` message is created by a single write DEO2 (create + full content in one operation); a file that fails the §2.5 completeness validation (truncated, no `--end--`) is rejected and deleted, never retried.
+**Control files: message atomicity.** A control-file message (`sys/plumb`, `sys/fs/mv`, `sys/ctl`, `sys/clock/ctl`, `sys/radio/ctl`, `sys/buzz`) is the content of **one File `write` DEO2**. Hosts MUST consume control files only between VM events (never mid-message): the poller reads a file only when no ROM write is in flight against it, and processes what it read atomically. Because a fresh name write followed by `write` truncates (§2.1), a second unconsumed write **replaces** the pending message — ROMs MUST NOT rely on multi-write concatenation, and a message split across two writes with a fresh open between them is two messages whose later one wins. Consumers of message directories (`spool/out/`) likewise require complete files: a `spool/` message is created by a single write DEO2 (create + full content in one operation); a file that fails the completeness validation of `utility.md` §7.6 (over the byte limit, truncated body, missing `--end--`) is rejected and deleted, never retried.
 
 **Consumption.** Writable control files are consumed by the host's poller: read then unlinked. Consumption is unconditional once actual content is observed; an empty file (a pre-created mount placeholder, or a ROM's open-before-write race) is not a message and MUST survive. Hosts MUST NOT leave a message pending across a poll after its content landed.
 
-**Passphrase handling.** `unlock <passphrase>` travels through a control file because that is the File device's only channel; hosts MUST consume it immediately and MUST NOT persist, log, or journal the passphrase (on wear-leveled media deletion is best-effort: hosts SHOULD keep the unlock path on storage without wear journaling where the platform allows, and treat flash remanence as a known platform limitation recorded in `platform_*.md`).
+**Passphrase handling.** `unlock <passphrase>` travels through a control file because that is the File device's only channel. Hosts MUST consume it immediately, MUST NOT persist, log, or journal it, and SHOULD serve the `sys/` control files from RAM-backed storage — never journaled to flash — wherever the platform allows, so a consumed file's bytes never reach wear-leveled media; where a platform cannot avoid flash residency, that limitation is recorded in `platform_*.md` (SA5).
 
 **Atomicity.** Hosts write every synthetic file atomically: stage a `.tmp` sibling, rename over the target (the same primitive `sys/fs/mv` exposes). Readers never observe a partial file.
 
@@ -230,12 +230,13 @@ The spool message format, limits (2048 bytes max per message, 32 pending per rou
 ### 2.6 Durability
 
 * **Bounded flush.** File-device writes MUST reach durable storage within a bounded interval: **DEFAULT** — flush within one second of the write, or before any suspend/teardown, whichever comes first. A suspend or crash MUST NOT lose writes the ROM observed as successful beyond the last flush point; batching beyond the bound is a recorded deviation.
-* **Host-owned stores** are never ROM-visible: the Factotum keyring, Dacar store artifacts, RNS caches, context ciphertext, window-geometry state (plain JSON, atomically written, sane-bounds validated). Host-versioned artifacts may evolve freely; ROM-visible formats do not.
+* **Host-owned stores** are never ROM-visible — with the two read-only exceptions of §2.2 (`graphs/`, `.kv/`, neither secret-bearing): the Factotum keyring, Dacar store artifacts, RNS caches, context ciphertext, window-geometry state (plain JSON, atomically written, sane-bounds validated). Host-versioned artifacts may evolve freely; ROM-visible formats do not.
+* **Device deviation.** Constrained-device hosts MAY implement the A26 write-back overlay (durable spool on flash, RAM overlay for app working files) as a recorded deviation: the flush bound applies to durable writes only, and the overlay's consistency rules live in `platform_*.md`.
 * **KV persistence for graphs:** `storage/*` components persist under `.kv/<ns>/<key>` in the working root, MsgPack-encoded (`components.md` §7); read-only to the ROM (§2.2).
 
 ### 2.7 Untrusted ROMs
 
-ROMs and bundle graphs are untrusted data (`utility.md` §10, A33). Third-party and unsigned ROMs run in isolated working directories with no `factotum/`, no `sys/` services, and no external spool routes unless granted by user policy (Dacar, `factotum-like.md` §5). **Every outbound channel is policy-gated by the same provenance:** direct transports (§1.4), spool routes, and Factotum capabilities are granted per ROM; the sandbox's filesystem paths are the only channel that is always available. A `.snarf` bridge, where present, follows §8.4's pull-on-read rule so the OS clipboard is not silently exposed to untrusted ROMs.
+ROMs and bundle graphs are untrusted data (`utility.md` §10, A33). Third-party and unsigned ROMs run in isolated working directories with no `factotum/`, no `sys/` services, and no external spool routes unless granted by **user policy**. This document does not mandate a policy engine: policy is an abstract grant function over the provenance record (user, device, `rom_sha256`, verified author) — a per-ROM allow/deny table plus an interactive confirmation prompt is a complete conforming policy. The reference capability system (grants, attenuation, grant sync) is Dacar (`factotum-like.md` §5), required only where a host uses those features. A host MAY run no richer policy than that — what stays normative is the DEFAULT that untrusted ROMs are isolated (no `factotum/`, no `sys/`, no transports, no `.snarf` bridge) until granted (SD15). **Every outbound channel is policy-gated by the same provenance:** direct transports (§1.4), spool routes, and Factotum capabilities are granted per ROM; the sandbox's filesystem paths are the only channel always available.
 
 ## 3. The synthetic `factotum/` VFS (extension E4)
 
@@ -244,7 +245,7 @@ The ROM-facing contract is normative in `factotum-like.md` (`100K`); this sectio
 * A host **providing the service** implements the synthetic `factotum/` directory (`ctl`, `clone`, `<sid>/ctl`, `<sid>/data`) over the File device, per the Factotum spec's VFS namespace.
 * The service MUST implement the required proto registry entries — `ed25519` (`sign`/`verify`), `dacar` (`attenuate`/`verify`), `lxmf-paper` (`seal`/`unseal`) — and the host-owned `aead` (`encrypt`/`decrypt`) for at-rest stores. Post-quantum and hybrid suites arrive as new registered protos, never reinterpretations.
 * **Provenance.** The host establishes a provenance record (user, device, `rom_sha256`, verified author) before mounting `factotum/`; the mount exposes exactly the capability intersection of user policy (`policy.ndb`), the author manifest (`needs=`), and device context. Anonymous ROMs default to interactive confirmation (`needconfirm`) or denial.
-* **Keyring** (load-or-mint, mode `0600`): the identity key, the AEAD master key, and the RRCP namespace salt live in **host-internal storage, outside every ROM-visible tree** — including the system chrome's full-tree mount (§2.2). Where `factotum-like.md` §4.5 names them with `sys/`-prefixed paths, those are host-data-root paths, not ROM-visible mounts; the naming discrepancy there is recorded for amendment (SD5).
+* **Keyring** (load-or-mint, mode `0600`): the identity key, the AEAD master key, and the RRCP namespace salt live in **host-internal storage — physically separate from any mounted tree, not a deny-list within the shared tree** — invisible to every ROM-visible mount, including the system chrome's full-tree mount (§2.2). Where `factotum-like.md` §4.5 names them with `sys/`-prefixed paths, those are host-data-root paths, not ROM-visible mounts; the naming discrepancy there is recorded for amendment (SD5).
 * **Session lifecycle.** Sessions (`clone` slots `00`–`ff`, minimum 4 concurrent per ROM on constrained hosts) are reclaimed automatically when the owning ROM terminates or resets; buffers and keys are zeroized on close, reset, and ROM termination.
 * **Streaming minimums.** Hosts accept at least 4,096-byte raw-mode/stream inputs; `mode=stream` incremental hashing works for arbitrarily large files.
 * **One engine, two frontends.** Host graphs call the same engine in memory via the `factotum/*` platform components (§4); ROMs see only the VFS. Private key material never crosses either frontend.
@@ -265,7 +266,8 @@ The ROM-facing contract is normative in `factotum-like.md` (`100K`); this sectio
 
 * **One identity per install.** The host keystore is the single root of identity: one X25519+Ed25519 Reticulum identity (16-byte hash, 32-hex) per install, loaded-or-minted by Factotum and shared by the transport and both Factotum frontends (`utility.md` §10). Presence is a deliberate act: announces happen on deliberate schedules, never ambient.
 * **Single transport owner.** On hosts where multiple host processes can run ROMs, the processes elect one transport owner via a host-local mutual-exclusion mechanism and share Reticulum/Factotum state over a host-local channel; ownership is advisory and failover is required: when the owner dies, its exclusion is released and another process acquires it. A ROM's Console transport request is fulfilled by the owning host; a ROM's direct stream never contends with the RNS stack for the same hardware. The concrete mechanism is platform detail (`platform_*.md`).
-* **Connectivity states.** The vocabulary ROMs render, supplied by host state: the link-state enum `0..5` (`OFFLINE`, `GATEWAY`, `HEARD`, `PATH`, `LINK`, `DENIED`, `components.md` §5) rendered as `[ OFFLINE ]` … `[ DENIED ]`; `[ STANDALONE ]` is the no-host badge outside the enum (E7 degradation). Which party renders what: the host exposes state via `spool/ctl` and `sys/`; ROMs render it.
+* **Connectivity states.** The vocabulary ROMs render, supplied by host state: the link-state enum `0..5` (`OFFLINE`, `GATEWAY`, `HEARD`, `PATH`, `LINK`, `DENIED`, `components.md` §5) rendered as `[ OFFLINE ]` … `[ DENIED ]`; `[ STANDALONE ]` is the no-host badge outside the enum; the capability-degradation badges `[ QUEUED: NO SPOOLER ]` (`app.md` §7.5) and `[ NO PLUMB ]` (`app.md` §7.6) complete the vocabulary. Division of labor: the host exposes state via `spool/ctl` and `sys/`; ROMs render it.
+* **Owner death.** When the transport owner dies, attached ROMs observe their Console links go dead (`0x15` → `0x00`) and reconnect through the successor owner; a failed dial is a normal failure, never a crash.
 * **Announce stamps.** Proof-of-reach stamping may defer announces, path requests, and link-request key generation by minutes; hosts surface `announce:stamping` with an ETA and never render it as a fault (§2.3).
 * **Sneakernet.** Plain files on dumb media (USB, microSD) are a supported bearer; all intelligence is at the endpoints, custody follows the RRCP sneakernet profile, and the xferlog records the physical bearer.
 
@@ -281,14 +283,15 @@ The ROM-facing contract is normative in `factotum-like.md` (`100K`); this sectio
 
 ### 6.2 App switching
 
-The target app-switch contract is `sys/ctl` (`exec <path>`, `home`, `sleep`, §2.3). The M1 web host's interim `launch` file contract — the launcher ROM writes the selected app id to a `launch` file and the host consumes it — is valid until the system-tree host lands on that platform and is **scheduled for removal before the degree stamp**: it is an interim mechanism, not part of the frozen surface (SD7). A conforming host MUST honor `sys/ctl` when its system tree is mounted.
+The target app-switch contract is `sys/ctl` (`exec <path>`, `home`, `sleep`, §2.3). The M1 web host's interim `launch` file contract — the launcher ROM writes the selected app id to a `launch` file and the host consumes it — is valid until the system-tree host lands on that platform (SD7). A conforming host MUST honor `sys/ctl` when its system tree is mounted.
 
 ### 6.3 Deep links: the open request
 
 One semantic contract, four transports (`app.md` §7.6, D27): stock-emulator argv (Console type `0x2`), the host-written `open` file, `sys/plumb` messages, and `volvelle://<slug>/open?<key>=<value>` URIs. Host duties:
 
 * Translate URIs (and OS file-open intents) into the target's `open` file **atomically** before exec or wake.
-* **URI hygiene:** percent-decoded query keys and values MUST NOT contain newlines or control characters (`0x00–0x1f`, `0x7f`); hosts reject or sanitize them. Each decoded key and value is capped at 255 bytes; the whole `open` file is capped at 2048 bytes. The common keys (`path`, `cursor`/`line`/`col`, `page`, `mode`) are reserved; unknown keys pass through verbatim for the ROM to ignore.
+* **URI hygiene:** percent-decoded query keys and values MUST NOT contain newlines or control characters (`0x00–0x1f`, `0x7f`); hosts reject the URI (or the offending parameter) outright — the corpus tests rejection, never sanitization. Each decoded key and value is capped at 255 bytes; the whole `open` file is capped at 2048 bytes. The common keys (`path`, `cursor`/`line`/`col`, `page`, `mode`) are reserved; unknown keys pass through verbatim for the ROM to ignore.
+* **Locked behavior:** while the lock screen is up, `exec` and `open` delivery queue until unlock — an incoming deep link never bypasses the lock; after unlock the queued request is delivered and the ROM consumes it normally. Whether an external `volvelle://` URI may foreground an unlocked app without confirmation is a policy question: DEFAULT is that OS-initiated URIs behave like the user tapping the app (trusted user action), and policy MAY require confirmation per ROM provenance.
 * Deliver `open` at boot; deliver to already-running targets by any host-initiated wake — the file-change wake (E2) is one mechanism, but the host that wrote the file MAY wake the target VM directly; wake-delivery of open requests does not depend on E2.
 * Leave consumption (apply known keys, delete the file, ignore unknown keys) to the ROM.
 
@@ -343,10 +346,11 @@ The theme precedence ladder (`app.md` §5.2) is a host obligation: (1) a user-in
 
 ### 8.4 Clipboard (`.snarf`, extension E10)
 
-The `.snarf` file in the ROM's working directory is the host-managed bridge to the single system clipboard, shared across running ROMs. The bridge is **directional**:
+The `.snarf` file in the ROM's working directory is the host-managed bridge to the single system clipboard, shared across running ROMs. The bridge is **directional and gesture-gated** — the OS clipboard is a user-held surface, never ambient ROM input:
 
-* **ROM → OS (push):** when a ROM writes `.snarf`, the host mirrors the content to the OS clipboard where the platform grants access. A write IS the explicit user action (the ROM wrote it on a copy gesture).
-* **OS → ROM (pull-on-read):** the host MUST NOT proactively materialize OS clipboard contents into ROM-visible `.snarf` files. When a ROM reads `.snarf` and the OS clipboard holds newer content, the read is served from the clipboard. A password left in the OS clipboard therefore reaches a ROM only through an explicit paste into that ROM.
+* **ROM → OS (push, foreground-gated):** only a foreground ROM's `.snarf` write reaches the OS clipboard where the platform grants access — the write is the explicit user action (the ROM wrote it on a copy gesture). A background ROM's write updates its local `.snarf` only; the bridge syncs when (if) that ROM becomes foreground.
+* **OS → ROM (pull-on-paste):** the host MUST NOT proactively materialize OS clipboard contents into ROM-visible `.snarf` files. When a ROM reads `.snarf`, the host serves OS clipboard content only if it has delivered a paste chord (`Ctrl+V` or the ROM's menu paste) to that same ROM within a short window (DEFAULT 2 s); otherwise the read serves the file's own content. A password left in the OS clipboard therefore reaches a ROM only through an explicit paste the host observed.
+* **Untrusted ROMs (§2.7) get no bridge at all:** their `.snarf` is an ordinary working-directory file with no OS-clipboard sync in either direction; `.snarf` may also be withheld by policy like any other capability.
 * On bare emulators, `.snarf` is an ordinary file (both directions are plain file semantics). Format: raw UTF-8/printable ASCII, no headers or terminators; the 4096-byte cap is the ROM's, the bridge mirrors it. Secrets never enter `.snarf`; Factotum capabilities never flow through it (`utility.md` §5, constraint 13).
 
 ## 9. Host classes
@@ -356,7 +360,7 @@ How a host is packaged, rendered, or implemented is `platform_*.md` territory. W
 | Class | Contracts that apply | Notably absent |
 |---|---|---|
 | **Full-shell host** (system chrome present) | §1–§8 complete, including E6 dual-VM chrome and E5 system tree | — |
-| **Single-ROM host** (one app, no chrome) | §1–§5, §8 minus chrome-dependent clauses (status strip focus rules); E5 `sys/` tree where the platform mounts one | E6 |
+| **Single-ROM host** (one app, no chrome) | §1–§5, §8 **where implemented**, minus chrome-dependent clauses (status strip focus rules); E5 `sys/` tree where the platform mounts one | E6 |
 | **Headless / console host** | §1.1 core, §2, Console stdio/argv (§1.4); screen uninitialized (`width == 0`) | Screen, Mouse; chrome; pointer |
 | **Constrained device host** (battery + bistable display + radios) | Full shell plus §7 in full: deep-sleep floor, duty cycles, radio policy, stamp-store persistence; Factotum minimums (§3: ≥4 sessions, bounded buffers) | — |
 | **Multi-process host** | §7.4 election/failover obligations | — |
@@ -375,7 +379,7 @@ The corpus (`proposals.md` P5.4, grown from `devices.test.rom`) is the executabl
 
 ## 11. Normative references
 
-This document defines the host surface. The following are part of the same `100K` layer and own their domains:
+This document defines the host surface. The following documents are part of the same platform layer and own their domains:
 
 * `app.md` — ROM guidelines: everything inside the ROM (UI, metadata, degradation ladder, deep-link handling, storage discipline).
 * `utility.md` — the utility/bundle profile: working directory, spool message grammar, Factotum needs, capability profiles, bundle packaging.
@@ -384,7 +388,7 @@ This document defines the host surface. The following are part of the same `100K
 * `launcher.md` — the system ROMs (`status`, `launcher`, `lock`): their behavior; host contracts they consume live here.
 * `notifications.md`, `context.md`, `file_formats.md`, `fonts.md`, `hig.md`, `comms.md`, `system-apps.md` — domain specifications.
 * The **conformance corpus** (§10, `proposals.md` P5.4) — the executable definition of conformance.
-* RRCP `SPEC.md` — the spool wire protocol (referenced throughout as "RRCP SPEC.md").
+* RRCP `SPEC.md` — the spool wire protocol (github.com/bergie/rrcp, CC0; referenced throughout as "RRCP SPEC.md"). It is an external document pinned by the vendored engine (`vendor/rrcp`); its §10.3 profile registry does not yet include the Content Sync profile — the retention-class vocabulary is owned by `reader.md` §2 / `comms.md` until that profile document lands.
 
 ## 12. Decisions and assumptions
 
@@ -395,25 +399,31 @@ Decisions (SD#; bundle-side decisions remain in `utility.md` §12):
 | SD1 | `SPEC.md` (repo root) is the normative owner of the host contract; P13's `host.md` name is superseded by it. Cross-references to `launcher.md §1–§2` keep resolving (that document retains its structure as a pointer/summary layer for system-ROM behavior). |
 | SD2 | The File device semantics codified here (§2.1) match the upstream-derived portable core: `stat4\tname[/]\n` listings, right-aligned hex stat, `!`/`-` fills, and the `?` fill for sizes that do not fit (verified against the reference core's `put_stat`/`put_statfile`). |
 | SD3 | Control-file message atomicity is one message per write DEO2, consumed only between VM events (§2.3); `spool/` messages are single-write creations. |
-| SD4 | The console status values are pinned: `0x15` `0x01` live / `0x00` dead; `0x16` `0x00` success / `0xff` exec failure (§1.4); vector-delivery type bytes are `0x17`'s domain. |
+| SD4 | The console status values are pinned: `0x15` `0x01` live / `0x00` dead; `0x16` `0x00` success / `0xfe` denied by policy / `0xff` malformed-unallowlisted (§1.4); vector-delivery type bytes are `0x17`'s domain. argv framing is the canonical console form: per-byte type `0x2`, `0x3` spacers, `0x4` end marker (SD18). |
 | SD5 | The Factotum keyring is host-internal, excluded from every mount; `factotum-like.md` §4.5's `sys/`-prefixed keyring paths are host-data-root paths and get reworded there in the same amendment cycle. |
-| SD6 | `spool/ctl` line grammar (`status:` + `route:<name> state:<state>`) is frozen; the exact `status:` value (`local` vs `online link=… peers=…`) is not, until the corpus pins one spelling. |
-| SD7 | The M1 web `launch` contract is interim and excluded from the degree stamp; it is removed before the platform layer freezes (§6.2). |
+| SD6 | `spool/ctl` line grammar (`status=` + `route=<name> state=<state>`, the `key=value` form of `utility.md` §7.6/A40) is frozen; the exact `status=` value (`local` vs `online link=… peers=…`) is not, until the corpus pins one spelling. |
+| SD7 | The M1 web `launch` contract is interim (§6.2) and is removed before the platform layer freezes. |
 | SD8 | `graphs/` and `.kv/` are host-owned and read-only to the ROM's File device (§2.2) — a ROM cannot rewrite its own graph or KV state. |
-| SD9 | The system-tree line grammar is `key:value` with no space (§2.3 preamble); per-file spaced examples elsewhere are cosmetic. |
-| SD10 | Deep-link `volvelle://` values are hygiened per §6.3 (no control characters, 255-byte key/value cap, 2048-byte file cap, reserved keys). |
+| SD9 | The system tree carries two line grammars: scalar `key:value` (no space, host-written) and `key=value` attribute records (`sys/rns/state`, `sys/radio/ctl`). Hosts parsing ROM-written control files tolerate optional whitespace after `:`/`=`; host-written forms are byte-exact and corpus-asserted (§2.3). |
+| SD10 | Deep-link `volvelle://` values are hygiened per §6.3: no control characters, 255-byte key/value cap, 2048-byte file cap, reserved keys — hosts **reject**, never sanitize (the corpus tests one behavior). Deep-link delivery queues while locked. |
 | SD11 | OS-clipboard bridging is directional (§8.4): push on ROM write, pull-on-read for paste; no proactive materialization into ROM-visible files. |
-| SD12 | Durability bound: flush within one second or before suspend (§2.6, DEFAULT). |
+| SD12 | Durability bound: flush within one second or before suspend (§2.6, DEFAULT); device hosts may deviate via the A26 write-back overlay. |
 | SD13 | Tier selection is a total partition with Large > Compact > Regular precedence (§1.2). |
 | SD14 | Host classes (§9) are capability envelopes, not package descriptions; platform implementation detail stays in `platform_*.md`. |
+| SD15 | Policy is abstract in this spec (§2.7): provenance + an isolation DEFAULT for untrusted ROMs + per-ROM grants; Dacar is the reference capability engine (`factotum-like.md`), not a conformance requirement. A "no-security" host is a policy configuration (grant-everything for trusted ROMs), never the absence of the isolation DEFAULT; deviations are recorded in the bundle README. |
+| SD16 | File-device stat hex is zero-padded over all `length` bytes; `?` fills sizes that do not fit — verified against the canonical `put_stat`/`put_statfile` (upstream uxn). |
+| SD17 | The `.theme` byte layout: six bytes = three big-endian 16-bit shorts in R, G, B order; within each byte the high nibble is the even color (0 or 2), the low nibble the odd (1 or 3) — `lib/theme.tal`'s `theme/apply`/`theme/classify` are the reference. |
+| SD18 | argv framing follows the canonical Varvara console (`CONSOLE_ARG` `0x2`, `CONSOLE_EOA` `0x3`, `CONSOLE_END` `0x4`); the earlier "final type `0x2`" wording in `app.md` §7.6 was wrong and is fixed. |
+| SD19 | File-device `delete` follows the canonical `unlink`: files and empty directories only — recursive removal is host-side cleanup, never ROM-visible (correcting this document's earlier recursive claim). |
+| SD20 | `sys/` control files are served from RAM-backed storage where the platform allows (§2.3); flash residency is a recorded platform limitation (SA5). |
 
-Assumptions (SA#; provisional until the degree stamp):
+Assumptions (SA#; provisional while the layer is unstamped):
 
 * **SA1**: E-ink refresh cadences, quiet-hour defaults, and partial-refresh thresholds are platform configuration, never spec constants (§1.2 aligns).
 * **SA2**: Transport-owner election mechanisms are conventional, not wire formats — only the election semantics (§5, §7.4) are contractual.
 * **SA3**: The corpus may assert cross-host determinism for capture semantics only where the underlying clock/scheduling is controllable; timing-dependent assertions use injected clocks.
 * **SA4**: Hosts without non-visual actuators fulfill buzz cadences with a visual pulse; the corpus asserts the gating, not the actuator hardware.
-* **SA5**: Flash remanence of consumed control files on wear-leveled media is a recorded platform limitation (§2.3), acceptable at this layer until a dedicated secure-unlock channel exists.
+* **SA5**: Flash remanence of consumed control files applies only where a platform cannot serve them from RAM-backed storage (§2.3); it remains acceptable at this layer until a dedicated secure-unlock channel exists.
 
 ## 13. Preservation-guarantee audit (P13)
 
