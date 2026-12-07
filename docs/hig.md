@@ -213,6 +213,8 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 | `Tab`, `Enter`, `Backspace`, printable `0x20–0x7e` | Delivered verbatim | Same key |
 | `Ctrl` (T-Deck Max) | **Not present** — the Max keyboard has only `Alt` and `Sym`. `Ctrl` chords are desktop/PWA Tier B conveniences; on the Max every `Ctrl`-chord action MUST also be reachable through the ROM's menu (`Alt+<letter>`) or a tag verb (§5.3). | `Ctrl` |
 
+**Platform-conventional additions (MAY).** Hosts may additionally map platform-conventional chords onto the same normalized events their Volvelle bindings deliver — macOS `Cmd+C`/`Cmd+V`/`Cmd+X`/`Cmd+A` delivering what `Ctrl+C`/`V`/`X` deliver, for instance. The added mapping is a second way to invoke the same action, never a new one: it MUST deliver exactly the event the Volvelle binding delivers, and MUST NOT shadow or redefine a Volvelle-specified binding. OS-level actions with no ROM equivalent (quit, window close) stay host-side and never reach the ROM (SPEC.md §1.3).
+
 ### 5.2 Tier A: Host-Intercepted Global Chords (Never Reach ROMs)
 
 Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as `Controller/key` `#1b`, meaning *back / cancel* in every ROM (close modal overlay, exit edit mode, pop view stack; in modal editors, `Esc` exits `INSERT` to `NORMAL` mode first).

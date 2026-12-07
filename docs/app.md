@@ -69,7 +69,7 @@ When extra space appears, apply it in this order:
 
 ### 4.1 Universal keyboard bindings
 
-Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home) and characters in `Controller/key`. Hardware keyboards vary — the T-Deck Max has no Ctrl key, only `Alt` and `Sym` (HIG §5.1) — so every action must be reachable from plain keys and the ROM's manifest menu (`Alt+<letter>`, HIG §5.3). `Ctrl` chords are desktop/PWA conveniences that always have a menu or tag-verb equivalent:
+Varvara reports modifiers in `Controller/button` (`0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home) and characters in `Controller/key`. Hardware keyboards vary — the T-Deck Max has no Ctrl key, only `Alt` and `Sym` (HIG §5.1) — so every action must be reachable from plain keys and the ROM's manifest menu (`Alt+<letter>`, HIG §5.3). `Ctrl` chords are desktop/PWA conveniences that always have a menu or tag-verb equivalent; hosts may additionally map platform conventions (e.g. macOS `Cmd`) onto the same Varvara events their `Ctrl` bindings deliver (SPEC.md §1.3):
 
 | Action | Binding | Behaviour |
 | --- | --- | --- |

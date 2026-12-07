@@ -81,7 +81,7 @@ The host normalizes platform input before delivering Varvara `Controller` (`0x80
 | Volume rocker (where fitted) | `PageUp` / `PageDown` | `Controller/key` `#0e` / `#0f` (Volvelle-assigned, HIG §5.1) |
 | Capacitive touch down/move/up | pointer/mouse | `Mouse/x`, `Mouse/y`, `Mouse/state` |
 
-* **Modifier bits** are Varvara's: `0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home. Host keyboard mapping MUST keep platform modifier keys (e.g. macOS Cmd) from colliding with the Varvara Ctrl/Alt bits; standard OS shortcuts are host-handled and never reach the ROM.
+* **Modifier bits** are Varvara's: `0x01` Ctrl, `0x02` Alt, `0x04` Shift, `0x08` Home. Host keyboard mapping MUST keep platform modifier keys from colliding with the Varvara Ctrl/Alt bits as *raw keys* — and hosts MAY **additionally** map platform-conventional chords (e.g. macOS `Cmd+C`/`Cmd+V`/`Cmd+X`, `Cmd+A`) to the **same Varvara events** their Volvelle bindings deliver (`Ctrl+C`/`V`/`X`): the ROM sees one event vocabulary, the platform chord is a second way to invoke the same action (SD26). An added mapping MUST deliver exactly the event its Volvelle binding delivers, and MUST NOT shadow or redefine a Volvelle-specified binding's meaning. OS-level actions with no ROM equivalent (quit, window close, minimize) remain host-handled and never reach the ROM.
 * **Tier-A host-intercepted chords** (never delivered to ROMs) are the rows marked "Host intercept" above; the full chord tables are HIG §5.1–§5.2.
 * **Key repeat and press/release.** Hosts deliver key auto-repeat as repeated `Controller/key` events at the platform's repeat cadence; `Controller/button` bits are press/release (down/up) events per Varvara's controller semantics. A held key MUST NOT re-deliver its `Controller/key` character on release.
 * **Pointer routing**: touch/pointer events route to VM #1 when `y < 16` (or an overlay is open), else to VM #2 with the pane offset applied.
@@ -442,6 +442,7 @@ Decisions (SD#; bundle-side decisions remain in `utility.md` §12):
 | SD23 | Deep-link URI parsing is pinned (§6.3): duplicate keys reject, order insignificant, malformed percent-encoding rejects, `+` is a literal plus, decoded values must be valid UTF-8, fragments reject, keys case-sensitive. |
 | SD24 | The lock transition is a lifecycle boundary (§7.2): flush → Factotum quiesce → transports close → delivery queues → unlock resumes in arrival order. |
 | SD25 | Two lock classes (§7.2): screen lock (idle timeout, `sys/ctl sleep`) keeps the session key resident — the ring unlock works; vault lock (Softkey 3, `sys/factotum/ctl lock`, deep sleep) zeroizes it — passphrase only. |
+| SD26 | Platform-conventional chords (e.g. macOS `Cmd+C`) are permitted **additions**: hosts MAY map them onto the same Varvara events their Volvelle bindings deliver — a second way to invoke the same action, never a new one; they MUST NOT shadow or redefine a Volvelle-specified binding (§1.3). |
 
 Assumptions (SA#; provisional while the layer is unstamped):
 
