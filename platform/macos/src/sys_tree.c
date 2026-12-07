@@ -2,6 +2,7 @@
 #include "sys_tree.h"
 #include "rns_node.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
@@ -13,6 +14,18 @@
 #include <unistd.h>
 
 static char sysDataRoot[1024];
+static char sysAppRoot[1024]; /* <dataRoot>/apps: the source of the sys/app view */
+static char sysWriterRoot[1024]; /* the foreground ROM's working root (fs/mv scoping) */
+
+/* The fs/mv control paths resolve against the writer's mounted root
+ * (launcher.md §2.9: both paths stay inside the writer's roots); the
+ * host updates it on every foreground ROM switch. */
+void
+sys_tree_set_writer_root(const char *root)
+{
+	if(root && root[0]) snprintf(sysWriterRoot, sizeof sysWriterRoot, "%s", root);
+	else sysWriterRoot[0] = 0;
+}
 static sys_tree_exec_fn sysExecFn;
 static sys_tree_plumb_fn sysPlumbFn;
 static void *sysDispatchCtx;
@@ -116,6 +129,7 @@ sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 	char absTree[1200];
 	if(!dataRoot || !root) return -1;
 	snprintf(sysDataRoot, sizeof sysDataRoot, "%s/sys", dataRoot);
+	snprintf(sysAppRoot, sizeof sysAppRoot, "%s/apps", dataRoot);
 	if(sys_mkdirs(sysDataRoot) != 0) return -1;
 	/* symlink targets must be absolute: a relative target resolves
 	   against the LINK's directory, not the process cwd — a relative
@@ -195,10 +209,62 @@ sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 	return 0;
 }
 
+
+/* sys/app/<slug>: the launcher-visible app tree (launcher.md §2.6).
+ * Symlink entries into the data root's apps/ directories, pruned when
+ * an app uninstalls, so the ROM-side discovery contract (scan sys/app/)
+ * sees the same tree the host indexes. Flat ROM files have no per-slug
+ * directory to point at and stay launcher-contract-only (apps.txt). */
+static void
+sys_app_view(void)
+{
+	DIR *d;
+	struct dirent *de;
+	char path[1300];
+	if(!sysAppRoot[0]) return;
+	snprintf(path, sizeof path, "%s/app", sysDataRoot);
+	if(sys_mkdirs(path) != 0) return;
+	char absApps[1200];
+	if(!realpath(sysAppRoot, absApps)) return;
+	d = opendir(sysAppRoot);
+	if(d) {
+		while((de = readdir(d))) {
+			char link[1300], target[1400];
+			struct stat ds;
+			if(de->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "%s/%s", sysAppRoot, de->d_name);
+			if(stat(path, &ds) != 0 || !S_ISDIR(ds.st_mode)) continue;
+			snprintf(link, sizeof link, "%s/app/%s", sysDataRoot, de->d_name);
+			snprintf(target, sizeof target, "%s/%s", absApps, de->d_name);
+			if(!sys_exists(link)) {
+				if(symlink(target, link) != 0 && errno != EEXIST)
+					continue;
+			}
+		}
+		closedir(d);
+	}
+	/* prune entries whose app is gone */
+	snprintf(path, sizeof path, "%s/app", sysDataRoot);
+	d = opendir(path);
+	if(d) {
+		while((de = readdir(d))) {
+			if(de->d_name[0] == '.') continue;
+			snprintf(path, sizeof path, "%s/%s", sysAppRoot, de->d_name);
+			struct stat ds;
+			if(stat(path, &ds) != 0) {
+				snprintf(path, sizeof path, "%s/app/%s", sysDataRoot, de->d_name);
+				unlink(path);
+			}
+		}
+		closedir(d);
+	}
+}
+
 void
 sys_tree_refresh(void)
 {
 	if(!sysDataRoot[0]) return;
+	sys_app_view();
 	char path[1200], body[1024];
 
 	/* sys/clock/now (§2.5) */
@@ -321,7 +387,9 @@ sys_tree_poll(void)
 		}
 	}
 
-	/* sys/fs/mv (§2.9): src<TAB>dst, both relative to the writer's roots */
+	/* sys/fs/mv (§2.9): src<TAB>dst, both relative to the writer's roots;
+	   the host validates containment and renames atomically. A dst of
+	   widget.pbm bumps sys/widget/epoch (§2.6). */
 	snprintf(path, sizeof path, "%s/fs/mv", sysDataRoot);
 	const long mn = sys_consume(path, buf, sizeof buf);
 	if(mn > 0) {
@@ -333,13 +401,37 @@ sys_tree_poll(void)
 			char *dnl = strchr(dst, '\n');
 			if(snl) *snl = '\0';
 			if(dnl) *dnl = '\0';
+			/* the writer's root scopes the rename; the shared tree is the
+			   fallback for pre-contract writers */
+			const char *base = sysWriterRoot[0] ? sysWriterRoot : sysDataRoot;
 			char absSrc[1200], absDst[1200];
-			snprintf(absSrc, sizeof absSrc, "%s/%s", sysDataRoot, src);
-			snprintf(absDst, sizeof absDst, "%s/%s", sysDataRoot, dst);
-			/* containment: both must stay inside the shared tree */
-			if(strncmp(absSrc, sysDataRoot, strlen(sysDataRoot)) == 0
-			   && strncmp(absDst, sysDataRoot, strlen(sysDataRoot)) == 0)
-				rename(absSrc, absDst);
+			snprintf(absSrc, sizeof absSrc, "%s/%s", base, src);
+			snprintf(absDst, sizeof absDst, "%s/%s", base, dst);
+			/* containment: both must stay inside the writer's root */
+			if(strncmp(absSrc, base, strlen(base)) == 0
+			   && strncmp(absDst, base, strlen(base)) == 0
+			   && rename(absSrc, absDst) == 0) {
+				size_t dl = strlen(absDst);
+				if(dl >= 10 && strcmp(absDst + dl - 10, "widget.pbm") == 0) {
+					/* any sys/app/<slug>/widget.pbm replaced bumps the epoch */
+					char epochpath[1300];
+					snprintf(epochpath, sizeof epochpath, "%s/widget", sysDataRoot);
+					sys_mkdirs(epochpath);
+					snprintf(epochpath, sizeof epochpath, "%s/widget/epoch", sysDataRoot);
+					char old[32];
+					FILE *f = fopen(epochpath, "r");
+					long long epoch = 0;
+					if(f) {
+						if(fgets(old, sizeof old, f)) epoch = atoll(old);
+						fclose(f);
+					}
+					{
+						char body[32];
+						snprintf(body, sizeof body, "%lld\n", epoch + 1);
+						sys_write_file(epochpath, body);
+					}
+				}
+			}
 		}
 	}
 

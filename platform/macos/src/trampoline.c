@@ -218,15 +218,25 @@ write_plist(const char *path, const char *id, const char *name)
 }
 
 /* Stub executable: routes through the running shell via open -b, keeping
-   the single-transport-owner invariant (launcher.md §1.1). */
+   the single-transport-owner invariant (launcher.md §1.1).
+   The stub launches the shell with the spec'd sys/app tree path — the
+   data root is resolved by the host (post-chdir in bundle mode), so a
+   tree that arrives from another Mac self-heals without per-machine
+   paths (launcher.md §2.6). Flat ROM files have no sys/app view and
+   fall back to the app id. */
 static int
-write_stub(const char *path, const char *rom_path)
+write_stub(const char *path, const char *id, const char *rom_path, int dir_layout)
 {
 	FILE *f = fopen(path, "w");
 	if(!f) return 0;
 	/* -n: launch a new instance even when the shell is already running —
 	   plain `open -b` would just activate it and drop the --app args */
-	fprintf(f, "#!/bin/sh\nexec open -n -b %s --args --app \"%s\" \"$@\"\n", SHELL_ID, rom_path);
+	if(dir_layout)
+		fprintf(f, "#!/bin/sh\nexec open -n -b %s --args --app \"sys/app/%s/%s.rom\" \"$@\"\n",
+		    SHELL_ID, id, id);
+	else
+		fprintf(f, "#!/bin/sh\nexec open -n -b %s --args --app \"%s\" \"$@\"\n",
+		    SHELL_ID, rom_path);
 	fclose(f);
 	chmod(path, 0755);
 	return 1;
@@ -319,11 +329,13 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 			struct stat ds;
 			if(de->d_name[0] == '.') continue;
 			snprintf(full, sizeof full, "%s/%s", apps_dir, de->d_name);
+			int dir_layout = 0;
 			if(stat(full, &ds) == 0 && S_ISDIR(ds.st_mode)) {
 				/* docs layout: <id>/<id>.rom */
 				snprintf(id, sizeof id, "%s", de->d_name);
 				if(!app_rom(apps_dir, id, rom, sizeof rom)) continue;
 				snprintf(name, sizeof name, "%s", id);
+				dir_layout = 1;
 			} else {
 				const char *ext = strrchr(de->d_name, '.');
 				if(!ext || strcmp(ext, ".rom")) continue;
@@ -351,7 +363,7 @@ trampoline_reconcile(const char *root, const char *apps_dir,
 				snprintf(sub, sizeof sub, "%s/Contents/MacOS", bundle), mkdir(sub, 0755);
 				snprintf(sub, sizeof sub, "%s/Contents/Resources", bundle), mkdir(sub, 0755);
 				write_plist(plist, id, name);
-				write_stub(stub, rom);
+				write_stub(stub, id, rom, dir_layout);
 				{
 					unsigned char glyph[144];
 					int have = glyph_from_rom(rom, glyph);

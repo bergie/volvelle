@@ -663,6 +663,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 	   apps/<id>/ root so their state never collides */
 	if(!strcmp(ctx, "launcher")) {
 		core_set_file_root(NULL);
+		sys_tree_set_writer_root(".");
 		context_mount_for(ctx, ".");
 	}
 	else {
@@ -671,6 +672,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		mkdir("apps", 0755);
 		mkdir(approot, 0755);
 		core_set_file_root(approot);
+		sys_tree_set_writer_root(approot);
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
 		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
 		load_menu(rom_path);

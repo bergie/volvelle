@@ -49,4 +49,8 @@ typedef void (*sys_tree_exec_fn)(void *ctx, const char *treePath);
 typedef void (*sys_tree_plumb_fn)(void *ctx, const char *slug, const char *request);
 void sys_tree_set_dispatch(sys_tree_exec_fn execFn, sys_tree_plumb_fn plumbFn, void *ctx);
 
+/* Scopes sys/fs/mv renames to the foreground ROM's working root
+ * (launcher.md §2.9); pass NULL to fall back to the shared tree. */
+void sys_tree_set_writer_root(const char *root);
+
 #endif
