@@ -546,6 +546,15 @@ sys_exec_cb(void *ctx, const char *treePath)
 {
 	char path[1200], id[64];
 	(void)ctx;
+	/* a literal tree path (sys/roms/launcher.rom) resolves against the
+	   data root directly — the tree is on disk here */
+	if(strncmp(treePath, "sys/", 4) == 0 && access(treePath, F_OK) == 0) {
+		const char *slash = strrchr(treePath, '/'), *base = slash ? slash + 1 : treePath, *dot = strrchr(base, '.');
+		snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
+		fprintf(stderr, "volvelle-host: sys/ctl exec %s\n", treePath);
+		boot_vm2(treePath, id);
+		return;
+	}
 	/* `exec sys/app/<id>/<id>.rom`: the slug is the third path component
 	   after sys/app/; a bare id execs from apps_dir (M1 interim) */
 	const char *slug = treePath;
@@ -1358,6 +1367,33 @@ pump_events(void)
 				toggle_chrome();
 				continue;
 			}
+			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_t) {
+				/* HIG §4.3: the Alt+T host chord cycles the Psion-style zoom
+				   step through sys/ui/font-scale; ROMs re-derive on the
+				   redraw cadence (ROMs with a single atlas keep working) */
+				static const char *const steps[] = { "0", "1", "2" };
+				char path[1100], line[32];
+				int step = 1;
+				FILE *f = fopen("sys/ui/font-scale", "r");
+				if(f) {
+					if(fgets(line, sizeof line, f)) {
+						char *p2 = strchr(line, ':');
+						if(p2) step = atoi(p2 + 1);
+						else step = atoi(line);
+					}
+					fclose(f);
+				}
+				if(step < 0 || step > 2) step = 1;
+				f = fopen("sys/ui/font-scale.tmp", "w");
+				if(f) {
+					fprintf(f, "scale: %s\n", steps[(step + 1) % 3]);
+					fclose(f);
+					rename("sys/ui/font-scale.tmp", "sys/ui/font-scale");
+				}
+				screen_reqdraw = 1;
+				svm_wake();
+				continue;
+			}
 			if((key = get_key(&event)) && (key < 0x20 || (mods & (KMOD_ALT | KMOD_CTRL))))
 				controller_key_vm(focused_vm(), key);
 			/* OS auto-repeat: printable keys travel through TEXTINPUT on
@@ -1726,6 +1762,9 @@ main(int argc, char **argv)
 		cocoa_snarf_pull(snarf_path); /* the clipboard arrives with the host */
 	}
 	/* the shared sys/ tree: the launcher sees it all (full policy) */
+	/* the chrome ROMs addressable by sys tree path (launcher.md §12) */
+	sys_tree_set_rom("launcher.rom", launcher_path);
+	if(status_path) sys_tree_set_rom("status.rom", status_path);
 	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
 	sys_tree_set_dispatch(sys_exec_cb, sys_plumb_cb, 0);
 	for(;;) {

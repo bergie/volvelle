@@ -16,6 +16,8 @@
 static char sysDataRoot[1024];
 static char sysAppRoot[1024]; /* <dataRoot>/apps: the source of the sys/app view */
 static char sysWriterRoot[1024]; /* the foreground ROM's working root (fs/mv scoping) */
+static char sysRoms[SYS_ROMS_MAX][2][1200]; /* name, path */
+static int sysRomsN;
 
 /* The fs/mv control paths resolve against the writer's mounted root
  * (launcher.md §2.9: both paths stay inside the writer's roots); the
@@ -25,6 +27,22 @@ sys_tree_set_writer_root(const char *root)
 {
 	if(root && root[0]) snprintf(sysWriterRoot, sizeof sysWriterRoot, "%s", root);
 	else sysWriterRoot[0] = 0;
+}
+
+void
+sys_tree_set_rom(const char *name, const char *path)
+{
+	int i;
+	if(!name || !path) return;
+	for(i = 0; i < sysRomsN; i++)
+		if(!strcmp(sysRoms[i][0], name)) {
+			snprintf(sysRoms[i][1], 1200, "%s", path);
+			return;
+		}
+	if(sysRomsN >= SYS_ROMS_MAX) return;
+	snprintf(sysRoms[sysRomsN][0], 1200, "%s", name);
+	snprintf(sysRoms[sysRomsN][1], 1200, "%s", path);
+	sysRomsN++;
 }
 static sys_tree_exec_fn sysExecFn;
 static sys_tree_plumb_fn sysPlumbFn;
@@ -267,12 +285,35 @@ sys_tree_refresh(void)
 	sys_app_view();
 	char path[1200], body[1024];
 
+	/* sys/roms (§12): the replaceable chrome ROMs, symlinked into the
+	   tree so sys/ctl exec addresses them by tree path */
+	snprintf(path, sizeof path, "%s/roms", sysDataRoot);
+	sys_mkdirs(path);
+	for(int i = 0; i < sysRomsN; i++) {
+		char link[1300], abs[1300];
+		if(!sys_exists(sysRoms[i][1])) continue;
+		snprintf(link, sizeof link, "%s/roms/%s", sysDataRoot, sysRoms[i][0]);
+		if(sys_exists(link)) continue;
+		if(!realpath(sysRoms[i][1], abs)) continue;
+		symlink(abs, link);
+	}
+
 	/* sys/clock/now (§2.5) */
 	snprintf(path, sizeof path, "%s/clock", sysDataRoot);
 	if(sys_mkdirs(path) == 0) {
 		sys_clock_now(body, sizeof body);
 		snprintf(path, sizeof path, "%s/clock/now", sysDataRoot);
 		sys_write_file(path, body);
+	}
+
+	/* sys/ui/font-scale (HIG §4.3): the host-global zoom step, default
+	   Standard; the Alt+T host chord cycles it. Never clobbers a value. */
+	snprintf(path, sizeof path, "%s/ui", sysDataRoot);
+	if(sys_mkdirs(path) == 0) {
+		snprintf(path, sizeof path, "%s/ui/font-scale", sysDataRoot);
+		FILE *f = fopen(path, "r");
+		if(!f) sys_write_file(path, "scale: 1\n");
+		else fclose(f);
 	}
 
 	/* sys/rns/state (§2.2) */
@@ -340,13 +381,20 @@ sys_tree_poll(void)
 	snprintf(path, sizeof path, "%s/ctl", sysDataRoot);
 	const long n = sys_consume(path, buf, sizeof buf);
 	if(n > 0 && sysExecFn) {
+		char *nl = strchr(buf, '\n');
+		if(nl) *nl = '\0';
 		if(strncmp(buf, "exec ", 5) == 0) {
-			char *target = buf + 5;
-			char *nl = strchr(target, '\n');
-			if(nl) *nl = '\0';
-			sysExecFn(sysDispatchCtx, target);
+			sysExecFn(sysDispatchCtx, buf + 5);
 			changed = 1;
 		}
+		else if(strcmp(buf, "home") == 0) {
+			/* §2.7: home loads the launcher into VM #2 */
+			sysExecFn(sysDispatchCtx, "sys/roms/launcher.rom");
+			changed = 1;
+		}
+		/* sleep (§2.7): the lock lifecycle has no desktop host slice yet
+		   (no lock.rom render path); the verb is dropped until it can be
+		   honored honestly */
 	}
 
 	/* sys/plumb (§2.8): to: carries the destination slug; the rest is

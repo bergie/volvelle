@@ -53,4 +53,10 @@ void sys_tree_set_dispatch(sys_tree_exec_fn execFn, sys_tree_plumb_fn plumbFn, v
  * (launcher.md §2.9); pass NULL to fall back to the shared tree. */
 void sys_tree_set_writer_root(const char *root);
 
+/* Registers a system ROM (launcher.md §12: sys/roms/ holds the three
+ * replaceable chrome ROMs). Materialized as sys/roms/<name> symlinks
+ * so sys/ctl exec and any ROM can address them by tree path. */
+#define SYS_ROMS_MAX 8
+void sys_tree_set_rom(const char *name, const char *path);
+
 #endif

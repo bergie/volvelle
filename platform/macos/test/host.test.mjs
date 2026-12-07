@@ -294,6 +294,32 @@ rmSync(scratch, { recursive: true, force: true })
 	})
 }
 
+// ---- sys/ctl home + sys/roms (launcher.md §2.7, §12) ----
+{
+	const homeDir = join(scratch, 'homeverb')
+	mkdirSync(join(homeDir, 'apps'), { recursive: true })
+	copyFileSync(join(platformDir, 'build/launcher.rom'), join(homeDir, 'launcher.rom'))
+	copyFileSync(join(platformDir, 'build/hello.rom'), join(homeDir, 'apps', 'hello.rom'))
+	const henv = { ...process.env, HOME: homeDir }
+	const p = spawn(host, ['--renderer', 'dummy', '--restarts', '-1', '--status', 'none',
+		'--launcher', 'launcher.rom', '--apps', 'apps', '--shell'],
+		{ cwd: homeDir, env: henv, stdio: ['ignore', 'ignore', 'ignore'] })
+	await new Promise((resolve) => {
+		setTimeout(() => {
+			check('sys/roms materializes the chrome ROMs',
+				existsSync(join(homeDir, 'sys', 'roms', 'launcher.rom')))
+			writeFileSync(join(homeDir, 'sys', 'ctl'), 'home\n')
+			setTimeout(() => {
+				check('sys/ctl home is consumed', !existsSync(join(homeDir, 'sys', 'ctl')))
+				check('sys/ui/font-scale materializes the default step',
+					readFileSync(join(homeDir, 'sys', 'ui', 'font-scale'), 'utf8').includes('scale: 1'))
+				p.kill('SIGKILL')
+				resolve()
+			}, 1500)
+		}, 2000)
+	})
+}
+
 rmSync(scratch, { recursive: true, force: true })
 
 console.log(failures === 0 ? '\nall host tests passed' : `\n${failures} test(s) failed`)
