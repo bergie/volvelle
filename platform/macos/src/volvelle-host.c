@@ -1223,12 +1223,17 @@ get_button(SDL_Event *event)
 	return 0x00;
 }
 
+/* Varvara Mouse/button bits (varvara.md): primary 0x01, secondary
+   (right) 0x02, tertiary (middle) 0x04 — the SDL-to-Varvara mapping
+   lives in mouse_map.c (with the Cmd+Click trackpad affordance). */
+#include "mouse_map.h"
+
 static Uint8
-get_mouse_button(Uint8 event)
+get_mouse_button(const SDL_Event *event)
 {
-	if(event == 2) return 4;
-	if(event == 4) return 2;
-	return event;
+	return mouse_button_varvara(event->button.button,
+	    (SDL_GetModState() & KMOD_GUI) != 0,
+	    event->type == SDL_MOUSEBUTTONDOWN);
 }
 
 static Uint8
@@ -1321,11 +1326,11 @@ pump_events(void)
 		}
 		else if(event.type == SDL_MOUSEBUTTONUP) {
 			int vm = (status_visible && status_alive && event.button.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
-			mouse_up_vm(vm, get_mouse_button(SDL_BUTTON(event.button.button)));
+			mouse_up_vm(vm, get_mouse_button(&event));
 		}
 		else if(event.type == SDL_MOUSEBUTTONDOWN) {
 			int vm = (status_visible && status_alive && event.button.y < STATUS_H * zoom) ? VM_STATUS : VM_APP;
-			mouse_down_vm(vm, get_mouse_button(SDL_BUTTON(event.button.button)));
+			mouse_down_vm(vm, get_mouse_button(&event));
 		}
 		else if(event.type == SDL_MOUSEWHEEL)
 			mouse_scroll(event.wheel.x, event.wheel.y);
