@@ -466,6 +466,7 @@ mesh: $(HOST) $(RRCP_MINT) $(BUILD)/launcher.rom
 	sh test/mesh-sync.sh
 
 check: test
+	node test/bundle.test.mjs
 	node test/core.test.mjs
 	if [ -n "$(HOST)" ]; then node test/host.test.mjs; fi
 	node test/cli.test.mjs
