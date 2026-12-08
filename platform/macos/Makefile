@@ -357,7 +357,7 @@ $(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(CLI) $(APP)/Contents/MacOS/volvelle-cli
 	cp $(MAC_ROMS) $(ROMDIRS)/
-	cp volvelle.chr $(APP)/Contents/Resources/volvelle.chr
+	cp ../../assets/volvelle-24x24.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
 	@echo "built $(APP)"
@@ -365,8 +365,8 @@ $(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 # Apple-guideline icon: the HIG squircle with the volvelle glyph, colored
 # from ~/.theme when the user has one, else the HIG built-ins for the
 # current system appearance (icongen resolves the theme itself)
-$(BUILD)/Volvelle.icns: $(ICONGEN) volvelle.chr | $(BIN)
-	$(ICONGEN) --glyph volvelle.chr --icns $@
+$(BUILD)/Volvelle.icns: $(ICONGEN) ../../assets/volvelle-24x24.chr | $(BIN)
+	$(ICONGEN) --glyph ../../assets/volvelle-24x24.chr --icns $@
 
 # Vendored MicroFlo: the shared C++ FBP runtime (see vendor/microflo/VENDOR.md).
 # The pure component layer (component/packet/registry/components) compiles
