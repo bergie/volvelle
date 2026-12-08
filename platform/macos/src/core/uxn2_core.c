@@ -296,6 +296,8 @@ core_icon_bytes(unsigned char out[144])
 unsigned int
 console_input(int c, unsigned int type)
 {
+	if(getenv("VOLVELLE_TRANSPORT_DEBUG"))
+		fprintf(stderr, "[transport] input type=%u c=%02x\n", type, (unsigned char)c);
 	dev[0x12] = c, dev[0x17] = type;
 	if(console_vector)
 		uxn_eval(console_vector);
@@ -306,6 +308,10 @@ console_input(int c, unsigned int type)
 
 static const UxnConsoleTransport *console_transport;
 static int console_stream = -1; /* live stream handle, -1 when idle */
+/* exec results (busy, malformed) are terminal codes the ROM reads
+   immediately after the exec — the DEI hook must not re-poll them away
+   (§1.4: 0x16 is written by each exec result); the hold serves once */
+static Uint8 console_code_hold;
 
 void core_set_console_transport(const UxnConsoleTransport *t)
 {
@@ -367,32 +373,43 @@ static void
 console_deo_exec(void)
 {
 	Uint8 mode = dev[0x1e];
-	char request[256];
+	char request[264];
+	Uint8 code = 0xff;
 	if(mode & 0x08) {
-		/* close-only: close MUST NOT reconnect (launcher.md §1.4) */
+		/* close-only: close MUST NOT reconnect (§1.4); a deliberate
+		   close leaves 0x15 = 0x00 and 0x16 = 0x00 */
 		if(console_transport && console_stream >= 0)
 			console_transport->close(console_transport->ud, console_stream);
 		console_stream = -1;
-		dev[0x15] = 0;
+		dev[0x15] = 0, dev[0x16] = 0;
 		return;
 	}
 	if(!console_transport) {
 		/* hosts without the extension fail the exec; ROMs degrade to
-		   spool/standalone (app.md §7.3) */
-		dev[0x15] = 0, dev[0x16] = 0xff;
-		console_stream_event();
+		   spool/standalone (app.md §7.3). The wake fires only when
+		   the link state actually changed (§1.4.3) */
+		dev[0x16] = 0xff;
+		if(dev[0x15]) { dev[0x15] = 0; console_stream_event(); }
+		return;
+	}
+	/* one live stream per VM (§1.4.3): a second exec while a stream is
+	   open or connecting fails with 0x16 = 0x04 — the existing stream's
+	   state is untouched, and no wake fires (the ROM can poll 0x16 now) */
+	if(console_stream >= 0) {
+		dev[0x16] = 0x04;
+		console_code_hold = 0x04;
 		return;
 	}
 	console_read_request(request, sizeof request);
-	console_stream = console_transport->connect(console_transport->ud, request);
+	console_stream = console_transport->connect(console_transport->ud, request, &code);
 	if(console_stream < 0) {
-		/* malformed or unallowlisted request */
-		dev[0x15] = 0, dev[0x16] = 0xff;
-		console_stream_event();
+		dev[0x16] = code;
+		if(dev[0x15]) { dev[0x15] = 0; console_stream_event(); }
 		return;
 	}
-	/* the connect may complete asynchronously: the status bytes update
-	   through the DEI hooks; the host fires the vector on transitions */
+	/* the dial: 0x15 = 0x02 connecting immediately (§1.4.4); the
+	   terminal outcome arrives on the link-event wake */
+	dev[0x15] = 0x02, dev[0x16] = 0;
 }
 
 static Uint8 console_dei_live(void)
@@ -406,6 +423,11 @@ static Uint8 console_dei_live(void)
 static Uint8 console_dei_code(void)
 {
 	console_dei_live();
+	if(console_code_hold) {
+		/* an exec result outranks the stream's own code until read */
+		dev[0x16] = console_code_hold;
+		console_code_hold = 0;
+	}
 	return dev[0x16];
 }
 

@@ -82,12 +82,16 @@ void core_set_synthetic_fs(const UxnSynthetic *syn);
    degrade to the spool path (app.md §7.3). Optional per host. */
 typedef struct UxnConsoleTransport {
 	void *ud;
-	/* Parses and fulfills the request. Returns a stream handle >= 0 on
-	   success, negative on failure (malformed or unallowlisted: the
-	   exec fails with status 0xff 0xff). Connection completion is
-	   asynchronous: the host fires the console vector when the stream
-	   goes live or dies (the ROM reads 0x15 to tell which). */
-	int (*connect)(void *ud, const char *request);
+	/* Parses and fulfills the request (§1.4): returns a stream handle
+	   >= 0 on success; on failure sets *code to 0xff (malformed or
+	   unallowlisted), 0x01 (DNS resolution failure) or 0x02 (connection
+	   failure — refused, unreachable, reset) and returns negative.
+	   Connection completion is asynchronous: the dial sets 0x15 = 0x02
+	   (connecting) immediately and the terminal outcome arrives as a
+	   link-event wake (type 0). A second exec while a stream is open or
+	   connecting fails with 0x16 = 0x04 (busy) before the connect is
+	   ever called. */
+	int (*connect)(void *ud, const char *request, Uint8 *code);
 	/* Writes one byte to the stream; 0 on success, negative when the
 	   stream is not live. */
 	int (*write)(void *ud, int handle, Uint8 byte);

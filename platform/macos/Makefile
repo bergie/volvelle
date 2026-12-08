@@ -296,7 +296,7 @@ test: all
 	./build/bin/uxnasm test/roms/transport.test.tal $(BUILD)/transport.rom >/dev/null; \
 	python3 test/transport-echo.py > $(BUILD)/t/transport-port & tp=$$!; sleep 1; tpport=`head -1 $(BUILD)/t/transport-port`; \
 	tr=`timeout 20 ./build/bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 $(BUILD)/transport.rom "nc 127.0.0.1 $$tpport"`; \
-	case "$$tr" in *"ok 1 - roundtrip"*"ok 2 - closed"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
+	case "$$tr" in *"ok 1 - roundtrip"*"ok 7 - resolve"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
 	kill $$tp 2>/dev/null; wait 2>/dev/null; \
 	mkdir -p $(BUILD)/t/rebooter; \
 	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \

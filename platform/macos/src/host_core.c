@@ -33,6 +33,7 @@ void host_core_dbglog(const char *fmt, ...);
 #define dbglog host_core_dbglog
 
 static const struct HostCorePlatform *plat;
+static int64_t now_ms(void);
 static void boot_vm2(const char *rom_path, const char *ctx);
 static int resolve_app(const char *id, char *out, size_t cap);
 static void set_ctx_from_rom(const char *rom);
@@ -93,10 +94,13 @@ host_core_attention(void) { return attention_frames; }
    any shell. */
 #define TRANSPORT_STREAMS 4
 #define TRANSPORT_PEND_CAP 256
+#define TRANSPORT_CONNECT_WINDOW_MS 10000 /* §1.4: the bounded connect window */
+
 struct TransportStream {
 	int fd;
 	int connecting;
 	Uint8 live, code;
+	long long connect_started; /* unix ms, the dial window */
 	char pend[TRANSPORT_PEND_CAP];
 	int pend_n;
 };
@@ -121,9 +125,10 @@ static int transport_dbg(void)
 }
 
 static int
-transport_connect(void *ud, const char *request)
+transport_connect(void *ud, const char *request, Uint8 *code)
 {
 	(void)ud;
+	*code = 0xff; /* malformed or unallowlisted unless proven otherwise */
 	if(transport_dbg()) fprintf(stderr, "[transport] connect '%s'\n", request);
 	char verb[16], host[64], port[8];
 	/* bounded parse: verb host port — nothing else is allowlisted */
@@ -150,11 +155,12 @@ transport_connect(void *ud, const char *request)
 		hints.ai_socktype = SOCK_STREAM;
 		if(getaddrinfo(host, port, &hints, &res) != 0 || !res) {
 			if(transport_dbg())
-				fprintf(stderr, "[transport] getaddrinfo fail for '%s' port '%s'\n", host, port);
+				fprintf(stderr, "[transport] resolution fail for '%s' port '%s'\n", host, port);
+			*code = 0x01; /* §1.4: DNS resolution failure */
 			return -1;
 		}
 		fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-		if(fd < 0) { freeaddrinfo(res); return -1; }
+		if(fd < 0) { freeaddrinfo(res); *code = 0x02; return -1; }
 		{
 			int flags = fcntl(fd, F_GETFL, 0);
 			fcntl(fd, F_SETFL, flags | O_NONBLOCK);
@@ -163,6 +169,7 @@ transport_connect(void *ud, const char *request)
 		if(connect(fd, res->ai_addr, res->ai_addrlen) != 0 && errno != EINPROGRESS) {
 			close(fd);
 			freeaddrinfo(res);
+			*code = 0x02; /* §1.4: connection failure (refused, unreachable) */
 			return -1;
 		}
 		freeaddrinfo(res);
@@ -171,6 +178,9 @@ transport_connect(void *ud, const char *request)
 		s->live = 0;
 		s->code = 0;
 		s->pend_n = 0;
+		/* the bounded connect window (§1.4): the dial's outcome — live,
+		   refused, or the timeout code — lands within it */
+		s->connect_started = now_ms();
 		return i;
 	}
 }
@@ -214,7 +224,7 @@ transport_poll(void *ud, int handle, Uint8 *live, Uint8 *code)
 		return;
 	}
 	s = &transport_streams[handle];
-	*live = s->live;
+	*live = s->connecting ? 0x02 : s->live;
 	*code = s->code;
 }
 
@@ -256,10 +266,19 @@ transport_pump(void)
 			} else {
 				s->connecting = 0;
 				s->live = 0;
-				s->code = 0xff;
+				/* §1.4: refused/reset = 0x02, the window's end = 0x03 */
+				s->code = 0x02;
 				transport_reset(s);
 				console_stream_event();
 			}
+			continue;
+		}
+		if(s->connecting && now_ms() - s->connect_started >= TRANSPORT_CONNECT_WINDOW_MS) {
+			s->connecting = 0;
+			s->live = 0;
+			s->code = 0x03; /* the bounded connect window expired */
+			transport_reset(s);
+			console_stream_event();
 			continue;
 		}
 		if(re & (POLLIN | POLLHUP)) {
@@ -271,9 +290,10 @@ transport_pump(void)
 					console_stream_byte((Uint8)buf[b]);
 			}
 			if(k == 0 || (k < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
-				/* clean EOF: code 0; error: code 1 (nc exit-code convention) */
+				/* §1.4: clean EOF leaves 0x00; a reset mid-stream is a
+				   connection failure (0x02) */
 				s->live = 0;
-				s->code = (k == 0) ? 0 : 1;
+				s->code = (k == 0) ? 0x00 : 0x02;
 				transport_reset(s);
 				console_stream_event(); /* link-down: ROM reads 0x15 */
 			}
@@ -285,7 +305,7 @@ transport_pump(void)
 				s->pend_n -= (int)k;
 			} else if(k < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
 				s->live = 0;
-				s->code = 1;
+				s->code = 0x02;
 				transport_reset(s);
 				console_stream_byte(0);
 			}
@@ -301,6 +321,14 @@ static const char *const g_context_first_party[] = { "launcher", "status", "note
 static struct ContextEngine g_context;
 static struct CxGrants g_context_grants;
 static char g_context_workdir[1100];
+
+static int64_t
+now_ms(void)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
 
 static int64_t
 clock_ms(void)
