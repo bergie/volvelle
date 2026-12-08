@@ -9,13 +9,13 @@ A utility is one app in one repository: a **bundle** made of a Uxn ROM (the UI),
 
 Specifications, the Volvelle platform component set, and utility bundles use **[Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html)**: integer degrees counting down toward `0K` = frozen forever. A supporting component is always strictly cooler than anything it supports, or both are at `0K` together; when a platform cools, everything that depends on it cools with it. Nothing is battle-tested yet, so everything deliberately starts — and stays — at a somewhat high temperature: degrees are provisional while unreleased, specifications change in place at their current temperature, and only a released, battle-tested degree is immutable.
 - **This specification:** `100K`, pinned in `SPEC_VERSION` as `100K`. Once a Kelvin degree is released, its contract is immutable; breaking changes drop the degree (`100K` $\rightarrow$ `99K`).
-- **Ladder:** Varvara `80K` (metadata field `56` = `0050`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
+- **Ladder:** Varvara `79K` (metadata field `56` = `004f`) $<$ Volvelle specifications and platform, which ship together as one `100K` (metadata field `57` = `0064`) layer and cool together $<$ utility bundles.
 - **Utilities:** Start at `128K` and count down in integer Kelvin degrees, carried in ROM metadata field `58` (a `u16` Kelvin value, `app.md` §7.1) and mirrored in the signed manifest's `version=<degree>K` line, which is derived from field `58` of the assembled ROM; staying strictly warmer than the current Volvelle platform degree (`57`) until both reach `0K` together.
 
 Related context documents, to load alongside this one:
 
 - `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop; PalmOS/Psion EPOC/Plan 9 Acme UI conventions; per-view user-editable Acme command bars; the host-level `.snarf` clipboard; typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`); metadata (`56`, `57`, `58`, `83`, `a0`); plain-text storage rules; and its testing checklist.
-- `varvara.md`: Varvara device reference (`80K`) in the Volvelle agent context library (`~/.pi/agent/context/`), synthesized from the wiki spec for offline use (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)).
+- `varvara.md`: Varvara device reference (`79K`) in the Volvelle agent context library (`~/.pi/agent/context/`), synthesized from the wiki spec for offline use (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)).
 - `factotum-like.md`: The Factotum Spec — Varvara Factotum & Multi-Principal Capability Specification (`100K` / A35).
 - `components.md`: The Platform Component Set & RRCP Spool Specification (`100K`): audited platform component set, exact platform port types, RRCP spool components, Factotum components, and Reticulum verb components.
 - `~/.pi/agent/context/component-basics.md` (NoFlo 2.x patterns), `~/.pi/agent/context/package-installation.md` (first-party package distribution), `~/.pi/agent/context/signalk-visuals.md` (Signal K UI rules).
@@ -77,7 +77,7 @@ Follow this order. Keep the person's attention on the problem.
 7. **Fixed platform component set (`100K`).** Graphs use only the audited set. No dynamic component loading.
 8. **No mode flags** on components or in the ROM. Layout and pointer affordances derive dynamically from `Screen/width`, `Screen/height`, and observed input (`app.md` §3.4).
 9. **All external effects go through adapters.** Logic components never touch OS files outside configured roots, network, storage, or Reticulum directly.
-10. **Portable ROM only:** standard Varvara devices (`80K`); no reserved devices; no process spawning — the Console transport request (`app.md` §7.3) is the one sanctioned direct-network surface, a request the host fulfills (natively on Volvelle VMs, `launcher.md` §1.4), never a process model the ROM may assume; and no absolute paths anywhere in a bundle — not even built from untrusted data. Host services are reached through relative working-directory paths: the bundle's own data files, `spool/`, `blobs/`, `factotum/`, and the host-synthesized, policy-gated `sys/` system tree (e.g. `sys/plumb`, `sys/ui/font-scale`; `launcher.md` §2). System ROMs and utilities differ in mount breadth and policy, never in path form.
+10. **Portable ROM only:** standard Varvara devices (`79K`); no reserved devices; no process spawning — the Console transport request (`app.md` §7.3) is the one sanctioned direct-network surface, a request the host fulfills (natively on Volvelle VMs, `launcher.md` §1.4), never a process model the ROM may assume; and no absolute paths anywhere in a bundle — not even built from untrusted data. Host services are reached through relative working-directory paths: the bundle's own data files, `spool/`, `blobs/`, `factotum/`, and the host-synthesized, policy-gated `sys/` system tree (e.g. `sys/plumb`, `sys/ui/font-scale`; `launcher.md` §2). System ROMs and utilities differ in mount breadth and policy, never in path form.
 11. **Small screen first:** `320x240` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`app.md` §3.4).
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
 13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
@@ -97,11 +97,11 @@ Follow this order. Keep the person's attention on the problem.
 | Types | JSON Schemas for spool payloads; platform port types (Bang/Bool/Int/Str/Bytes, `components.md` §1) for graph ports | MUST. See §6.4. |
 | Build | Assemble the ROM; vendor dependencies | MUST. See §6.3. No other build step. |
 | Dependencies | Vendored, minimal | MUST. See §6.6. |
-| Targets | Varvara `80K` hosts at `320x240` and up (bare or Volvelle-hosted); FBP host runtime per platform (`platform_*.md`) | See §6.2, §9. |
+| Targets | Varvara `79K` hosts at `320x240` and up (bare or Volvelle-hosted); FBP host runtime per platform (`platform_*.md`) | See §6.2, §9. |
 
 ### 6.2 Platform baseline (A20, A11)
 
-- **ROM:** target Varvara `80K` (metadata field `56` = `0050`) and Volvelle platform `100K` (metadata field `57` = `0064`). Use only standard devices. MUST boot cleanly on a bare Varvara emulator (`uxnemu`, `uxn11`) as well as Volvelle hosts, degrading gracefully when `spool/ctl` or `factotum/` are absent.
+- **ROM:** target Varvara `79K` (metadata field `56` = `004f`) and Volvelle platform `100K` (metadata field `57` = `0064`). Use only standard devices. MUST boot cleanly on a bare Varvara emulator (`uxnemu`, `uxn11`) as well as Volvelle hosts, degrading gracefully when `spool/ctl` or `factotum/` are absent.
 - **Primary device:** LilyGO T-Deck Max (`320x240`, pure hardware keyboard, no trackball). Smartphone and laptop/desktop screens progressively enhance layout and pointer affordances (`app.md` §3.4).
 - **Host side:** the platform's FBP host runtime — a platform dependency that bundles never vendor, install, or interact with; browser host shells use **[Baseline](https://web.dev/baseline)** web platform features only.
 
@@ -385,7 +385,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D20 | Dual-frontend Factotum (`factotum/` VFS for ROM; `factotum/*` platform components for graphs). |
 | D21 | Capability-based spool routing: local fulfillment on capable hosts, RRCP companion forwarding on constrained devices. |
 | D22 | Multi-account utilities isolate accounts in `<working-root>/<account-id>/` and tag `spool/out/` jobs with `account:`. |
-| D23 | Varvara (`80K`), the Volvelle specifications and platform (one `100K` layer, cooling together), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
+| D23 | Varvara (`79K`), the Volvelle specifications and platform (one `100K` layer, cooling together), and utility bundles (starting at `128K`) use Kelvin versioning, counting down toward `0K`; a supporting component is always strictly cooler than anything it supports. |
 | D24 | Suspend-anywhere persistence: ROMs persist UI state on every mutation and restore it on launch; state validation never wedges the boot path; an unconfirmed escape hatch resets UI state, never data; hosts restore window geometry where they own windows (`app.md` §7.4). |
 | D25 | Graceful degradation ladder: every feature declares the host capability it needs (bare files, spool, factotum, sys tree, console transport); absent capabilities remove or visibly disable features — never break, hang, or fake success — and standalone remains the product (`app.md` §7.5). |
 | D26 | User sovereignty: no sideloading concept and no store monopoly — ROMs are ordinary files runnable however they arrived; any app-installer ROM is convenience, never a gate; security policy protects the user from third parties, not the owner from their own machine (`factotum-like.md` §1). |
@@ -401,13 +401,13 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 ## 14 External references
 
-- `app.md` (`100K`), `factotum-like.md` (`100K`), `components.md` (`100K`) — sibling documents in this repository; `varvara.md` (`80K`) — local offline copy of the [Varvara spec](https://wiki.xxiivv.com/site/varvara.html) in the agent context library; [Drifblim](https://git.sr.ht/~rabbits/drifblim) (pinned); [FBP Protocol 2](https://flowbased.github.io/fbp-protocol/) (`2.0.0-alpha.1`); [Dacar](https://github.com/bergie/dacar) (`1.0`); [RRCP](https://github.com/bergie/rrcp); [reticulum-js](https://reticulum.js.org/) (pinned); [MicroReticulum](https://github.com/attermann/microreticulum); [NoFlo](https://noflojs.org/); [MicroFlo](https://microflo.org/); [fbp-spec](https://github.com/flowbased/fbp-spec).
+- `app.md` (`100K`), `factotum-like.md` (`100K`), `components.md` (`100K`) — sibling documents in this repository; `varvara.md` (`79K`) — local offline copy of the [Varvara spec](https://wiki.xxiivv.com/site/varvara.html) in the agent context library; [Drifblim](https://git.sr.ht/~rabbits/drifblim) (pinned); [FBP Protocol 2](https://flowbased.github.io/fbp-protocol/) (`2.0.0-alpha.1`); [Dacar](https://github.com/bergie/dacar) (`1.0`); [RRCP](https://github.com/bergie/rrcp); [reticulum-js](https://reticulum.js.org/) (pinned); [MicroReticulum](https://github.com/attermann/microreticulum); [NoFlo](https://noflojs.org/); [MicroFlo](https://microflo.org/); [fbp-spec](https://github.com/flowbased/fbp-spec).
 
 ## 15 Acceptance checklist
 
 - [ ] `make check` passes: schemas validate, graphs type-check against the platform port contracts, and no Node/npm is needed anywhere in the build.
 - [ ] `make test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
-- [ ] Metadata registers as first reset instruction with Varvara `80K` (`56`), Volvelle `100K` (`57`), the utility bundle degree (`58`), the four identity strings, and 24x24 icon (`83`); the signed manifest's `version=` line matches field `58` of the assembled ROM.
+- [ ] Metadata registers as first reset instruction with Varvara `79K` (`56`), Volvelle `100K` (`57`), the utility bundle degree (`58`), the four identity strings, and 24x24 icon (`83`); the signed manifest's `version=` line matches field `58` of the assembled ROM.
 - [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, no persistent app chrome), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.

@@ -118,8 +118,6 @@ function Uxn (emu)
 		let steps = 0x80000
 		pc = at;
 		while(steps-- && this.step());
-		this.wst.ptr = this.wst.ptr & 0xff
-		this.rst.ptr = this.rst.ptr & 0xff
 	}
 
 	function sig(val) {

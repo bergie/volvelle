@@ -28,6 +28,11 @@ export class Volvelle {
     this.file2 = new FileDevice(this, 0xb0, this.fs)
     this.uxn = null
     this.onHalt = null
+    // The System/wst|rst port view (Varvara 79K): what DEI on ports 0x04/0x05
+    // reports — frozen at the vector-entry depth for the whole vector, and
+    // never the live in-vector depth (see platform_web.md, vendored uxn5 note).
+    this.wstPort = 0
+    this.rstPort = 0
   }
 
   async init() {
@@ -43,19 +48,38 @@ export class Volvelle {
       this.uxn = new Uxn(this)
       await this.uxn.init()
     }
+    // Stock Varvara 79K vector discipline: the core runs each vector on an
+    // internal copy of the stack pointers and restores them at BRK, so no
+    // stack byte survives a vector and vectors are stack-balanced by
+    // construction. The vendored uxn5 core predates 79K (its BRK leaves the
+    // pointers as the vector left them), so the shell provides the
+    // discipline here, for both the JS and WASM cores.
+    const rawEval = this.uxn.eval.bind(this.uxn)
+    this.uxn.eval = (addr) => {
+      const wst = this.uxn.wst.ptr
+      const rst = this.uxn.rst.ptr
+      this.wstPort = wst
+      this.rstPort = rst
+      try {
+        return rawEval(addr)
+      } finally {
+        this.uxn.wst.ptr = wst
+        this.uxn.rst.ptr = rst
+        this.wstPort = wst
+        this.rstPort = rst
+      }
+    }
     this.console.init()
     this.screen.init()
     this.controller.init()
   }
 
-  // Run a vector and reset the stack pointers. Uxn vectors must end with
-  // empty stacks (they interrupt arbitrarily, so no ROM can pass state
-  // through them); enforcing the convention here keeps a leaky draw or
-  // handler from eventually wrapping the stacks over live ROM state.
+  // Run a vector under the stock 79K discipline (the eval wrapper installed
+  // in init restores the entry stack pointers at exit — a vector cannot pass
+  // state to the next one through the stacks, and a leaky draw or handler
+  // cannot wrap the stacks over live ROM state).
   runVector(addr) {
     this.uxn.eval(addr)
-    this.uxn.wst.ptr = 0
-    this.uxn.rst.ptr = 0
   }
 
   start(rom) {
@@ -67,6 +91,10 @@ export class Volvelle {
   }
 
   dei(port) {
+    // System/wst|rst: the 79K port view, not device-memory echo (stock DEI
+    // reports the vector-entry depth; write-only echo is not guaranteed).
+    if (port === 0x04) return this.wstPort & 0xff
+    if (port === 0x05) return this.rstPort & 0xff
     switch (port & 0xf0) {
       case 0xc0: return this.datetime.dei(port) & 0xff
       case 0x20: return this.screen.dei(port) & 0xff
@@ -76,6 +104,10 @@ export class Volvelle {
 
   deo(port, val) {
     this.uxn.dev[port] = val
+    // Stock 79K: a rewind DEO to System/wst|rst updates the port view only
+    // — never the live stacks (which the eval wrapper restores at exit).
+    if (port === 0x04) this.wstPort = val
+    if (port === 0x05) this.rstPort = val
     switch (port & 0xf0) {
       case 0x00: this.system.deo(port); break
       case 0x10: this.console.deo(port); break
