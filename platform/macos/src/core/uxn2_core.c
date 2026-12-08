@@ -941,6 +941,8 @@ typedef struct {
 	char *rel; /* the ROM-relative path (context §3.2 capture subject) */
 	int synth; /* routed to the synthetic namespace (factotum/) */
 	int rejected; /* sandbox rejection: every op behaves as missing (§2.1) */
+	int hidden; /* host-owned prefix: missing semantics everywhere (SD8) */
+	int ro; /* read-only prefix: reads serve, writes fail (§2.2) */
 	enum { IDLE,
 		FILE_READ,
 		FILE_WRITE,
@@ -975,6 +977,50 @@ static char *file_root_real; /* realpath(file_root), computed once */
 #define FILE_GRANTS_MAX 8
 static char *file_grants[FILE_GRANTS_MAX]; /* realpath'd allowed roots */
 static int file_grants_n;
+
+/* Host-owned prefixes (SPEC.md §2.2, SD8): hidden prefixes behave as
+   missing paths in every operation INCLUDING listings — never indexed,
+   never observable; read-only prefixes serve reads and reject writes. */
+#define FILE_PREFIX_MAX 8
+static char *file_hidden[FILE_PREFIX_MAX];
+static int file_hidden_n;
+static char *file_ro[FILE_PREFIX_MAX];
+static int file_ro_n;
+
+static int
+file_prefix_match(char **list, int n, const char *path)
+{
+	for(int i = 0; i < n; i++) {
+		size_t pl = strlen(list[i]);
+		if(!strncmp(path, list[i], pl) && (path[pl] == 0 || path[pl] == '/'))
+			return 1;
+	}
+	return 0;
+}
+
+void
+core_hide_prefix(const char *prefix)
+{
+	if(!prefix || file_hidden_n >= FILE_PREFIX_MAX) return;
+	for(int i = 0; i < file_hidden_n; i++)
+		if(!strcmp(file_hidden[i], prefix)) return;
+	file_hidden[file_hidden_n] = malloc(strlen(prefix) + 1);
+	if(!file_hidden[file_hidden_n]) return;
+	strcpy(file_hidden[file_hidden_n], prefix);
+	file_hidden_n++;
+}
+
+void
+core_ro_prefix(const char *prefix)
+{
+	if(!prefix || file_ro_n >= FILE_PREFIX_MAX) return;
+	for(int i = 0; i < file_ro_n; i++)
+		if(!strcmp(file_ro[i], prefix)) return;
+	file_ro[file_ro_n] = malloc(strlen(prefix) + 1);
+	if(!file_ro[file_ro_n]) return;
+	strcpy(file_ro[file_ro_n], prefix);
+	file_ro_n++;
+}
 
 void
 core_add_grant_root(const char *path)
@@ -1022,28 +1068,27 @@ path_inside_allowed(const char *resolved)
 }
 
 /* Resolved-path containment for a target that may not exist yet
- * (creation): realpath the longest existing prefix and require it
+ * (creation): realpath the longest existing ancestor and require it
  * inside an allowed root; the non-existent remainder was already
- * lexically checked (no `..`). Returns 1 when the target may be used. */
+ * lexically checked (no `..`). When nothing on the path exists, the
+ * root itself is the containment base. Returns 1 when usable. */
 static int
 file_contained(const char *joined)
 {
 	char resolved[4096];
 	char scratch[4096];
-	if(!realpath(joined, resolved)) {
-		/* missing target: contain the deepest existing ancestor */
-		size_t jl = strlen(joined);
-		if(jl >= sizeof scratch) return 0;
-		memcpy(scratch, joined, jl + 1);
-		while(*scratch) {
-			char *slash = strrchr(scratch, '/');
-			if(!slash) break;
-			*slash = 0;
-			if(realpath(scratch[0] ? scratch : "/", resolved)) break;
-		}
-		if(!scratch[0] && !resolved[0]) return 0;
+	if(realpath(joined, resolved)) return path_inside_allowed(resolved);
+	size_t jl = strlen(joined);
+	if(jl >= sizeof scratch) return 0;
+	memcpy(scratch, joined, jl + 1);
+	while(*scratch) {
+		char *slash = strrchr(scratch, '/');
+		if(!slash) break;
+		*slash = 0;
+		if(realpath(scratch, resolved)) return path_inside_allowed(resolved);
 	}
-	return path_inside_allowed(resolved);
+	const char *base = file_root ? file_root : ".";
+	return realpath(base, resolved) ? path_inside_allowed(resolved) : 0;
 }
 
 /* Synthetic namespace routing (factotum-like.md §3): registered by the
@@ -1161,7 +1206,7 @@ put_statfile(Uint8 *dest, unsigned int *length, char *pathbuf, unsigned int pref
 }
 
 static unsigned int
-put_fdir(Uint8 *dest, unsigned int *length, const char *filepath, DIR *dir)
+put_fdir(Uint8 *dest, unsigned int *length, const char *filepath, const char *relbase, DIR *dir)
 {
 	static char pathbuf[0x200];
 	Uint8 *p = dest, *end = dest + *length - 1;
@@ -1177,6 +1222,19 @@ put_fdir(Uint8 *dest, unsigned int *length, const char *filepath, DIR *dir)
 		const char *name = de->d_name;
 		if(name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2])))
 			continue;
+		/* hidden prefixes never appear in listings (SD8): test the
+		   ROM-relative joined name against the host-owned set */
+		if(relbase) {
+			static char entry[0x200];
+			size_t bl = strlen(relbase), nl = strlen(name);
+			if(bl + 1 + nl + 1 < sizeof entry) {
+				memcpy(entry, relbase, bl);
+				if(bl && relbase[bl - 1] != '/') entry[bl++] = '/';
+				memcpy(entry + bl, name, nl + 1);
+				if(file_prefix_match(file_hidden, file_hidden_n, entry))
+					continue;
+			}
+		}
 		p += put_statfile(p, length, pathbuf, prefix_len, sizeof pathbuf, name);
 	}
 	*p = 0;
@@ -1336,6 +1394,8 @@ file_init(unsigned int id, Uint16 addr)
 		return 0;
 	}
 	ufs[id].rejected = 0;
+	ufs[id].hidden = file_prefix_match(file_hidden, file_hidden_n, (char *)&ram[addr]);
+	ufs[id].ro = file_prefix_match(file_ro, file_ro_n, (char *)&ram[addr]);
 	if(file_root && ram[addr] != '/') {
 		size_t rl = strlen(file_root), nl = strlen((char *)&ram[addr]);
 		if(rl + 1 + nl + 1 > FILE_MAX_NAME) { /* §2.1: MAX_NAME, NUL included */
@@ -1374,7 +1434,7 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 {
 	void *dest = &ram[addr];
 	unsigned int n, length = len;
-	if(ufs[id].filepath == 0 || ufs[id].rejected)
+	if(ufs[id].filepath == 0 || ufs[id].rejected || ufs[id].hidden)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;
@@ -1387,7 +1447,7 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 	if(ufs[id].state == FILE_READ)
 		n = fread(dest, 1, length, ufs[id].h.f);
 	else
-		n = put_fdir(dest, &length, ufs[id].filepath, ufs[id].h.dir);
+		n = put_fdir(dest, &length, ufs[id].filepath, ufs[id].rel, ufs[id].h.dir);
 	if(len > 0 && n == 0) file_reset(id);
 	/* a content read of >0 bytes is an Access (§3.2) */
 	if(n > 0 && file_capture_fn && ufs[id].rel)
@@ -1399,7 +1459,7 @@ static unsigned int
 file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 {
 	int existed;
-	if(ufs[id].filepath == 0 || ufs[id].rejected)
+	if(ufs[id].filepath == 0 || ufs[id].rejected || ufs[id].hidden || ufs[id].ro)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;
@@ -1430,7 +1490,7 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 	unsigned int length = len;
 	struct stat st;
 	if(ufs[id].filepath == 0) return 0;
-	if(ufs[id].rejected) /* missing semantics: the `!` fill */
+	if(ufs[id].rejected || ufs[id].hidden) /* missing semantics: the `!` fill */
 		return put_stat(&ram[addr], &length, len, 0, 1, 0);
 	if(ufs[id].synth) {
 		unsigned int size;
@@ -1449,7 +1509,7 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 static unsigned int
 file_delete(unsigned int id)
 {
-	if(ufs[id].filepath == 0 || ufs[id].rejected)
+	if(ufs[id].filepath == 0 || ufs[id].rejected || ufs[id].hidden)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;

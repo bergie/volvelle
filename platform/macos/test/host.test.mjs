@@ -187,7 +187,7 @@ if (existsSync(stateFile)) {
 
 // transport election (platform_macos.md §19): with two instances on one
 // data root, the first owns the Reticulum transport (flock on
-// sys/rns/transport.lock) and the second runs standalone instead of
+// state/rns/transport.lock) and the second runs standalone instead of
 // silently splitting UDP packets with it
 {
 	const electDir = join(scratch, 'elect')
@@ -200,7 +200,7 @@ if (existsSync(stateFile)) {
 		'--restarts', '-1', '--hidden', '--shell', '--launcher', join(platformDir, 'build/launcher.rom')],
 		{ encoding: 'utf8', cwd: electDir, env: electionEnv })
 	// wait until the owner holds the lock file
-	const lockPath = join(electDir, 'sys/rns/transport.lock')
+	const lockPath = join(electDir, 'state/rns/transport.lock')
 	for (let i = 0; i < 50 && !existsSync(lockPath); i++) {
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
 	}

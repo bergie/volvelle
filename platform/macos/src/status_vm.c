@@ -19,6 +19,10 @@
 int
 svm_boot(const char *rom_path)
 {
+	/* the keyring is excluded from every mount, chrome's full-tree
+	   mount included (SPEC.md §3) */
+	st_core_hide_prefix("state/keyring");
+	st_core_hide_prefix(".kv");
 	return system_boot((char *)rom_path, 0);
 }
 

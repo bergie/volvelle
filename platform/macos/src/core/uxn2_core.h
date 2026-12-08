@@ -51,6 +51,8 @@ void core_set_boot_path(const char *rom_path);
 void core_set_file_root(const char *root);
 void core_set_capture(void (*fn)(void *ud, const char *path, int is_write, long bytes, int existed), void *ud);
 void core_add_grant_root(const char *path);
+void core_hide_prefix(const char *prefix);
+void core_ro_prefix(const char *prefix);
 
 /* Synthetic File-device namespace (factotum-like.md §3): relative paths
    under "factotum/" route to the host-provided service instead of the

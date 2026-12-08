@@ -627,8 +627,8 @@ void
 cx_persist(struct ContextEngine *e, const struct CxAead *aead, const char *dir)
 {
 	char path[1200];
-	uint8_t *plain, *blob;
-	size_t pn, bn;
+	uint8_t *plain, *blob = NULL;
+	size_t pn, bn = 0;
 	FILE *f;
 	if(!aead || !e->dirty) return;
 	plain = serialize_ring(e, &pn);
@@ -642,8 +642,9 @@ cx_persist(struct ContextEngine *e, const struct CxAead *aead, const char *dir)
 			fwrite(blob, 1, bn, f);
 			fclose(f);
 		}
+		free(blob);
+		blob = NULL;
 	}
-	free(blob);
 	free(plain);
 	plain = serialize_counters(e, &pn);
 	if(!plain) return;
@@ -654,8 +655,9 @@ cx_persist(struct ContextEngine *e, const struct CxAead *aead, const char *dir)
 			fwrite(blob, 1, bn, f);
 			fclose(f);
 		}
+		free(blob);
+		blob = NULL;
 	}
-	free(blob);
 	free(plain);
 	e->dirty = 0;
 }

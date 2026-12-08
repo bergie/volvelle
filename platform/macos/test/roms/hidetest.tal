@@ -1,0 +1,96 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Host-owned prefix conformance (SPEC.md §2.2, §3, SD8): graph state
+  (.kv/) is never ROM-observable, the bundle graph (graphs/) is visible
+  but read-only, and the keyring (state/keyring/) is excluded from every
+  mount. Run under volvelle-host (which binds the prefixes):
+    volvelle-host --renderer dummy --no-rns --status none hidetest.rom )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $4 &type $1 &write $1
+|a0 @File1 &vector $2 &success $2 &stat $2 &delete $1 &append $1 &name $2 &length $2 &read $2 &write $2
+|d0 @AgentTest &plan $2 &assert $1 &mark $1 &check $1 &msg $2 &snap $2 &len $2 &done $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0008 ;tap-plan JSR2
+
+	( 1 stat .kv/x: missing semantics — the ! fill )
+	;p-kv .File1/name DEO2
+	#0004 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0004 ;s-kv-st ;tap-is JSR2
+	( 2 and the fill character )
+	;sbuf LDA #21 EQU #00 SWP #0001 ;s-kv-fill ;tap-is JSR2
+	( 3 read .kv/x: success 0 )
+	;p-kv .File1/name DEO2
+	#0004 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0000 ;s-kv-rd ;tap-is JSR2
+	( 4 write .kv/x: success 0 )
+	;p-kv .File1/name DEO2
+	#0002 .File1/length DEO2
+	#00 .File1/append DEO
+	;data .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-kv-wr ;tap-is JSR2
+	( 5 write graphs/x: read-only — fails )
+	;p-graphs .File1/name DEO2
+	#0002 .File1/length DEO2
+	;data .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-gr-wr ;tap-is JSR2
+	( 6 read graphs/placeholder: served (the host created it) )
+	;p-grfile .File1/name DEO2
+	#0004 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0001 ;s-gr-rd ;tap-is JSR2
+	( 7 stat state/keyring/x: missing semantics )
+	;p-keyring .File1/name DEO2
+	#0004 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0004 ;s-kr-st ;tap-is JSR2
+	( 8 the root listing never shows .kv )
+	;p-root .File1/name DEO2
+	#0008 .File1/length DEO2
+	;rbuf .File1/read DEO2
+	.File1/success DEI2 #0008 ;s-root-list ;tap-is JSR2
+	;rbuf ;scan-kv JSR2 ( scans one listing chunk for ".kv" )
+	#00 SWP #0000 ;s-root-nokv ;tap-is JSR2
+
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+
+( scans rbuf..rbuf+7 for the byte pair ".k" — returns 0 when absent )
+@scan-kv ( -- flag )
+	#0000
+	&scan
+		DUP #06 GTH ?&done
+		;rbuf OVR2 ADD2 LDA #2e EQU
+		;rbuf ROT ADD2 INC2 LDA #6b EQU
+		AND ?&found
+		INC2
+		!&scan
+	&done
+		#00 JMP2r
+	&found
+		#01 JMP2r
+
+@p-kv ".kv/x 00
+@p-graphs "graphs/x 00
+@p-grfile "graphs/placeholder 00
+@p-keyring "state/keyring/x 00
+@p-root ". 00
+@data "ab
+@sbuf $8
+@rbuf $10
+@s-kv-st "kv-st 00
+@s-kv-fill "kv-fill 00
+@s-kv-rd "kv-rd 00
+@s-kv-wr "kv-wr 00
+@s-gr-wr "gr-wr 00
+@s-gr-rd "gr-rd 00
+@s-kr-st "kr-st 00
+@s-root-list "root-list 00
+@s-root-nokv "root-nokv 00
+
+~../../../../lib/tap.tal

@@ -31,6 +31,8 @@
 #define core_set_file_root VOLVELLE_P(core_set_file_root)
 #define core_set_capture VOLVELLE_P(core_set_capture)
 #define core_add_grant_root VOLVELLE_P(core_add_grant_root)
+#define core_hide_prefix VOLVELLE_P(core_hide_prefix)
+#define core_ro_prefix VOLVELLE_P(core_ro_prefix)
 #define core_set_synthetic_fs VOLVELLE_P(core_set_synthetic_fs)
 #define core_icon_bytes VOLVELLE_P(core_icon_bytes)
 #define console_input VOLVELLE_P(console_input)

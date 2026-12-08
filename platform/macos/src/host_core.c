@@ -781,6 +781,12 @@ host_core_write_app_index(void) { write_app_index(); }
 void
 host_core_init(void)
 {
+	/* host-owned prefixes (SPEC.md §2.2, SD8): graph state is never
+	   ROM-observable, the bundle graph is read-only, and the keyring
+	   (state/keyring, §3) is excluded from every mount */
+	core_hide_prefix(".kv");
+	core_hide_prefix("state/keyring");
+	core_ro_prefix("graphs");
 	core_set_console_transport(&host_transport);
 	/* the context engine: load the privacy blacklist and restore the
 	   ciphertext store before any VM boots, so capture covers the first
