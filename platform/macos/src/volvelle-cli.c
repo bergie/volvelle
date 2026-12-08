@@ -452,6 +452,7 @@ main(int argc, char **argv)
 				mkdir(apps_dir, 0755);
 				mkdir(approot, 0755);
 				core_set_file_root(approot);
+				core_add_grant_root("sys"); /* the mount is a sandbox grant */
 			}
 			snprintf(g_snarf_root, sizeof g_snarf_root, "%s", args_have_path(argc, argv, argstart) ? "." : approot);
 		}

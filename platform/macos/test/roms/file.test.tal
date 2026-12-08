@@ -16,7 +16,7 @@
 |0100
 @on-reset ( -> )
 	;tap-init JSR2
-	#0021 ;tap-plan JSR2
+	#0028 ;tap-plan JSR2
 
 	( 1 write: two bytes replace-on-create )
 	;name .File1/name DEO2
@@ -118,6 +118,39 @@
 	#01 .File2/delete DEO
 	.File2/success DEI2 #0001 ;s-two-del ;tap-is JSR2
 
+	( 23-28 the §2.1 sandbox: escapes behave exactly like missing paths )
+	( .. escape: write fails, stat fills ! )
+	;n-up .File1/name DEO2
+	#0004 .File1/length DEO2
+	#00 .File1/append DEO
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-up-wr ;tap-is JSR2
+	;n-up .File1/name DEO2
+	#0004 .File1/length DEO2
+	;sbuf .File1/stat DEO2
+	.File1/success DEI2 #0004 ;s-up-st ;tap-is JSR2
+	;sbuf LDA #21 EQU #00 SWP #0001 ;s-up-fill ;tap-is JSR2
+	( a balanced .. component still rejects: any .. in the name )
+	;n-mid .File1/name DEO2
+	#0002 .File1/length DEO2
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-mid-wr ;tap-is JSR2
+	( an absolute name rejects )
+	;n-abs .File1/name DEO2
+	#0002 .File1/length DEO2
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-abs-wr ;tap-is JSR2
+	( over-MAX_NAME rejects: a 300-byte name over the 256 cap )
+	;longbuf .File1/name DEO2
+	#0002 .File1/length DEO2
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0000 ;s-long-wr ;tap-is JSR2
+	( a legal nested path still works: parents created, bytes written )
+	;n-deep .File1/name DEO2
+	#0002 .File1/length DEO2
+	;str-a .File1/write DEO2
+	.File1/success DEI2 #0002 ;s-deep-wr ;tap-is JSR2
+
 	( cleanup )
 	;name .File1/name DEO2
 	#01 .File1/delete DEO
@@ -128,6 +161,7 @@
 @str-a "Ok
 @str-b "ki
 @str-c "new
+
 @str-d "x1
 @name "volvelle-core-file-test.txt 00
 @name2 "volvelle-core-file-test-2.txt 00
@@ -168,5 +202,20 @@
 @s-two-rd "two-rd 00
 @s-two-ab "two-ab 00
 @s-two-del "two-del 00
+@s-up-wr "up-wr 00
+@s-up-st "up-st 00
+@s-up-fill "up-fill 00
+@s-mid-wr "mid-wr 00
+@s-abs-wr "abs-wr 00
+@s-long-wr "long-wr 00
+@s-deep-wr "deep-wr 00
+
+
+@longbuf "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 00
+
+@n-up "../escape 00
+@n-mid "a/../b 00
+@n-abs "/tmp/escape 00
+@n-deep "d1/d2/deep.txt 00
 
 ~../../../../lib/tap.tal

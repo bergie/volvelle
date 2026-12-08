@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <string.h>
+#include <limits.h>
+#include <sys/stat.h>
 
 #ifndef VOLVELLE_NO_AUDIO
 /* the audio section below uses SDL audio + event APIs (upstream parity) */
@@ -938,6 +940,7 @@ typedef struct {
 	char *alloc; /* heap path composed with the instance root */
 	char *rel; /* the ROM-relative path (context §3.2 capture subject) */
 	int synth; /* routed to the synthetic namespace (factotum/) */
+	int rejected; /* sandbox rejection: every op behaves as missing (§2.1) */
 	enum { IDLE,
 		FILE_READ,
 		FILE_WRITE,
@@ -961,6 +964,87 @@ core_set_capture(void (*fn)(void *ud, const char *path, int is_write, long bytes
 
 static UxnFile ufs[2];
 static char *file_root; /* this instance's working root (NULL = the cwd) */
+static char *file_root_real; /* realpath(file_root), computed once */
+
+/* The sandbox (SPEC.md §2.1): the ROM names paths relative to its
+   working root; a `..` component or an absolute name rejects the path,
+   and the resolved target must remain inside the root or a granted
+   mount (the sys/ view). A rejected path behaves exactly like a
+   missing one — stat fills `!`, reads and writes return 0. */
+#define FILE_MAX_NAME 256
+#define FILE_GRANTS_MAX 8
+static char *file_grants[FILE_GRANTS_MAX]; /* realpath'd allowed roots */
+static int file_grants_n;
+
+void
+core_add_grant_root(const char *path)
+{
+	char resolved[4096];
+	if(!path || file_grants_n >= FILE_GRANTS_MAX) return;
+	if(!realpath(path, resolved)) return;
+	for(int i = 0; i < file_grants_n; i++)
+		if(!strcmp(file_grants[i], resolved)) return;
+	file_grants[file_grants_n] = malloc(strlen(resolved) + 1);
+	if(!file_grants[file_grants_n]) return;
+	strcpy(file_grants[file_grants_n], resolved);
+	file_grants_n++;
+}
+
+static int
+path_has_dotdot(const char *p)
+{
+	const char *s = p;
+	while(*s) {
+		if(s[0] == '.' && s[1] == '.' && (s == p || s[-1] == '/') && (s[2] == '/' || !s[2]))
+			return 1;
+		s++;
+	}
+	return 0;
+}
+
+/* Is `resolved` inside any allowed root? Exact-root equality passes. */
+static int
+path_inside_allowed(const char *resolved)
+{
+	size_t n = strlen(resolved);
+	const char *roots[FILE_GRANTS_MAX + 1];
+	int rn = 0;
+	if(file_root_real) roots[rn++] = file_root_real;
+	for(int i = 0; i < file_grants_n && rn < FILE_GRANTS_MAX + 1; i++)
+		roots[rn++] = file_grants[i];
+	if(!rn) return 1; /* no root bound: nothing to contain (bare runner) */
+	for(int i = 0; i < rn; i++) {
+		size_t rl = strlen(roots[i]);
+		if(n == rl && !strncmp(resolved, roots[i], rl)) return 1;
+		if(n > rl && !strncmp(resolved, roots[i], rl) && resolved[rl] == '/') return 1;
+	}
+	return 0;
+}
+
+/* Resolved-path containment for a target that may not exist yet
+ * (creation): realpath the longest existing prefix and require it
+ * inside an allowed root; the non-existent remainder was already
+ * lexically checked (no `..`). Returns 1 when the target may be used. */
+static int
+file_contained(const char *joined)
+{
+	char resolved[4096];
+	char scratch[4096];
+	if(!realpath(joined, resolved)) {
+		/* missing target: contain the deepest existing ancestor */
+		size_t jl = strlen(joined);
+		if(jl >= sizeof scratch) return 0;
+		memcpy(scratch, joined, jl + 1);
+		while(*scratch) {
+			char *slash = strrchr(scratch, '/');
+			if(!slash) break;
+			*slash = 0;
+			if(realpath(scratch[0] ? scratch : "/", resolved)) break;
+		}
+		if(!scratch[0] && !resolved[0]) return 0;
+	}
+	return path_inside_allowed(resolved);
+}
 
 /* Synthetic namespace routing (factotum-like.md §3): registered by the
    host; file paths under the prefix route to it. The prefix is fixed —
@@ -981,7 +1065,20 @@ void
 core_set_file_root(const char *root)
 {
 	char *copy;
+	char resolved[4096];
+	/* a new working root starts a fresh grant set (the old mounts do
+	   not carry over) */
+	for(int i = 0; i < file_grants_n; i++) free(file_grants[i]);
+	file_grants_n = 0;
+	if(file_root_real) {
+		free(file_root_real);
+		file_root_real = NULL;
+	}
 	if(!root) {
+		if(realpath(".", resolved)) {
+			file_root_real = malloc(strlen(resolved) + 1);
+			if(file_root_real) strcpy(file_root_real, resolved);
+		}
 		file_root = NULL;
 		return;
 	}
@@ -989,6 +1086,10 @@ core_set_file_root(const char *root)
 	if(!copy) return;
 	strcpy(copy, root);
 	file_root = copy;
+	if(realpath(root, resolved)) {
+		file_root_real = malloc(strlen(resolved) + 1);
+		if(file_root_real) strcpy(file_root_real, resolved);
+	}
 }
 
 static inline unsigned int
@@ -1134,6 +1235,7 @@ file_open(unsigned int id, unsigned int want_write, Uint8 flags)
 {
 	UxnFile *u = &ufs[id];
 	struct stat st;
+	if(u->rejected) return 0;
 	if(u->synth) {
 		/* synthetic namespace: the service decides liveness */
 		unsigned int size;
@@ -1226,8 +1328,20 @@ file_init(unsigned int id, Uint16 addr)
 		return 0;
 	}
 	ufs[id].synth = 0;
+	/* the sandbox (§2.1): relative names only, no `..` component, the
+	   joined path under MAX_NAME — a rejection behaves exactly like a
+	   missing path everywhere */
+	if(ram[addr] == '/' || path_has_dotdot((char *)&ram[addr])) {
+		ufs[id].rejected = 1;
+		return 0;
+	}
+	ufs[id].rejected = 0;
 	if(file_root && ram[addr] != '/') {
 		size_t rl = strlen(file_root), nl = strlen((char *)&ram[addr]);
+		if(rl + 1 + nl + 1 > FILE_MAX_NAME) { /* §2.1: MAX_NAME, NUL included */
+			ufs[id].rejected = 1;
+			return 0;
+		}
 		ufs[id].alloc = malloc(rl + 1 + nl + 1);
 		if(ufs[id].alloc) {
 			memcpy(ufs[id].alloc, file_root, rl);
@@ -1236,8 +1350,22 @@ file_init(unsigned int id, Uint16 addr)
 			ufs[id].filepath = ufs[id].alloc;
 		} else
 			ufs[id].filepath = (char *)&ram[addr];
-	} else
+	} else {
+		/* no root: the name itself is the joined path — MAX_NAME still
+		   applies (§2.1: the joined path stays under 256 with NUL) */
+		if(ram[addr] != '/' && strlen((char *)&ram[addr]) + 1 > FILE_MAX_NAME) {
+			ufs[id].rejected = 1;
+			return 0;
+		}
 		ufs[id].filepath = (char *)&ram[addr];
+	}
+	/* resolved-path containment (SD37): the target must resolve inside
+	   the working root or a granted mount; checked immediately before
+	   use (file_open) — the check-and-use upgrade to openat is recorded */
+	if(!file_contained(ufs[id].filepath)) {
+		ufs[id].rejected = 1;
+		return 0;
+	}
 	return 0;
 }
 
@@ -1246,7 +1374,7 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 {
 	void *dest = &ram[addr];
 	unsigned int n, length = len;
-	if(ufs[id].filepath == 0)
+	if(ufs[id].filepath == 0 || ufs[id].rejected)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;
@@ -1271,7 +1399,7 @@ static unsigned int
 file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 {
 	int existed;
-	if(ufs[id].filepath == 0)
+	if(ufs[id].filepath == 0 || ufs[id].rejected)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;
@@ -1301,8 +1429,9 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 	unsigned int err, dir;
 	unsigned int length = len;
 	struct stat st;
-	if(ufs[id].filepath == 0)
-		return 0;
+	if(ufs[id].filepath == 0) return 0;
+	if(ufs[id].rejected) /* missing semantics: the `!` fill */
+		return put_stat(&ram[addr], &length, len, 0, 1, 0);
 	if(ufs[id].synth) {
 		unsigned int size;
 		if(!file_syn) return 0;
@@ -1320,7 +1449,7 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 static unsigned int
 file_delete(unsigned int id)
 {
-	if(ufs[id].filepath == 0)
+	if(ufs[id].filepath == 0 || ufs[id].rejected)
 		return 0;
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;

@@ -50,6 +50,7 @@ void core_set_boot_path(const char *rom_path);
    resolve against it. Call before the ROM boots; NULL restores the cwd. */
 void core_set_file_root(const char *root);
 void core_set_capture(void (*fn)(void *ud, const char *path, int is_write, long bytes, int existed), void *ud);
+void core_add_grant_root(const char *path);
 
 /* Synthetic File-device namespace (factotum-like.md §3): relative paths
    under "factotum/" route to the host-provided service instead of the

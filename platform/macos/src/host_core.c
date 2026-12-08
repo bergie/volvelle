@@ -594,6 +594,7 @@ boot_vm2(const char *rom_path, const char *ctx)
 		sys_tree_set_writer_root(approot);
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
 		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
+		core_add_grant_root("sys"); /* the mount is a sandbox grant (§2.1) */
 		plat->load_menu(rom_path);
 		context_mount_for(ctx, approot);
 	}

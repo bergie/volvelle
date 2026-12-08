@@ -20,6 +20,13 @@ static int resolvePath(const char *rel, char *out, size_t cap)
 	if (!rel || rel[0] == '/') {
 		return -1; /* absolute paths never resolve through the root */
 	}
+	/* the §2.1 sandbox: no `..` component ever escapes the root */
+	for (const char *s = rel; *s; s++) {
+		if (s[0] == '.' && s[1] == '.' && (s == rel || s[-1] == '/') &&
+		    (s[2] == '/' || !s[2])) {
+			return -1;
+		}
+	}
 	if ((size_t)snprintf(out, cap, "%s/%s", fsRoot, rel) >= cap) {
 		return -1;
 	}
