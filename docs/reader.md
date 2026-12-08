@@ -226,8 +226,8 @@ The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); hum
 | `0x3000–0x37ff` | 2 KB | Page history ring buffer (512 × 32-bit page-start byte offsets) |
 | `0x3800–0x3bff` | 1 KB | Document navigation stack (32 entries: path_hash + byte_offset) |
 | `0x3c00–0x47ff` | 3 KB | Current-page link & image hitbox table (64 interactive targets per page) |
-| `0x4800–0x4fff` | 2 KB | Current-page highlight span overlay table (64 × [start_byte, end_byte]) |
-| `0x5000–0x5fff` | 4 KB | Glyph width table (Atkinson Hyperlegible width tables, `fonts.md`) + scratch I/O |
+| `0x4800–0x4fff` | 2 KB | Current-page span overlay table (64 × [start_byte, end_byte]) — saved highlights (§5.7) and search matches (§5.4) share one mechanism |
+| `0x5000–0x5fff` | 4 KB | Glyph width table (Atkinson Hyperlegible width tables, `fonts.md`) + scratch I/O, including the 64 B search pattern buffer and the 1 KB regex node arena (the editor's shared vendored regex module, §5.4) |
 | `0x6000–0xffff` | 40 KB | Sliding UTF-8 document stream window (4 KB lookbehind + 36 KB lookahead) |
 
 ### 5.2 Supported Markdown subset & visual cues
@@ -267,8 +267,12 @@ Canonical keys per `app.md` §4.4 and HIG §5.1/§5.3; the volume rocker is synt
 | Toggle status strip | `Alt+Space` (HIG §5.2 — never `Esc`) | `Alt+Space` | `Alt+Space` |
 | Previous / next document | `[` / `]` (via `urlPrev`/`urlNext` or cached `toc.opml`, §3.3) | `[` / `]` | `[` / `]` |
 | Back / dismiss (HIG §5.2) | `Esc` — closes overlay, image, drawer, highlight mode | `Esc` | `Esc` |
+| Search line | `/` | `/` (or on-screen keyboard) | `/` |
+| Next / previous match | `n` / `N` | `n` / `N` | `n` / `N` |
 
-Printable keys not listed type nothing in the reader (it is a read-only paginated view — there is no filter to feed, `app.md` §4.4).
+Printable keys other than `/` type nothing in the reader (it is a read-only paginated view — there is no filter to feed, `app.md` §4.4); `/` is the search line (in-document search, below).
+
+**In-document search** (`/` — the editor's method, `edit`: the `/pattern` ex-line search over the vendored regex module; its SPEC text lands with that slice): the one printable key the reader consumes. `/` summons the bottom prompt bar as a search line (the editor's ex-line pattern); `Enter` compiles the pattern with the same vendored regex module the editor links (`compile` → `rx-search`, line-oriented semantics, the recoverable-error patch included — an invalid pattern toasts the error in the prompt bar and keeps the line open, never halting the ROM), then walks the document stream forward from the current page's first byte in ≤511-byte staging chunks through the IO buffer (the editor's line-walk pattern; a match is found within a chunk — a pattern straddling a chunk boundary is found on the next walk, a documented limitation). The first hit seeks the view to the match's page via the §5.3 layout machinery (backward navigation applies when the hit precedes the page) and places the span in the span overlay table rendered in inverted video — the same mechanism and rendering saved highlights use (§5.7), matching the editor's selection inversion. No hit toasts `Pattern not found` (the editor's wording) and the view stays put. `n` / `N` repeat forward/backward from the current match (backward resumes from the match start); the last pattern persists for the session and a bare `Enter` on an empty search line reuses it (the editor's register semantics). Search matches are ephemeral — only highlight mode (§5.7) persists spans to `hl/<doc_hash>.tsv`; `Esc` clears the search line and the match spans.
 
 ### 5.5 Contextual 3-softkey bar (`#f1` / `#f2` / `#f3`)
 
@@ -295,7 +299,7 @@ Pressing `i` (or selecting Info from the Links drawer) opens a modal provenance 
 
 ### 5.7 Global highlighting workflow
 
-* Entering highlight mode (`h` or Softkey 2) highlights the first word on the current page in inverted video ([start_byte, end_byte]).
+* Entering highlight mode (`h` or Softkey 2) highlights the first word on the current page in inverted video ([start_byte, end_byte]) — the same span overlay table and inverted-video rendering that in-document search matches use (§5.4, the editor's selection inversion).
 * `Left`/`Right` adjusts end_byte by word; `Shift+Left`/`Shift+Right` adjusts start_byte; `Up`/`Down` expands by line.
 * Activating **Save Quote** (Softkey 1 or `Enter`):
   * Reads the raw UTF-8 slice [start_byte, end_byte] from the source file, normalizes internal newlines, and appends to `notes/highlights.md`:
@@ -340,7 +344,7 @@ When the user activates `[label](target)` or `![alt](target)`:
 * **Mode detection:** on reset, before any vector registration, the ROM reads `Screen/width`; `0x0000` selects the Console front-end — only the `Console` vector is registered, and the `Screen`, `Controller`, and `Mouse` devices are never written (the `edit` §9.1 pattern).
 * **Terminal setup & sizing:** alternate screen, hidden cursor, SGR mouse tracking, and the `ESC[6n` size probe (default 80×24); `Ctrl+L` re-probes. Layout mirrors the `Screen` front-end at cell granularity with the probed `con/cols`/`con/rows` in place of `Screen/width`/`Screen/height` (§5.3): the transient inverted header row, the wrapped body viewport, and the bottom `p. 3/14 · 21%` indicator row. Raw-mode input is a host-wrapper concern, non-normative (`edit` §9.2).
 * **Rendering:** the supported Markdown subset (§5.2) renders as plain text; visual cues map to SGR styling — headings bold (`ESC[1m`), links underlined, code spans faint (`ESC[2m`), highlight spans reverse video (`ESC[7m`), `↗`/`✓`/`✕` cues emitted as glyphs — satisfying the two-tone discipline (HIG §3) literally. `[IMG: alt]` placeholders render as bordered text boxes; a cached `.pbm` never renders in console mode (the terminal has no pixel surface), so the placeholder carries only the `✓` presence cue.
-* **Input:** the console decoder (`edit` §9.3) emits the same Controller-shaped events, so the §5.4 key model is shared unchanged — `Space`/`b`, `Tab` link focus, `Enter` activation, `l`, `i`, `h`, `[`/`]`, `Esc`, `q`/`Backspace`. The rocker and tap targets have no console equivalent; their actions stay keyboard-reachable.
+* **Input:** the console decoder (`edit` §9.3) emits the same Controller-shaped events, so the §5.4 key model is shared unchanged — `Space`/`b`, `Tab` link focus, `Enter` activation, `l`, `i`, `h`, `[`/`]`, `Esc`, `q`/`Backspace`, and `/` search (`n`/`N` repeats; the search line renders on the bottom prompt row and match spans ride the same §5.4 overlay mechanism, printed reverse-video `ESC[7m` like saved highlights). The rocker and tap targets have no console equivalent; their actions stay keyboard-reachable.
 * **Pager contract:** invoked as `uxncli reader.rom <path> [+N|pN]` (§10), the reader behaves like `less`: `q` exits, the page keys page. Exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — `#80` (status 0) after a normal `q`, `#01` (status 1) when the document failed to load — making it composable in scripts. Piped stdin follows the `$VISUAL` pattern: hosts materialize the stream into a temp file and pass its path as host data; temporary-file sessions skip progress persistence — paths under `/tmp/`, `/var/tmp/`, or `/dev/shm/` never write `var/cache/pos/` (§5.3), so paging `git log` output leaves no reading-progress residue.
 * **Context degradation:** without a host graph there is no plumb daemon; transitions that would launch another ROM (§5.8 link resolution, §5.5 softkeys) degrade per `app.md` §7.5 — Edit/Clip/Save render as a one-line toast (`EDIT: NO HOST`) instead of failing silently. Links that resolve inside the working root (cached URLs, relative notes, ZIM/article pages) remain fully functional, since they are `File`-device operations.
 
