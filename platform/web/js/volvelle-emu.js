@@ -53,18 +53,24 @@ export class Volvelle {
     // stack byte survives a vector and vectors are stack-balanced by
     // construction. The vendored uxn5 core predates 79K (its BRK leaves the
     // pointers as the vector left them), so the shell provides the
-    // discipline here, for both the JS and WASM cores.
+    // discipline here. The vanilla JS core exposes the pointers as settable
+    // numbers; the WASM core exposes wst.ptr/rst.ptr as read-only functions
+    // over the WASM state — for it the discipline must come from the core
+    // itself, so the wrapper restores only what is settable.
     const rawEval = this.uxn.eval.bind(this.uxn)
     this.uxn.eval = (addr) => {
-      const wst = this.uxn.wst.ptr
-      const rst = this.uxn.rst.ptr
+      const vanilla = typeof this.uxn.wst.ptr === "number"
+      const wst = this.ptrOf(this.uxn.wst)
+      const rst = this.ptrOf(this.uxn.rst)
       this.wstPort = wst
       this.rstPort = rst
       try {
         return rawEval(addr)
       } finally {
-        this.uxn.wst.ptr = wst
-        this.uxn.rst.ptr = rst
+        if (vanilla) {
+          this.uxn.wst.ptr = wst
+          this.uxn.rst.ptr = rst
+        }
         this.wstPort = wst
         this.rstPort = rst
       }
@@ -72,6 +78,13 @@ export class Volvelle {
     this.console.init()
     this.screen.init()
     this.controller.init()
+  }
+
+  // Stack-pointer access normalized across the two cores: the vanilla JS
+  // core holds the pointer as a settable number, the WASM core as a
+  // read-only function over the WASM state.
+  ptrOf(stack) {
+    return typeof stack.ptr === "number" ? stack.ptr : stack.ptr()
   }
 
   // Run a vector under the stock 79K discipline (the eval wrapper installed
