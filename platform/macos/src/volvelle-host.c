@@ -52,11 +52,11 @@
 #include "sys_tree.h"
 #include "rns_node.h"
 #include "factotum.h"
-#include "fs_port_posix.h"
 #include "cocoa_bridge.h"
 #include "frame_state.h"
 #include "context.h"
 #include "notify.h"
+#include "host_core.h"
 #include <mach-o/dyld.h>
 
 #define SHELL_W 320
@@ -69,9 +69,6 @@ static const volvelle_renderer *ren;
 static int zoom = 1;
 static int hidden_window;
 static int restarts_limit = -1, restarts_done;
-static int stdin_done;
-static int stdin_seen; /* any stdin bytes read this run */
-static int args_ended; /* deliver_args ran to its terminating END */
 static int frame_dirty; /* window moved/resized since last save */
 static int argstart, g_argc;
 static char **g_argv;
@@ -85,442 +82,9 @@ static int shell_mode;
 static const char *launcher_path = "build/launcher.rom";
 static const char *apps_dir = "build/apps";
 static const char *app_rom;
-static int in_launcher = 1;
-static char ctx_id[16];
 static int bundle_mode, owns_theme;
 static char cur_appearance[8];
 static char snarf_path[1024] = ".snarf";
-
-/* --- Console transport fulfillment (launcher.md §1.4) --------------------- */
-
-/* BSD-socket byte streams for `nc <host> <port>` requests. The core
-   calls exec; this vtable owns the sockets and the main loop pumps
-   readiness + inbound bytes into the console vector. Allowlist: the
-   first word must be `nc` — a ROM-supplied string is never passed to
-   any shell. */
-#define TRANSPORT_STREAMS 4
-#define TRANSPORT_PEND_CAP 256
-struct TransportStream {
-	int fd;
-	int connecting;
-	Uint8 live, code;
-	char pend[TRANSPORT_PEND_CAP];
-	int pend_n;
-};
-static struct TransportStream transport_streams[TRANSPORT_STREAMS] = {
-	[0 ... TRANSPORT_STREAMS - 1] = { .fd = -1 }
-};
-
-static void
-transport_reset(struct TransportStream *s)
-{
-	if(s->fd >= 0) close(s->fd);
-	s->fd = -1;
-	s->connecting = 0;
-	s->pend_n = 0;
-}
-
-static int transport_dbg(void)
-{
-	static int dbg = -1;
-	if(dbg < 0) dbg = getenv("VOLVELLE_TRANSPORT_DEBUG") ? 1 : 0;
-	return dbg;
-}
-
-static int
-transport_connect(void *ud, const char *request)
-{
-	(void)ud;
-	if(transport_dbg()) fprintf(stderr, "[transport] connect '%s'\n", request);
-	char verb[16], host[64], port[8];
-	/* bounded parse: verb host port — nothing else is allowlisted */
-	if(sscanf(request, "%15s %63s %7s", verb, host, port) != 3) {
-		if(transport_dbg()) fprintf(stderr, "[transport] parse fail\n");
-		return -1;
-	}
-	if(strcmp(verb, "nc") != 0) {
-		if(transport_dbg()) fprintf(stderr, "[transport] verb '%s' rejected\n", verb);
-		return -1;
-	}
-	{
-		int i, fd, n;
-		struct addrinfo hints, *res = NULL;
-		struct TransportStream *s = NULL;
-		for(i = 0; i < TRANSPORT_STREAMS; i++)
-			if(transport_streams[i].fd < 0) { s = &transport_streams[i]; break; }
-		if(!s) return -1; /* table full: no new stream */
-		for(n = 0; port[n]; n++) if(port[n] < '0' || port[n] > '9') return -1;
-		if(n == 0 || n > 5 || atoi(port) < 1 || atoi(port) > 65535) return -1;
-		for(n = 0; host[n]; n++) if(n >= (int)sizeof host - 1) return -1;
-		memset(&hints, 0, sizeof hints);
-		hints.ai_family = AF_UNSPEC;
-		hints.ai_socktype = SOCK_STREAM;
-		if(getaddrinfo(host, port, &hints, &res) != 0 || !res) {
-			if(transport_dbg())
-				fprintf(stderr, "[transport] getaddrinfo fail for '%s' port '%s'\n", host, port);
-			return -1;
-		}
-		fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-		if(fd < 0) { freeaddrinfo(res); return -1; }
-		{
-			int flags = fcntl(fd, F_GETFL, 0);
-			fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-			{ int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one); }
-		}
-		if(connect(fd, res->ai_addr, res->ai_addrlen) != 0 && errno != EINPROGRESS) {
-			close(fd);
-			freeaddrinfo(res);
-			return -1;
-		}
-		freeaddrinfo(res);
-		s->fd = fd;
-		s->connecting = 1;
-		s->live = 0;
-		s->code = 0;
-		s->pend_n = 0;
-		return i;
-	}
-}
-
-static int
-transport_write(void *ud, int handle, Uint8 byte)
-{
-	(void)ud;
-	struct TransportStream *s;
-	if(handle < 0 || handle >= TRANSPORT_STREAMS) return -1;
-	s = &transport_streams[handle];
-	if(!s->live) {
-		if(transport_dbg()) fprintf(stderr, "[transport] write to dead stream %d\n", handle);
-		return -1;
-	}
-	if(s->pend_n >= TRANSPORT_PEND_CAP) return -1; /* backpressure: dropped */
-	s->pend[s->pend_n++] = (char)byte;
-	return 0;
-}
-
-static void
-transport_close(void *ud, int handle)
-{
-	(void)ud;
-	struct TransportStream *s;
-	if(handle < 0 || handle >= TRANSPORT_STREAMS) return;
-	s = &transport_streams[handle];
-	if(s->fd >= 0) shutdown(s->fd, SHUT_WR);
-	transport_reset(s);
-	s->live = 0;
-}
-
-static void
-transport_poll(void *ud, int handle, Uint8 *live, Uint8 *code)
-{
-	(void)ud;
-	struct TransportStream *s;
-	if(handle < 0 || handle >= TRANSPORT_STREAMS) {
-		*live = 0;
-		*code = 0xff;
-		return;
-	}
-	s = &transport_streams[handle];
-	*live = s->live;
-	*code = s->code;
-}
-
-static const UxnConsoleTransport host_transport = {
-	NULL, transport_connect, transport_write, transport_close, transport_poll
-};
-
-/* Main-loop pump: connect completions, inbound bytes into the console
-   vector, pending-byte flushes, and hangups (status bytes 0x15/0x16). */
-static void
-transport_pump(void)
-{
-	struct pollfd fds[TRANSPORT_STREAMS];
-	int i, n = 0, map[TRANSPORT_STREAMS];
-	for(i = 0; i < TRANSPORT_STREAMS; i++) {
-		struct TransportStream *s = &transport_streams[i];
-		if(s->fd < 0) continue;
-		map[n] = i;
-		fds[n].fd = s->fd;
-		fds[n].events = POLLIN | (s->connecting ? POLLOUT : 0) |
-		    (s->pend_n > 0 ? POLLOUT : 0);
-		fds[n].revents = 0;
-		n++;
-	}
-	if(n > 0) poll(fds, (nfds_t)n, 0);
-	for(i = 0; i < n; i++) {
-		struct TransportStream *s = &transport_streams[map[i]];
-		short re = fds[i].revents;
-		if(s->connecting && (re & (POLLOUT | POLLERR | POLLHUP))) {
-			int err = 0;
-			socklen_t len = sizeof err;
-			getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len);
-			if(err == 0) {
-				s->connecting = 0;
-				s->live = 1;
-				s->code = 0;
-				if(transport_dbg()) fprintf(stderr, "[transport] connected\n");
-				console_stream_event(); /* link-up: ROM reads 0x15 */
-			} else {
-				s->connecting = 0;
-				s->live = 0;
-				s->code = 0xff;
-				transport_reset(s);
-				console_stream_event();
-			}
-			continue;
-		}
-		if(re & (POLLIN | POLLHUP)) {
-			char buf[256];
-			ssize_t k;
-			while((k = recv(s->fd, buf, sizeof buf, 0)) > 0) {
-				ssize_t b;
-				for(b = 0; b < k; b++)
-					console_stream_byte((Uint8)buf[b]);
-			}
-			if(k == 0 || (k < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
-				/* clean EOF: code 0; error: code 1 (nc exit-code convention) */
-				s->live = 0;
-				s->code = (k == 0) ? 0 : 1;
-				transport_reset(s);
-				console_stream_event(); /* link-down: ROM reads 0x15 */
-			}
-		}
-		if(s->live && s->pend_n > 0 && (re & (POLLOUT | POLLIN | POLLHUP))) {
-			ssize_t k = send(s->fd, s->pend, (size_t)s->pend_n, 0);
-			if(k > 0) {
-				memmove(s->pend, s->pend + k, (size_t)(s->pend_n - k));
-				s->pend_n -= (int)k;
-			} else if(k < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-				s->live = 0;
-				s->code = 1;
-				transport_reset(s);
-				console_stream_byte(0);
-			}
-		}
-	}
-}
-static const char *data_root_override;
-static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
-static int rns_peer_port = 0; /* 0: the default pair (rns_port + 1) */
-static int rns_alive;
-static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
-                                standalone ROM owns its window instead */
-static int status_explicit; /* --status passed: strip stays in direct runs */
-static int volvelle_rom; /* the ROM declares the Volvelle degree (tag 0x57) */
-static unsigned char menurom[262144];
-static size_t menulen;
-static int menuPending, menuPumps;
-static int install_auto;
-static int debug_log;
-static void dbglog(const char *fmt, ...);
-static void apply_icon(void);
-static void pump_theme_into(const char *dir);
-
-/* shell layout */
-static int shell_w = SHELL_W, shell_h = SHELL_H;
-static int status_visible = 1, status_alive, focus_status;
-static int st_dirty, app_dirty;
-static uint32_t *comp; /* shell_w x shell_h RGBA */
-
-/* --- context engine (docs/context.md) --------------------------------- */
-
-/* First-party bundled utilities: §5 defaults until ROM provenance/signing
-   lands (the same recorded deviation as the web host). */
-static const char *const g_context_first_party[] = { "launcher", "status", "notes" };
-static struct ContextEngine g_context;
-static struct CxGrants g_context_grants;
-static char g_context_workdir[1100];
-static char g_context_workdir[1100];
-
-static int64_t
-clock_ms(void)
-{
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
-}
-
-static int64_t
-context_now(void)
-{
-	return clock_ms();
-}
-
-static int
-aead_seal(void *ud, const char *store, const uint8_t *in, size_t n,
-    uint8_t **out, size_t *outn)
-{
-	(void)ud;
-	return factotum_aead_seal(".", store, NULL, 0, in, n, out, outn);
-}
-
-static int
-aead_open(void *ud, const char *store, const uint8_t *in, size_t n,
-    uint8_t **out, size_t *outn)
-{
-	(void)ud;
-	return factotum_aead_open(".", store, NULL, 0, in, n, out, outn);
-}
-
-static const struct CxAead g_aead = { NULL, aead_seal, aead_open };
-
-/* the File-device choke point (§3.2): the hook fires for every read
-   and write; the engine applies exclusion, blacklist, and dwell */
-static void
-capture_cb(void *ud, const char *path, int is_write, long bytes, int existed)
-{
-	char actor[CX_ACTOR_CAP];
-	(void)ud;
-	snprintf(actor, sizeof actor, "rom:%s", ctx_id);
-	cx_capture_file(&g_context, path, is_write, bytes, existed, actor);
-}
-
-/* mount the foreground ROM's session views per its grants (CE10): the
-   views are session-scoped and follow the foreground ROM — system ROMs
-   mount into the shared tree, app ROMs into their policy-gated per-ROM
-   sys view, so an ungranted ROM never sees another's context */
-static char g_context_sysdir[1100];
-static void
-context_mount_for(const char *ctx, const char *workdir)
-{
-	const char *env[2] = { NULL, NULL };
-	char link_profile[24];
-	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
-	env[0] = rns_alive ? link_profile : NULL;
-	/* the previous ROM's views unmount first (CE10: removed at teardown) */
-	if(g_context_sysdir[0]) cx_unmount_views(g_context_sysdir);
-	g_context_grants = cx_grants_for(ctx, g_context_first_party,
-	    (int)(sizeof g_context_first_party / sizeof *g_context_first_party));
-	snprintf(g_context_workdir, sizeof g_context_workdir, "%s", ctx);
-	snprintf(g_context_sysdir, sizeof g_context_sysdir, "%s/sys", workdir);
-	cx_mount_views(&g_context, g_context_sysdir, g_context_grants, env);
-}
-
-/* the slow tick: consume plumb leftovers routed to context (none reach
-   here normally — sys_plumb_cb handles them), refresh the views, and
-   persist the ciphertext store (§4.1) */
-static void
-context_tick(void)
-{
-	const char *env[2] = { NULL, NULL };
-	char link_profile[24];
-	snprintf(link_profile, sizeof link_profile, "link_profile=%s", rns_alive ? "mesh" : "");
-	env[0] = rns_alive ? link_profile : NULL;
-	cx_mount_views(&g_context, g_context_sysdir, g_context_grants, env); /* refresh */
-	cx_persist(&g_context, &g_aead, ".");
-}
-
-static void layout_vm(int width, int height);
-static int app_viewport_height(void);
-static void save_frame(void);
-static void restore_frame(void);
-
-/* --- VM lifecycle ------------------------------------------------------ */
-
-static void
-deliver_args(int argstart, int argc, char **argv)
-{
-	int i;
-	if(!((dev[0x10] << 8) | dev[0x11])) return;
-	/* argv[argstart] is the ROM itself — only the words after it are
-	   ROM arguments (same contract as volvelle-run/volvelle-cli) */
-	for(i = argstart + 1; i < argc; i++) {
-		char *p;
-		for(p = argv[i]; *p; p++) console_input(*p, CONSOLE_ARG);
-		console_input('\n', i == argc - 1 ? CONSOLE_END : CONSOLE_EOA);
-	}
-	args_ended = i > argstart + 1;
-}
-
-static void
-set_ctx(const char *id)
-{
-	/* M1 contract: the host publishes the foreground context for
-	   status.rom's ctx: zone (apps/status/status.tal). */
-	snprintf(ctx_id, sizeof ctx_id, "%s", id);
-	FILE *f = fopen("status.txt", "w");
-	if(!f) return;
-	fprintf(f, "ctx:%s\n", ctx_id);
-	fclose(f);
-}
-
-static void
-set_ctx_from_rom(const char *rom)
-{
-	const char *slash = strrchr(rom, '/');
-	const char *base = slash ? slash + 1 : rom;
-	const char *dot = strrchr(base, '.');
-	size_t n = dot && dot > base ? (size_t)(dot - base) : strlen(base);
-	snprintf(ctx_id, sizeof ctx_id, "%.*s", (int)n, base);
-	set_ctx(ctx_id);
-}
-
-static int
-app_viewport_height(void)
-{
-	return status_alive && status_visible ? APP_H : SHELL_H;
-}
-
-/* --- full-shell mode ---------------------------------------------------- */
-
-/* Writes the M1 launcher index (launcher.md §4.2.1): apps.txt holds one
-   app id per line, apps.meta holds id TAB display name TAB v|w. Scans
-   both layouts: flat apps/<id>.rom and docs-shaped apps/<id>/<id>.rom. */
-static void
-write_app_index(void)
-{
-	DIR *d;
-	struct dirent *de;
-	FILE *txt, *meta;
-	char path[1024];
-	struct stat st;
-	d = opendir(apps_dir);
-	if(!d) return;
-	txt = fopen("apps.txt", "w");
-	meta = fopen("apps.meta", "w");
-	if(!txt || !meta) {
-		if(txt) fclose(txt);
-		if(meta) fclose(meta);
-		closedir(d);
-		return;
-	}
-	while((de = readdir(d))) {
-		const char *ext;
-		RomMeta m;
-		size_t base;
-		if(de->d_name[0] == '.') continue;
-		snprintf(path, sizeof path, "%s/%s", apps_dir, de->d_name);
-		if(stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
-			/* docs layout: apps/<id>/<id>.rom */
-			char inner[1100];
-			snprintf(inner, sizeof inner, "%s/%s.rom", path, de->d_name);
-			if(stat(inner, &st) != 0) continue;
-			ext = ".";
-			if(rom_meta_file(inner, &m))
-				fprintf(meta, "%s\t%s\t%c\n", de->d_name,
-					m.name[0] ? m.name : de->d_name, m.volvelle ? 'v' : 'w');
-			else
-				fprintf(meta, "%s\t%s\tw\n", de->d_name, de->d_name);
-			fprintf(txt, "%s\n", de->d_name);
-			continue;
-		}
-		ext = strrchr(de->d_name, '.');
-		if(!ext || strcmp(ext, ".rom")) continue;
-		base = (size_t)(ext - de->d_name);
-		if(rom_meta_file(path, &m))
-			fprintf(meta, "%.*s\t%s\t%c\n", (int)base, de->d_name,
-				m.name[0] ? m.name : de->d_name, m.volvelle ? 'v' : 'w');
-		else
-			fprintf(meta, "%.*s\t%s\tw\n", (int)base, de->d_name, de->d_name);
-		fprintf(txt, "%.*s\n", (int)base, de->d_name);
-	}
-	fclose(txt), fclose(meta), closedir(d);
-}
-
-/* Swaps VM #2 to a ROM (in-place replacement, launcher.md §1.1). The
-   first call allocates the VM; later swaps point the boot path at the
-   new ROM and full-reboot (no per-swap reallocation). */
-static int vm2_ram;
 static char romdir_buf[1024];
 
 static const char *
@@ -534,83 +98,38 @@ glyph_fallback_path(void)
 	return "volvelle.chr";
 }
 
-static int resolve_app(const char *id, char *out, size_t cap);
-static void boot_vm2(const char *rom_path, const char *ctx);
-static void *g_factotum; /* the Factotum service, re-created per boot */
+static const char *data_root_override;
+static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
+static int rns_peer_port = 0; /* 0: the default pair (rns_port + 1) */
+static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
+                                standalone ROM owns its window instead */
+static int status_explicit; /* --status passed: strip stays in direct runs */
+static int volvelle_rom; /* the ROM declares the Volvelle degree (tag 0x57) */
+static unsigned char menurom[262144];
+static size_t menulen;
+static int install_auto;
+static int debug_log;
+void host_core_dbglog(const char *fmt, ...);
+#define dbglog host_core_dbglog
+static void apply_icon(void);
+static void pump_theme_into(const char *dir);
 
-/* sys/ctl + sys/plumb dispatch (launcher.md §2.7, §2.8). The callbacks
-   run from sys_tree_poll (the host loop) and resolve destinations
-   through the installed app index. */
-static void
-sys_exec_cb(void *ctx, const char *treePath)
-{
-	char path[1200], id[64];
-	(void)ctx;
-	/* a literal tree path (sys/roms/launcher.rom) resolves against the
-	   data root directly — the tree is on disk here */
-	if(strncmp(treePath, "sys/", 4) == 0 && access(treePath, F_OK) == 0) {
-		const char *slash = strrchr(treePath, '/'), *base = slash ? slash + 1 : treePath, *dot = strrchr(base, '.');
-		snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
-		fprintf(stderr, "volvelle-host: sys/ctl exec %s\n", treePath);
-		boot_vm2(treePath, id);
-		return;
-	}
-	/* `exec sys/app/<id>/<id>.rom`: the slug is the third path component
-	   after sys/app/; a bare id execs from apps_dir (M1 interim) */
-	const char *slug = treePath;
-	if(!strncmp(treePath, "sys/app/", 8)) {
-		slug = treePath + 8;
-		const char *slash = strchr(slug, '/');
-		if(slash) {
-			snprintf(id, sizeof id, "%.*s", (int)(slash - slug), slug);
-			slug = id;
-		}
-	}
-	if(resolve_app(slug, path, sizeof path)) {
-		fprintf(stderr, "volvelle-host: sys/ctl exec %s\n", path);
-		boot_vm2(path, slug);
-	} else {
-		fprintf(stderr, "volvelle-host: sys/ctl exec target not found: %s\n", treePath);
-	}
-}
+/* shell layout */
+static int shell_w = SHELL_W, shell_h = SHELL_H;
+static int status_visible = 1, status_alive, focus_status;
+static int st_dirty, app_dirty;
+static uint32_t *comp; /* shell_w x shell_h RGBA */
 
-static void
-sys_plumb_cb(void *ctx, const char *slug, const char *request)
-{
-	char path[1200], openPath[1300];
-	(void)ctx;
-	if(!strcmp(slug, "context")) {
-		/* the context engine's plumb channel (§3.3): nudges and
-		   admin-gated posture overrides; consumed either way */
-		struct CxPlumbResult r;
-		cx_consume_plumb(&g_context, request, g_context_grants, &r);
-		return;
-	}
-	if(!resolve_app(slug, path, sizeof path)) {
-		/* unresolvable destinations drop with a host log line, never an
-		   error to the plumbing ROM (launcher.md §2.8) */
-		fprintf(stderr, "volvelle-host: plumb to unresolvable destination %s (dropped)\n", slug);
-		return;
-	}
-	/* the open request lands in the target's working root — the same
-	   per-app root boot_vm2 assigns (apps/<slug>) */
-	snprintf(openPath, sizeof openPath, "%s/%s/open", apps_dir, slug);
-	FILE *f = fopen(openPath, "wb");
-	if(!f) return;
-	fwrite(request, 1, strlen(request), f);
-	fclose(f);
-	fprintf(stderr, "volvelle-host: plumb %s -> %s\n", slug, path);
-	boot_vm2(path, slug);
-}
 
-static void
-menu_invoke(void *ctx, unsigned int routine)
+static void layout_vm(int width, int height);
+static int app_viewport_height(void);
+static void save_frame(void);
+static void restore_frame(void);
+
+static int
+app_viewport_height(void)
 {
-	(void)ctx;
-	/* the foreground ROM's routine address, evaluated on the main
-	   thread between frames — the same dispatch the ROM's own
-	   manifest/scan performs (lib/manifest.tal) */
-	uxn_eval(routine);
+	return status_alive && status_visible ? APP_H : SHELL_H;
 }
 
 /* The macOS menu bar from the foreground ROM's manifest (hig.md §8.1).
@@ -633,7 +152,7 @@ load_menu(const char *rom_path)
 		for(int i = 0; i < 4; i++) pal[i] = (unsigned int)screen_palette[i];
 		cocoa_menu_set_palette(pal);
 	}
-	cocoa_menu_load(menurom, menulen, menu_invoke, 0);
+	cocoa_menu_load(menurom, menulen, host_core_menu_invoke, 0);
 }
 
 static void
@@ -641,143 +160,6 @@ pump_menu(void)
 {
 	/* self-healing: re-assert whenever SDL3 has taken the menu bar back */
 	cocoa_menu_check();
-}
-
-static void
-boot_vm2(const char *rom_path, const char *ctx)
-{
-	/* app.md §7.4: persist the outgoing app's frame across the swap —
-	   the host may suspend or crash, so quit-time save is not enough */
-	save_frame();
-	/* the Factotum synthetic VFS (factotum-like.md §3): re-created per
-	   boot so every ROM's session slots are reclaimed and zeroized */
-	core_set_synthetic_fs(factotum_vtable());
-	factotum_free(g_factotum);
-	g_factotum = factotum_new(".");
-	if(!vm2_ram) {
-		if(!system_boot((char *)rom_path, 0)) {
-			fprintf(stderr, "volvelle-host: could not load %s\n", rom_path);
-			return;
-		}
-		vm2_ram = 1;
-	} else {
-		core_set_boot_path(rom_path);
-		if(!system_reboot(0)) {
-			fprintf(stderr, "volvelle-host: could not load %s\n", rom_path);
-			return;
-		}
-	}
-	/* per-app working root (app.md §5.1): the launcher stays at the data
-	   root (it holds the M1 index contract); installed apps get their own
-	   apps/<id>/ root so their state never collides */
-	if(!strcmp(ctx, "launcher")) {
-		core_set_file_root(NULL);
-		sys_tree_set_writer_root(".");
-		context_mount_for(ctx, ".");
-	}
-	else {
-		char approot[1100];
-		snprintf(approot, sizeof approot, "apps/%s", ctx);
-		mkdir("apps", 0755);
-		mkdir(approot, 0755);
-		core_set_file_root(approot);
-		sys_tree_set_writer_root(approot);
-		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
-		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
-		load_menu(rom_path);
-		context_mount_for(ctx, approot);
-	}
-	screen_width = screen_height = 0;
-	screen_resize(APP_W, app_viewport_height());
-	uxn_eval(0x100);
-	if(dev[0x0f]) {
-		fprintf(stderr, "volvelle-host: %s halted at boot\n", rom_path);
-		return;
-	}
-	stdin_done = 0;
-	stdin_seen = 0;
-	args_ended = 0;
-	in_launcher = !strcmp(ctx, "launcher");
-	set_ctx(ctx);
-	/* the lifecycle choke point (§3.4): launch and switch emit focus
-	   events feeding the episode learner (reader.rom -> edit.rom) */
-	{
-		char subj[CX_SUBJECT_CAP];
-		snprintf(subj, sizeof subj, "rom:%s", ctx);
-		cx_record(&g_context, "sys:context", CX_ACCESS, CX_USER, subj, clock_ms());
-	}
-	/* the incoming app's last-chosen frame wins over its boot-time
-	   size request (§7.4: the host restores placement per app) */
-	restore_frame();
-	{
-		char root[1100];
-		snprintf(root, sizeof root, "apps/%s", ctx);
-		pump_theme_into(root);
-	}
-	dbglog("boot_vm2 rom=%s ctx=%s halt=%d", rom_path, ctx, dev[0x0f]);
-	apply_icon();
-	if(bundle_mode) {
-		char icns[1300];
-		if(trampoline_icns_for(".", ctx, icns, sizeof icns))
-			cocoa_set_dock_icon(icns);
-	}
-}
-
-static void
-back_to_launcher(void)
-{
-	boot_vm2(launcher_path, "launcher");
-}
-
-/* The launch contract: the launcher writes the app id to the `launch`
-   file; the host swaps VM #2 and removes the file so the same app can be
-   relaunched later. Returns 1 when a swap happened. */
-static int
-resolve_app(const char *id, char *out, size_t cap)
-{
-	struct stat st;
-	snprintf(out, cap, "%s/%s.rom", apps_dir, id);
-	if(stat(out, &st) == 0) return 1;
-	/* docs layout: sys/app/<slug>/<slug>.rom (here: apps_dir/<id>/<id>.rom) */
-	snprintf(out, cap, "%s/%s/%s.rom", apps_dir, id, id);
-	return stat(out, &st) == 0;
-}
-static int
-poll_launch(void)
-{
-	FILE *f;
-	char id[64], path[1024];
-	size_t n;
-	struct stat st;
-	if(!shell_mode || stat("launch", &st) != 0) return 0;
-	f = fopen("launch", "rb");
-	if(!f) return 0;
-	n = fread(id, 1, sizeof id - 1, f);
-	fclose(f);
-	remove("launch");
-	while(n && (id[n - 1] == '\n' || id[n - 1] == '\r' || id[n - 1] == ' ')) n--;
-	id[n] = 0;
-	if(!n) return 0;
-	if(!resolve_app(id, path, sizeof path)) {
-		fprintf(stderr, "volvelle-host: launch '%s' not found in %s\n", id, apps_dir);
-		return 0;
-	}
-	boot_vm2(path, id);
-	return 1;
-}
-
-static void
-restart_rom(unsigned int soft)
-{
-	system_reboot(soft);
-	screen_width = screen_height = 0;
-	screen_resize(APP_W, app_viewport_height());
-	uxn_eval(0x100);
-	stdin_done = 0;
-	stdin_seen = 0;
-	deliver_args(argstart, g_argc, g_argv);
-	if(shell_mode) set_ctx(ctx_id); /* launched app keeps its ctx */
-	else set_ctx_from_rom(g_argv[argstart]);
 }
 
 /* When running from an .app bundle, the ROM working root moves to the
@@ -909,7 +291,7 @@ seed_apps(void)
 		if(!ext || strcmp(ext, ".rom")) continue;
 		snprintf(src, sizeof src, "%s/%s", dir, de->d_name);
 		snprintf(dst, sizeof dst, "%.*s", (int)(ext - de->d_name), de->d_name);
-		if(resolve_app(dst, resolved, sizeof resolved)) continue; /* present */
+		if(host_core_resolve_app(dst, resolved, sizeof resolved)) continue; /* present */
 		mkdir("apps", 0755);
 		snprintf(resolved, sizeof resolved, "apps/%s", dst);
 		mkdir(resolved, 0755);
@@ -971,7 +353,7 @@ pump_opens(void)
 			   runs in place — no prompt (docs/platform_macos.md): double-click
 			   and icon drops run, a window drop installs (dropped_install).
 			   VOLVELLE_INSTALL=auto keeps the scripted install override. */
-			if(!resolve_app(id, resolved, sizeof resolved) || strcmp(resolved, rom)) {
+			if(!host_core_resolve_app(id, resolved, sizeof resolved) || strcmp(resolved, rom)) {
 				int install = 0;
 				if(install_auto) install = 1;
 				else if(dropped_install) install = 1;
@@ -987,13 +369,13 @@ pump_opens(void)
 						if(in && out) while((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
 						if(in) fclose(in);
 						if(out) fclose(out);
-						write_app_index();
+						host_core_write_app_index();
 						trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL, reconcile_night());
 					}
 				}
 			}
 			dbglog("odoc rom=%s id=%s install=%d", rom, id, install_auto);
-			boot_vm2(rom, id);
+			host_core_boot_vm2(rom, id);
 		} else if(uri[0]) {
 			/* volvelle://<slug>/open?<k>=<v>&... */
 			const char *scheme = "volvelle://";
@@ -1046,8 +428,8 @@ pump_opens(void)
 			}
 			{
 				char path[1024];
-				if(resolve_app(slug, path, sizeof path))
-					boot_vm2(path, slug);
+				if(host_core_resolve_app(slug, path, sizeof path))
+					host_core_boot_vm2(path, slug);
 				else
 					fprintf(stderr, "volvelle-host: deep link target '%s' not found\n", slug);
 			}
@@ -1069,15 +451,11 @@ pump_appearance(void)
 
 /* --- compositing -------------------------------------------------------- */
 
-/* the attention pulse (notifications.md §6): the strip inverts for a
-   few frames when a buzz request fulfills */
-static int attention_frames;
-
 static void
 compose(void)
 {
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
-	int pulse = attention_frames > 0;
+	int pulse = host_core_attention() > 0;
 	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
 		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
 			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100], svm_pixels()[0], screen_reqdraw, screen_vector);
@@ -1103,7 +481,7 @@ compose(void)
 		}
 	}
 	st_dirty = app_dirty = 0;
-	if(pulse) attention_frames--;
+
 }
 
 /* --- frame callbacks (per instance) ------------------------------------- */
@@ -1359,8 +737,8 @@ pump_events(void)
 			   full-shell mode, restarts the ROM in single-ROM mode; Alt+Space
 			   toggles chrome + focus. Bare Esc reaches the ROM (HIG §5.2). */
 			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_ESCAPE) {
-				if(shell_mode) back_to_launcher();
-				else restart_rom(1);
+				if(host_core_shell_mode()) host_core_back_to_launcher();
+				else host_core_restart(1);
 				continue;
 			}
 			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_SPACE) {
@@ -1406,9 +784,9 @@ pump_events(void)
 			else if(event.key.keysym.sym == SDLK_F1)
 				zoom = (zoom % 3) + 1, screen_reqsize = screen_reqdraw = 1, svm_wake();
 			else if(event.key.keysym.sym == SDLK_F4)
-				restart_rom(0);
+				host_core_restart(0);
 			else if(event.key.keysym.sym == SDLK_F5)
-				restart_rom(1);
+				host_core_restart(1);
 			ksym = event.key.keysym.sym;
 			if(SDL_PeepEvents(&event, 1, SDL_PEEKEVENT, SDL_KEYUP, SDL_KEYUP) == 1 && ksym == event.key.keysym.sym)
 				return 1;
@@ -1442,31 +820,6 @@ pump_events(void)
 	}
 	return 1;
 }
-
-/* Piped stdin goes to VM #2; a tty keeps its keys for the ROM via the
-   Controller device, so it is never polled here. */
-static void
-pump_stdin(void)
-{
-	struct pollfd p;
-	char buf[256];
-	ssize_t n;
-	if(stdin_done) return;
-	p.fd = 0, p.events = POLLIN;
-	if(poll(&p, 1, 0) <= 0) return;
-	n = read(0, buf, sizeof buf);
-	if(n <= 0) {
-		/* EOF is the END of a piped stream — but with launch args the
-		   delivery already ended in CONSOLE_END, and an empty stdin
-		   must not fire a second one (ROMs exec on END) */
-		if(!args_ended || stdin_seen) console_input('\n', CONSOLE_END);
-		stdin_done = 1;
-		return;
-	}
-	stdin_seen = 1;
-	for(ssize_t i = 0; i < n; i++) console_input(buf[i], CONSOLE_STD);
-}
-
 static void
 pace_frame(void)
 {
@@ -1496,16 +849,16 @@ static void
 save_frame(void)
 {
 	int x, y, w, h;
-	if(!ctx_id[0] || !ren->get_frame(&x, &y, &w, &h)) return;
-	frame_state_save(".", ctx_id, x, y, w, h);
+	if(!host_core_ctx()[0] || !ren->get_frame(&x, &y, &w, &h)) return;
+	frame_state_save(".", host_core_ctx(), x, y, w, h);
 }
 
 static void
 restore_frame(void)
 {
 	int x, y, w, h;
-	if(!ctx_id[0]) return;
-	if(!frame_state_load(".", ctx_id, &x, &y, &w, &h)) return;
+	if(!host_core_ctx()[0]) return;
+	if(!frame_state_load(".", host_core_ctx(), &x, &y, &w, &h)) return;
 	ren->set_frame(x, y, w, h);
 	if(getenv("VOLVELLE_DEBUG"))
 		fprintf(stderr, "[frame] %d %d %d %d\n", x, y, w, h);
@@ -1515,17 +868,14 @@ static void
 quit_host(int code)
 {
 	save_frame();
-	/* the context store persists as ciphertext on the way out (§4.1);
-	   the session views unmount per CE10 */
-	cx_persist(&g_context, &g_aead, ".");
-	if(g_context_sysdir[0]) cx_unmount_views(g_context_sysdir);
+	host_core_shutdown();
 	ren->destroy();
 	exit(code);
 }
 
 
-static void
-dbglog(const char *fmt, ...)
+void
+host_core_dbglog(const char *fmt, ...)
 {
 	static FILE *logf;
 	va_list ap;
@@ -1576,12 +926,38 @@ rename_for_rom(int argc, char **argv)
 	/* exec failed: fall through with the original name */
 }
 
+/* --- host_core platform hooks (pixel/OS seams) ------------------------- */
+
+static int hc_viewport_height(void) { return app_viewport_height(); }
+static void hc_viewport_reset(void) { screen_width = screen_height = 0; screen_resize(APP_W, app_viewport_height()); }
+static void hc_save(void) { save_frame(); }
+static void hc_restore(void) { restore_frame(); }
+static void hc_load_menu(const char *rom_path) { load_menu(rom_path); }
+static void hc_boot_chrome(const char *ctx)
+{
+	{
+		char root[1100];
+		snprintf(root, sizeof root, "apps/%s", ctx);
+		pump_theme_into(root);
+	}
+	apply_icon();
+	if(bundle_mode) {
+		char icns[1300];
+		if(trampoline_icns_for(".", ctx, icns, sizeof icns))
+			cocoa_set_dock_icon(icns);
+	}
+}
+
+static const struct HostCorePlatform hc_platform = {
+	hc_viewport_height, hc_viewport_reset, hc_save, hc_restore,
+	hc_load_menu, hc_boot_chrome
+};
+
 int
 main(int argc, char **argv)
 {
 	int i = 0;
 	const char *renderer_name = "sdl";
-	core_set_console_transport(&host_transport);
 	rename_for_rom(argc, argv);
 	setup_bundle_mode(argc, argv);
 	while(argv[++i]) {
@@ -1619,14 +995,12 @@ main(int argc, char **argv)
 			return 2;
 		}
 	}
-	/* the context engine: load the privacy blacklist and restore the
-	   ciphertext store before any VM boots, so capture covers the first
-	   session from the start (context.md §4, §4.1) */
-	cx_init(&g_context);
-	g_context.now = context_now;
-	cx_load_ignore(&g_context, "sys");
-	cx_restore(&g_context, &g_aead, ".");
-	fs_port_set_capture(capture_cb, NULL);
+	/* the platform-neutral services (transport, context engine, VM
+	   lifecycle) with this shell's pixel/OS hooks */
+	host_core_set_platform(&hc_platform);
+	host_core_configure(launcher_path, apps_dir, shell_mode);
+	host_core_set_restarts(restarts_limit);
+	host_core_init();
 	if(!strcmp(renderer_name, "dummy")) ren = &volvelle_renderer_dummy;
 	else if(!strcmp(renderer_name, "sdl")) ren = &volvelle_renderer_sdl2;
 	else {
@@ -1654,7 +1028,7 @@ main(int argc, char **argv)
 	if(rns_port > 0 && (shell_mode || volvelle_rom)
 	   && volvelle_rns_host_start(rns_port,
 	       rns_peer_port > 0 ? rns_peer_port : rns_port + 1, "sys/rns") == 0) {
-		rns_alive = 1;
+		host_core_set_rns_alive(1);
 		/* the RRCP node daemon (one share, docs/utility.md §7.6):
 		   provisioning falls back to the Factotum keyring in the data
 		   root — self-anchored mint mode with the transport identity's
@@ -1664,7 +1038,7 @@ main(int argc, char **argv)
 		nopts.nodeName = "volvelle-node";
 		rrcp_node_start(".", &nopts);
 	} else {
-		rns_alive = 0;
+		host_core_set_rns_alive(0);
 	}
 	/* frame callbacks wire BEFORE any VM boots, so a ROM's boot-time size
 	   request is clamped to the pane (app.md §3.2) */
@@ -1691,7 +1065,7 @@ main(int argc, char **argv)
 	/* VM #2: foreground ROM (launcher in shell mode) */
 	if(shell_mode) {
 		seed_apps();
-		write_app_index();
+		host_core_write_app_index();
 		trampoline_reconcile(".", apps_dir, glyph_fallback_path(), NULL, reconcile_night());
 		/* a --app or positional ROM boots straight into the app (status bar
 		   above) */
@@ -1700,10 +1074,10 @@ main(int argc, char **argv)
 			const char *rom = app_rom ? app_rom : argv[argstart];
 			const char *slash = strrchr(rom, '/'), *base = slash ? slash + 1 : rom, *dot = strrchr(base, '.');
 			snprintf(id, sizeof id, "%.*s", dot && dot > base ? (int)(dot - base) : (int)strlen(base), base);
-			boot_vm2(rom, id);
+			host_core_boot_vm2(rom, id);
 			if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		} else {
-			boot_vm2(launcher_path, "launcher");
+			host_core_boot_vm2(launcher_path, "launcher");
 			if(dev[0x0f]) return 2; /* launcher halted at boot */
 		}
 	} else {
@@ -1730,22 +1104,16 @@ main(int argc, char **argv)
 			if(getenv("VOLVELLE_DEBUG"))
 				fprintf(stderr, "[args] halted=%u console_vector=%04x argstart=%d\n",
 				    halted, (dev[0x10] << 8) | dev[0x11], argstart);
-			if(halted) deliver_args(argstart, argc, argv);
+			host_core_set_args(argstart, argc, argv);
+			if(halted) host_core_deliver_args();
 		}
 		load_menu(argv[argstart]);
 		/* a ROM that halts immediately never shows a window (upstream) */
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		system_meta_parse();
-		set_ctx_from_rom(argv[argstart]);
-		context_mount_for(ctx_id, romdir);
-		/* the standalone path emits the same lifecycle event (§3.4) */
-		{
-			char subj[CX_SUBJECT_CAP];
-			snprintf(subj, sizeof subj, "rom:%s", ctx_id);
-			cx_record(&g_context, "sys:context", CX_ACCESS, CX_USER, subj, clock_ms());
-		}
+		host_core_standalone_ctx(argv[argstart], romdir);
 	}
-	in_launcher = shell_mode;
+
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
 	if(!ren->init(shell_w, shell_h, zoom, hidden_window)) return 2;
 	restore_frame();
@@ -1766,26 +1134,17 @@ main(int argc, char **argv)
 	sys_tree_set_rom("launcher.rom", launcher_path);
 	if(status_path) sys_tree_set_rom("status.rom", status_path);
 	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
-	sys_tree_set_dispatch(sys_exec_cb, sys_plumb_cb, 0);
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
 		}
 		pump_menu();
-		pump_stdin();
+		if(host_core_tick()) continue; /* a ctl/plumb dispatch booted a ROM */
 		screen_update();
 		if(status_alive) svm_update();
-		poll_launch();
-		if(sys_tree_poll()) continue; /* a ctl/plumb dispatch booted a ROM */
 		if(frame_dirty) {
 			frame_dirty = 0;
 			save_frame();
-		}
-		host_graph_tick();
-		transport_pump();
-		if(rns_alive) {
-			volvelle_rns_host_loop();
-			rrcp_node_tick();
 		}
 		/* bridge work happens after the ROM's frame and before halt
 		   handling, so a draw-and-halt frame still syncs */
@@ -1794,48 +1153,15 @@ main(int argc, char **argv)
 			pump_appearance();
 			cocoa_snarf_push(snarf_path);
 		}
-		{
-			static time_t lastRefresh;
-			const time_t now = time(0);
-			if(now - lastRefresh >= 5) {
-				lastRefresh = now;
-				sys_tree_refresh();
-			}
-		}
-		{
-			static time_t lastContext;
-			const time_t now = time(0);
-			if(now - lastContext >= 60) {
-				lastContext = now;
-				context_tick();
-			}
-		}
-		{
-			static time_t lastNotify;
-			const time_t now = time(0);
-			if(now - lastNotify >= 5) {
-				lastNotify = now;
-				notify_stat_update("sys", apps_dir);
-				{
-					/* the attention actuator (notifications.md §6): a ROM's
-					   sys/buzz request fulfills per the global mode; the
-					   macOS actuator is the status-strip visual pulse */
-					int cadence = buzz_consume("sys");
-					if(cadence > 0) attention_frames = notify_pulse_frames(cadence);
-				}
-			}
-		}
 		if(st_dirty || app_dirty) {
 			compose();
 			present();
 		}
-		if(dev[0x0f]) {
-			if(restarts_limit >= 0 && restarts_done >= restarts_limit) {
-				quit_host(dev[0x0f] & 0x7f);
-			}
-			restarts_done++;
-			restart_rom(1);
-			continue;
+		{
+			int code;
+			int step = host_core_halt_step(&code);
+			if(step == 2) quit_host(code);
+			if(step == 1) continue;
 		}
 		if(status_alive && svm_halted()) {
 			fprintf(stderr, "volvelle-host: status.rom halted; rebooting strip\n");
