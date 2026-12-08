@@ -1027,12 +1027,14 @@ main(int argc, char **argv)
 	   standalone host (the ROM-side feature ladder, docs/app.md 7.5) */
 	if(rns_port > 0 && (shell_mode || volvelle_rom)
 	   && volvelle_rns_host_start(rns_port,
-	       rns_peer_port > 0 ? rns_peer_port : rns_port + 1, "sys/rns") == 0) {
+	       rns_peer_port > 0 ? rns_peer_port : rns_port + 1, "state/rns",
+	       "state/keyring") == 0) {
 		host_core_set_rns_alive(1);
 		/* the RRCP node daemon (one share, docs/utility.md §7.6):
 		   provisioning falls back to the Factotum keyring in the data
 		   root — self-anchored mint mode with the transport identity's
-		   signing half, namespace salt from sys/factotum/ns.salt */
+		   signing half, namespace salt from the keyring (state/keyring —
+	   host-internal, SPEC.md §3) */
 		RrcpNodeOptions nopts = { 0 };
 		nopts.share = "notes";
 		nopts.nodeName = "volvelle-node";

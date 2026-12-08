@@ -17,7 +17,7 @@ extern "C" {
 struct UxnSynthetic;
 
 /* Creates a Factotum service rooted at the given host data directory
- * (identity at sys/rns/identity.key, aead master at sys/factotum/master.key).
+ * (identity + master at state/keyring/ (host-internal, SPEC.md §3)).
  * Returns NULL on allocation failure. */
 void *factotum_new(const char *dataRoot);
 
@@ -36,12 +36,12 @@ const struct UxnSynthetic *factotum_vtable(void);
  * failure (unreadable root, bad material on disk). */
 
 /* The RNS transport identity: 64 bytes (X25519 ‖ Ed25519 private key)
- * at sys/rns/identity.key — the same file the transport loads, minted
+ * at state/keyring/identity.key — the same file the transport loads, minted
  * here if absent so there is exactly one writer. */
 int factotum_keyring_identity(const char *dataRoot, uint8_t out[64]);
 
 /* The RRCP namespace privacy salt: 32 random bytes at
- * sys/factotum/ns.salt (SPEC.md §3.1 — provisioned out-of-band to peers
+ * state/keyring/ns.salt (SPEC.md §3.1 — provisioned out-of-band to peers
  * that sync the namespace). */
 int factotum_keyring_salt(const char *dataRoot, uint8_t out[32]);
 

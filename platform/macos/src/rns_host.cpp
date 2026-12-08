@@ -120,7 +120,7 @@ static void addUdpLeg(int localPort, int remotePort)
 
 } // namespace
 
-extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot)
+extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot, const char *keyringRoot)
 {
 	if (hostRns.running) {
 		return 0;
@@ -130,6 +130,7 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 	}
 	try {
 		char storageBuf[512];
+		char keyringBuf[512];
 		char tmpBuf[128];
 		const bool persistent = storageRoot && *storageRoot;
 		if (persistent) {
@@ -158,6 +159,25 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 			mkdir(storageRoot, 0700);
 		}
 		snprintf(storageBuf, sizeof storageBuf, "%s", storageRoot);
+		// the keyring (identity, master, salt) is host-internal storage:
+		// physically outside every ROM-visible tree (SPEC.md §3) — the
+		// caller passes it beside the rns working dir
+		snprintf(keyringBuf, sizeof keyringBuf, "%s", keyringRoot && *keyringRoot ? keyringRoot : storageRoot);
+		{
+			char tmp[512];
+			snprintf(tmp, sizeof tmp, "%s", keyringBuf);
+			for (char *p = tmp + 1; *p; p++) {
+				if (*p == '/') {
+					*p = '\0';
+					mkdir(tmp, 0700);
+					*p = '/';
+				}
+			}
+		}
+		if (mkdir(keyringBuf, 0700) != 0 && errno != EEXIST) {
+			fprintf(stderr, "[rns] cannot create keyring %s\n", keyringBuf);
+			return -1;
+		}
 
 		// test support: drop the RNS 1.6.2 stamp costs to their floor when
 		// explicitly asked (env-gated; production keeps the real costs —
@@ -233,7 +253,7 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 		// RNS_USE_FS persistence is work-in-progress upstream; not used.)
 		if (storageRoot && *storageRoot) {
 			char idPath[512];
-			snprintf(idPath, sizeof idPath, "%s/identity.key", storageBuf);
+			snprintf(idPath, sizeof idPath, "%s/identity.key", keyringBuf);
 			uint8_t keyBytes[64];
 			FILE *kf = fopen(idPath, "rb");
 			if (kf && fread(keyBytes, 1, sizeof keyBytes, kf) == sizeof keyBytes) {

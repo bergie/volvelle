@@ -44,7 +44,7 @@ namespace {
 bool
 hostMasterKey(const std::string &dataRoot, uint8_t out[32])
 {
-	std::string dir = dataRoot + "/sys/factotum";
+	std::string dir = dataRoot + "/state/keyring";
 	std::string path = dir + "/master.key";
 	FILE *f = fopen(path.c_str(), "rb");
 	if(f) {
@@ -52,11 +52,11 @@ hostMasterKey(const std::string &dataRoot, uint8_t out[32])
 		fclose(f);
 		if(n == 32) return true;
 	}
-	/* the chain: hosts always have <root>/sys, but standalone users of
-	   the seal API (tests, fresh data roots) may not */
+	/* the chain: a fresh data root may have neither state/ nor the
+	   keyring dir (tests, standalone seal API users) */
 	mkdir(dataRoot.c_str(), 0755);
-	mkdir((dataRoot + "/sys").c_str(), 0755);
-	mkdir(dir.c_str(), 0755);
+	mkdir((dataRoot + "/state").c_str(), 0700);
+	mkdir(dir.c_str(), 0700);
 	uint8_t fresh[32];
 	RNG.rand(fresh, sizeof fresh);
 	f = fopen(path.c_str(), "wb");
@@ -164,7 +164,7 @@ unhex(const std::string &s, std::vector<uint8_t> &out)
 static bool
 keyringIdentity(const std::string &dataRoot, uint8_t out[64])
 {
-	std::string path = dataRoot + "/sys/rns/identity.key";
+	std::string path = dataRoot + "/state/keyring/identity.key";
 	FILE *f = fopen(path.c_str(), "rb");
 	if(f) {
 		size_t n = fread(out, 1, 64, f);
@@ -177,8 +177,8 @@ keyringIdentity(const std::string &dataRoot, uint8_t out[64])
 	RNS::Bytes priv = id.get_private_key();
 	if(priv.size() != 64) return false;
 	/* ensure the parent directory exists (bare runners have no sys/ tree) */
-	mkdir((dataRoot + "/sys").c_str(), 0755);
-	mkdir((dataRoot + "/sys/rns").c_str(), 0700);
+	mkdir((dataRoot + "/state").c_str(), 0755);
+	mkdir((dataRoot + "/state/keyring").c_str(), 0700);
 	f = fopen(path.c_str(), "wb");
 	if(!f) return false;
 	fwrite(priv.data(), 1, 64, f);
@@ -191,7 +191,7 @@ keyringIdentity(const std::string &dataRoot, uint8_t out[64])
 static bool
 keyringSalt(const std::string &dataRoot, uint8_t out[32])
 {
-	std::string dir = dataRoot + "/sys/factotum";
+	std::string dir = dataRoot + "/state/keyring";
 	std::string path = dir + "/ns.salt";
 	FILE *f = fopen(path.c_str(), "rb");
 	if(f) {
@@ -199,7 +199,8 @@ keyringSalt(const std::string &dataRoot, uint8_t out[32])
 		fclose(f);
 		if(n == 32) return true;
 	}
-	mkdir(dir.c_str(), 0755);
+	mkdir((dataRoot + "/state").c_str(), 0700);
+	mkdir(dir.c_str(), 0700);
 	uint8_t fresh[32];
 	RNG.rand(fresh, sizeof fresh);
 	f = fopen(path.c_str(), "wb");
@@ -398,7 +399,8 @@ private:
 		_identityPub = id.get_public_key();
 	}
 
-	/* the aead master key: 32 bytes at sys/factotum/master.key, created
+	/* the aead master key: 32 bytes at state/keyring/master.key (host-internal,
+   outside every ROM-visible tree — SPEC.md §3), created
 	   on first use (CryptoLib RNG) */
 	bool masterKey(uint8_t out[32]) { return hostMasterKey(_dataRoot, out); }
 

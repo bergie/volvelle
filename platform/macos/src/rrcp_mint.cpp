@@ -38,7 +38,7 @@ toHex(const uint8_t *bytes, size_t len)
 static std::string
 identityHashHex(const char *dataRoot)
 {
-	std::string path = std::string(dataRoot) + "/sys/rns/identity.key";
+	std::string path = std::string(dataRoot) + "/state/keyring/identity.key";
 	FILE *f = fopen(path.c_str(), "rb");
 	if(!f) return "";
 	uint8_t key[64];
@@ -58,7 +58,7 @@ identityHashHex(const char *dataRoot)
 static std::string
 transportDestHex(const char *dataRoot)
 {
-	std::string path = std::string(dataRoot) + "/sys/rns/identity.key";
+	std::string path = std::string(dataRoot) + "/state/keyring/identity.key";
 	FILE *f = fopen(path.c_str(), "rb");
 	if(!f) return "";
 	uint8_t key[64];

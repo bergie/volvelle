@@ -19,8 +19,8 @@ extern "C" {
 
 /* Provisioning (factotum-like.md §5): every field may be NULL — the
  * daemon then falls back to the Factotum keyring in the data root
- * (identity at sys/rns/identity.key, owner seed from its signing half,
- * namespace salt at sys/factotum/ns.salt) and, when no keyring material
+ * (identity at state/keyring/identity.key (host-internal), owner seed from its signing half,
+ * namespace salt at state/keyring/ns.salt) and, when no keyring material
  * exists, to self-anchored derivation (receive-only, no minting).
  * ownerPubHex + caps together select provision mode (the node verifies
  * the owner's grants instead of minting its own). */

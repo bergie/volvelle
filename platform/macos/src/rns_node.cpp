@@ -130,7 +130,7 @@ rrcp_node_start(const char *dataRoot, const RrcpNodeOptions *o)
 		}
 
 		/* the namespace privacy salt: explicit, then the provision file,
-		   then the Factotum keyring (sys/factotum/ns.salt, provisioned
+		   then the keyring (state/keyring/ns.salt, provisioned
 		   out-of-band to peers), then the self-anchored derivation so a
 		   bare data root still gets a stable namespace */
 		if(o->saltHex && strlen(o->saltHex) == 64) {

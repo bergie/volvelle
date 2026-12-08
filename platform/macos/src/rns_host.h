@@ -23,7 +23,7 @@ extern "C" {
  * tables and known destinations persist (macOS: <data root>/sys/rns —
  * host-owned, never mounted into ROM working roots); pass NULL for an
  * ephemeral instance in a /tmp directory (tests). Returns 0 on success. */
-int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot);
+int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot, const char *keyringRoot);
 
 /* Announces the host's 'volvelle.<aspect>' destination. Returns unix
  * seconds, or -1 when Reticulum is not running. */

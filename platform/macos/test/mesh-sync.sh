@@ -40,8 +40,8 @@ sleep 4
 kill $PID_A $PID_B 2>/dev/null || true
 wait $PID_A 2>/dev/null || true
 wait $PID_B 2>/dev/null || true
-[ -f "$A/sys/rns/identity.key" ] || fail "owner identity not minted"
-[ -f "$B/sys/rns/identity.key" ] || fail "peer identity not minted"
+[ -f "$A/state/keyring/identity.key" ] || fail "owner identity not minted"
+[ -f "$B/state/keyring/identity.key" ] || fail "peer identity not minted"
 
 # ---- phase 2: provision the peer out-of-band ----
 ADEST=$("$BIN/rrcp-mint" --dest "$A")
