@@ -69,6 +69,14 @@ Each directory corresponds to an independent RRCP folder manifest signed by its 
 | `cal/freebusy/` | External scheduling contacts / groups | read (published by owner) | Single-writer overwrite from the owner's projector graph |
 | `cal/inbox/` | Local device / own fleet | read, write (populated by local intake spool) | Pending user triage (accept moves into `cal/personal/` or `cal/shared/<group>/`) |
 
+### Daily-note convention (`notes/journal/`)
+
+`notes/journal/YYYY-MM-DD.md` — one Markdown file per day under the user tree, created on first note of the day, optional frontmatter, ordinary CommonMark renderable by `reader.rom` and external editors (Obsidian vault-compatible, `file_formats.md` §4.1). Status: accepted (P21, partial — the review stroll remains proposed).
+
+* **Capture plumb (normative):** the daily-note shortcut is routing, not a feature — it writes the ordinary plumb (`launcher.md` §2.8) `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, and the ROM-declared `return:` key. A not-yet-existing day file opens as an empty editor buffer and is created on first save; an existing one opens at its append position, ready to continue. The notes ROM's `daily` verb, the pinnable `volvelle://edit/open?path=…` deep link, and the reader's `d` key (`reader.md` §5.4) all produce this identical plumb — the verb is simply the canonical path.
+* **Date source:** `<today>` comes from the Varvara `Datetime` device (`0xb0`, host-local year/month/day), the same date the launcher status strip shows; the convention itself introduces no clock or network dependency.
+* **Scope guard:** no capture mode, no template system, no dates inferred from content — a note participates in the convention only by its filename. The stroll over past days stays with P21's proposed review view.
+
 ## 3. Contacts Specification (`contacts/<scope>/`)
 
 ### 3.1 Canonical recfile format (`<uid>.rec`)
