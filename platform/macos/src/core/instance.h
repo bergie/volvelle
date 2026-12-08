@@ -29,6 +29,7 @@
 #define system_meta_parse VOLVELLE_P(system_meta_parse)
 #define core_set_boot_path VOLVELLE_P(core_set_boot_path)
 #define core_set_file_root VOLVELLE_P(core_set_file_root)
+#define core_set_capture VOLVELLE_P(core_set_capture)
 #define core_set_synthetic_fs VOLVELLE_P(core_set_synthetic_fs)
 #define core_icon_bytes VOLVELLE_P(core_icon_bytes)
 #define console_input VOLVELLE_P(console_input)

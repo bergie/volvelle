@@ -14,19 +14,6 @@
 #include <unistd.h>
 
 static char fsRoot[PATH_MAX];
-static fs_capture_fn captureFn;
-static void *captureUd;
-
-void fs_port_set_capture(fs_capture_fn fn, void *ud)
-{
-	captureFn = fn;
-	captureUd = ud;
-}
-
-static void capture(const char *path, int is_write, long bytes, int existed)
-{
-	if(captureFn && path) captureFn(captureUd, path, is_write, bytes, existed);
-}
 
 static int resolvePath(const char *rel, char *out, size_t cap)
 {
@@ -99,7 +86,6 @@ static long fsRead(void *ud, const char *path, uint8_t *out, long cap)
 	}
 	const long n = (long)fread(out, 1, (size_t)cap, f);
 	fclose(f);
-	if(n > 0) capture(path, 0, n, 1);
 	return n;
 }
 
@@ -129,7 +115,6 @@ static int fsWrite(void *ud, const char *path, const uint8_t *data, long len)
 	if (resolvePath(path, full, sizeof full) != 0) {
 		return -1;
 	}
-	const int existed = (access(full, F_OK) == 0);
 	/* create parent directories (WriteKV contract) */
 	char parent[PATH_MAX];
 	snprintf(parent, sizeof parent, "%s", full);
@@ -146,7 +131,6 @@ static int fsWrite(void *ud, const char *path, const uint8_t *data, long len)
 	}
 	const size_t n = fwrite(data, 1, (size_t)len, f);
 	fclose(f);
-	capture(path, 1, (long)len, existed);
 	return n == (size_t)len ? 0 : -1;
 }
 

@@ -936,6 +936,7 @@ typedef struct {
 	} h;
 	char *filepath;
 	char *alloc; /* heap path composed with the instance root */
+	char *rel; /* the ROM-relative path (context §3.2 capture subject) */
 	int synth; /* routed to the synthetic namespace (factotum/) */
 	enum { IDLE,
 		FILE_READ,
@@ -943,6 +944,20 @@ typedef struct {
 		DIR_READ,
 		DIR_WRITE } state;
 } UxnFile;
+
+/* The context-engine capture hook (context.md §3.2): every File-device
+   read of >0 bytes and every write fires it with the ROM-relative path.
+   The engine applies the exclusion list, blacklist, and dwell filter —
+   the hook itself is unconditional. Per-instance; NULL = off. */
+static void (*file_capture_fn)(void *ud, const char *path, int is_write, long bytes, int existed);
+static void *file_capture_ud;
+
+void
+core_set_capture(void (*fn)(void *ud, const char *path, int is_write, long bytes, int existed), void *ud)
+{
+	file_capture_fn = fn;
+	file_capture_ud = ud;
+}
 
 static UxnFile ufs[2];
 static char *file_root; /* this instance's working root (NULL = the cwd) */
@@ -1187,6 +1202,17 @@ file_init(unsigned int id, Uint16 addr)
 		free(ufs[id].alloc);
 		ufs[id].alloc = NULL;
 	}
+	if(ufs[id].rel) {
+		free(ufs[id].rel);
+		ufs[id].rel = NULL;
+	}
+	/* keep the ROM-relative path: the capture subject is the path the
+	   ROM wrote, never the host-resolved one (context.md §3.2) */
+	{
+		size_t rl = strlen((char *)&ram[addr]);
+		ufs[id].rel = malloc(rl + 1);
+		if(ufs[id].rel) memcpy(ufs[id].rel, &ram[addr], rl + 1);
+	}
 	if(file_syn && ram[addr] != '/' && file_path_is_synth((char *)&ram[addr])) {
 		/* synthetic namespace: keep the relative path verbatim; the
 		   service owns all semantics beyond the prefix */
@@ -1235,12 +1261,16 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 	else
 		n = put_fdir(dest, &length, ufs[id].filepath, ufs[id].h.dir);
 	if(len > 0 && n == 0) file_reset(id);
+	/* a content read of >0 bytes is an Access (§3.2) */
+	if(n > 0 && file_capture_fn && ufs[id].rel)
+		file_capture_fn(file_capture_ud, ufs[id].rel, 0, (long)n, 1);
 	return n;
 }
 
 static unsigned int
 file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 {
+	int existed;
 	if(ufs[id].filepath == 0)
 		return 0;
 	if(ufs[id].synth) {
@@ -1249,10 +1279,17 @@ file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 	}
 	if(addr + len > 0x10000)
 		len = 0x10000 - addr;
+	{
+		struct stat st;
+		existed = stat(ufs[id].filepath, &st) == 0;
+	}
 	if(!file_open(id, 1, flags))
 		return 0;
 	if(ufs[id].state == FILE_WRITE) {
 		unsigned int ret = fwrite(&ram[addr], 1, len, ufs[id].h.f);
+		/* a write is a Modify, or a Create when the file did not exist */
+		if(ret > 0 && file_capture_fn && ufs[id].rel)
+			file_capture_fn(file_capture_ud, ufs[id].rel, 1, (long)ret, existed);
 		return (ret > 0 && fflush(ufs[id].h.f) != 0) ? 0 : ret;
 	}
 	return is_dir_real(ufs[id].filepath);
