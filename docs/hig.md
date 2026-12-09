@@ -268,7 +268,7 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 
 ```
 
-* **Cols `0..4` (`HH:MM`):** 24-hour local time from `sys/clock` (never displays seconds).
+* **Cols `0..4` (`HH:MM`):** 24-hour local time from `sys/clock` (never displays seconds); renders `--:--` while no clock source is established (`sys/clock/now` `source:none`, SPEC §2.3 clock honesty).
 * **Cols `7..11` (`NET`):** Active interfaces from `sys/radio`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off); `+` suffix denotes active RX/TX packet burst.
 * **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
 * **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).

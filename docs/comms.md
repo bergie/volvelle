@@ -60,7 +60,7 @@ uid	fn	alert	proto	label	addr	pref
 7f3b9c12-4a10-4e8b-9d21-0c8e5a112233	Anna	vip	winlink	ham	OH1XXX@winlink.org	2
 ```
 
-* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.rec` or append a `Route` field to an existing contact (`pim.md` §3.2).
+* **Unknown senders:** inbound messages from unrecognized addresses create a provisional thread (`unknown-<addr>`) with a one-key `Save / Link` action to either generate a new `<uid>.rec` or append a `Route` field to an existing contact (`pim.md` §3.2). The same action resolves a picked row of the heard table (§2.4); announces never create threads — only inbound messages and this explicit save do.
 
 ### 2.3 Identity availability & announce stamps
 
@@ -72,6 +72,15 @@ During that window every radio can read `on` in `net.rom` and the status strip c
 * **Identity surfaces show reachability, not just the hash:** the Factotum identity / share views gate the `Copy address` confirmation with the stamping state, so a user who copies their hash and reads it to a peer learns immediately why the peer's `Ping` fails.
 * **Outbound is not blocked:** sending on a known path works during the window — only being *found* waits. Compose views must not disable or warn on this account; conflating it with an outage teaches the wrong model.
 * **It completes silently and once:** when the stamped announce finally hits the wire the empty-state frame reverts to the normal (empty) inbox wording — no completion toast for a state the user may never have noticed on later boots.
+
+### 2.4 Heard identities (`contacts/heard.tsv`)
+
+Every announce the node hears is recorded by the comms host graph into `contacts/heard.tsv` — a host-materialized table (SPEC §2.4 single-writer rule 2, `utility.md` §7.6), written atomically by staging + rename and read-only to ROMs. It is the discovery surface that keeps announce traffic out of the thread list: announces never create chat threads, provisional or otherwise, and nothing is auto-saved — PIM recfiles stay the only durable contact store.
+
+* **Shape:** one row per heard (destination, aspect) pair — an identity announcing several aspects has several rows. TAB-separated columns, in order: `dest` (hex destination hash), `aspect` (`lxmf.delivery`, `nomadnetwork.node`, …), `name` (the announce's display name, empty when never announced with one), `pubkey` (hex public key when announce or link traffic carried it, empty otherwise), `last_heard` (Unix epoch seconds), `hops` (when a path is known, empty otherwise), `state` (`heard` until the identity is saved as a contact or messaged, then `saved`).
+* **Consumption:** the chat list's aggregate first row and the Lookup view (§4.3) are the ROM-side renderings; picking a row runs the ordinary `Save / Link` action (§2.2) — append a `Route: lxmf <dest>` field to an existing contact rec or mint a new one — which flips the row's `state` to `saved`.
+* **Retention** (host policy, platform-configurable): a bounded LRU — DEFAULT 768 rows, oldest-heard evicted first, `saved` rows and the currently open thread's peer never evicted — plus a silence TTL, DEFAULT 7 days, for `state=heard` rows with no route and no message exchange (a peer met at a meetup should still be findable days later; the cap bounds the table under ~100 KB worst case).
+* **No ambient cost:** intake is passive host work (SPEC §5, announce intake) — it writes no notification, never wakes a suspended VM by itself, and foreground surfaces refresh through the ordinary file-change wake (E2) where the host provides it.
 
 ---
 
@@ -188,6 +197,8 @@ chat/
 * **Manual route cycle (`Alt+R` menu binding `Route`):** cycles through all configured IM endpoints for the active contact (`[lxmf:handheld]` → `[lxmf:boat-node]` → `[sms:nz-sim]` → `[ap:fediverse]`), showing live link availability in the transient header. `Tab` remains focus traversal (HIG §5.3).
 * **Channel alert filtering (`alert_mode`):** per-thread setting (`all` | `mentions` | `trigger` | `mute`) prevents noisy public IRC, Matrix, or Meshtastic `LongFast` channels from triggering unread badges or buzzer alerts unless directly mentioned — normalized through the platform trigger table (`notifications.md` §4).
 * **Live vs. stored:** live rooms (`type: live`) scroll within the visible buffer only; stored threads page per `app.md` §4.4. Direct networking for live rooms rides the Console transport request (`app.md` §7.3) where a host offers it, degrading to read-only history otherwise.
+* **Heard identities & Lookup:** the thread list's first row is `+ New — N newly heard`, where N counts `contacts/heard.tsv` rows of aspect `lxmf.delivery` in `state=heard` newer than the ROM's own per-aspect last-lookup cursor (§2.4); announces never create thread rows. Opening it — or the manifest menu's `Lookup` verb from anywhere — enters the **Lookup** view: type-to-filter over the heard table by name fragment or hash prefix, newest first, each match showing its hash prefix and age (an age that cannot be right is left blank until a clock source exists — SPEC §2.3 clock honesty). Picking a row runs the ordinary `Save / Link` action (§2.2) or opens the thread when one exists; adding an unheard 32-hex hash queues a path request and the row's name fills in when the answer arrives instead of hours later at its next announce.
+* **Contact QR:** a `QR` verb on the thread/contact view renders the contact card as a single QR symbol — payload `lxma://<address>:<public key>`, where `<address>` is the LXMF delivery destination hash and `<public key>` the RNS identity public key, both hex: the Reticulum ecosystem contact format that Columba- and MeshChatX-class phone scanners read, so a phone can add an identity without anyone typing hex (scanners that read only their own format or a bare hash will not scan it — type the address there). The own card renders from `sys/rns/state` (`lxmf_addr:` + `pubkey:`); a stored contact's card renders when the public key is known (the `pubkey` column of `contacts/heard.tsv`, §2.4); without it the verb renders its honest unavailable state (`app.md` §7.5). Encoding is ROM-side through a shared `lib/qr.tal` (byte mode, one symbol, smallest version that fits the payload) — no host dependency, so the standalone ladder is intact, and QR is native 1-bit rendering as a static frame under the e-ink refresh discipline. The same renderer is the candidate surface for sealed `lxm://` paper-message URIs (`factotum-like.md` §4.3) while the packet fits one symbol; multi-symbol QR for larger packets stays open.
 
 ---
 

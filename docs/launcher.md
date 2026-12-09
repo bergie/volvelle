@@ -37,7 +37,7 @@ Reports the active upstream IP/cellular/Wi-Fi bearer for the `status.rom` NET zo
 
 ### 2.2 `sys/radio/state`, `sys/radio/ctl` & `sys/rns/state`
 
-The airplane master switch semantics, per-radio mode vocabularies, and the RNS node state fields (`identity`, `announce`, `announce_eta`, interface lines with `state: up | down | radio-down | absent`) are normative in `SPEC.md` §2.3. ROM-relevant summary on announce stamping: `announce:stamping` is a cryptographic ledger, not a connectivity fault — interfaces may all read `up` while the node is still undiscoverable, and it must never be rendered as an error (HIG §7.9). Mining is bounded work on the host stack and typically completes in minutes on the Max (worst case ~10 on a fresh flash); mined stamps persist across restarts and are revalidated on load, so the post-flash stamping window stays the exception, not the routine.
+The airplane master switch semantics, per-radio mode vocabularies, and the RNS node state fields (`identity`, `pubkey`, `lxmf_addr`, `announce`, `announce_eta`, interface lines with `state: up | down | radio-down | absent`) are normative in `SPEC.md` §2.3. ROM-relevant summary on announce stamping: `announce:stamping` is a cryptographic ledger, not a connectivity fault — interfaces may all read `up` while the node is still undiscoverable, and it must never be rendered as an error (HIG §7.9). Mining is bounded work on the host stack and typically completes in minutes on the Max (worst case ~10 on a fresh flash); mined stamps persist across restarts and are revalidated on load, so the post-flash stamping window stays the exception, not the routine.
 
 ### 2.3 `sys/rrcp/spool/stat` & `sys/rrcp/spool/ctl`
 
@@ -49,7 +49,7 @@ The battery fields (`pct`, `mv`, `state: discharging | charging | full | ac`) ar
 
 ### 2.5 `sys/clock/now` & `sys/clock/ctl`
 
-The clock fields (`iso`, `utc`, `epoch`, `date`, `time`, `watch`) and the wakeup/quiet-hour verbs (`+<sec>`, `quiet:HHMM-HHMM`) are normative in `SPEC.md` §2.3. ROM-relevant summary: `+60` arms the next minute-boundary wakeup while unlocked; `+3600` arms the next top-of-hour wakeup while in deep sleep (`lock.rom`); quiet hours suppress non-urgent sleep-screen refreshes.
+The clock fields (`source`, `iso`, `utc`, `epoch`, `date`, `time`, `watch`), the `source:device|gps|mesh|manual|none` honesty rule (with `source:none` the time-derived fields are omitted — SPEC §2.3 clock honesty), and the wakeup/quiet-hour verbs (`+<sec>`, `quiet:HHMM-HHMM`) are normative in `SPEC.md` §2.3. ROM-relevant summary: the clock zone renders `--:--` while no source is established; `+60` arms the next minute-boundary wakeup while unlocked; `+3600` arms the next top-of-hour wakeup while in deep sleep (`lock.rom`); quiet hours suppress non-urgent sleep-screen refreshes.
 
 
 ### 2.6 `sys/widget/epoch` & `sys/app/<slug>/`
@@ -86,6 +86,7 @@ The `sys/fs/mv` semantics — `src<TAB>dst` scoped to the writer's mounted root(
 * **NET extension:** on Large-tier viewports (`W >= 480`) the zone may extend with the bearer label: `L+W Spark NZ` (source files: `sys/radio/state` and `sys/net/state`).
 * **SPL extension:** an `urgent > 0` backlog renders as an inverted white-on-black pill (`48×16` px).
 * **BAT extension:** `<pct>+` when charging.
+* **Clock extension:** while `sys/clock/now` reads `source:none`, the clock zone renders `--:--` (SPEC §2.3 clock honesty) — never a guessed time.
 * **Graphic-first rendering (HIG §2.3, §6.1):** zones render as glyphs wherever a graphic carries the state faster than words — the radio set (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular bars, airplane), a mesh dot with peer count for RNS, spool arrows, and the segmented battery pill. The mesh dot renders hollow with a sweeping arc while `announce:stamping` (`sys/rns/state`) — the radios are up but the node cannot yet announce, so a filled dot would promise reachability the stack cannot honor. The text tokens are the defined minimum footprint; glyphs come from the shared pictograph atlas.
 * **M1 web host:** the strip reads a consolidated host-written `status.txt` (one `key:value` line per zone) instead of the individual `sys/` files; the zone layout is identical (see `apps/status/status.tal`).
 
