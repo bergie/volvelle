@@ -93,7 +93,7 @@ await new Promise((resolve) => {
 	mkdirSync(mroot, { recursive: true })
 	const volvelleBin = join(scratch, 'volvelle')
 	symlinkSync(cli, volvelleBin)
-	const envM = { ...process.env, VOLVELLE_DATA_ROOT: mroot, HOME: join(scratch, 'home') }
+	const envM = { ...process.env, VOLVELLE_ROOT: mroot, HOME: join(scratch, 'home') }
 	const inst = spawnSync(volvelleBin, ['install', join(platformDir, 'build/hello.rom')],
 		{ encoding: 'utf8', env: envM, timeout: 30000 })
 	check('volvelle install copies the ROM into the data root',

@@ -183,12 +183,12 @@ args_have_path(int argc, char **argv, int argstart)
 /* ---- data-root resolution ------------------------------------------- */
 
 /* The bundle-mode root (~/Library/Application Support/Volvelle) when the
-   binary runs inside the app bundle, the VOLVELLE_DATA_ROOT override for
+   binary runs inside the app bundle, the VOLVELLE_ROOT override for
    tests, else the process cwd (plain dev runs). */
 static int
 resolve_data_root(char *out, size_t cap)
 {
-	const char *env = getenv("VOLVELLE_DATA_ROOT");
+	const char *env = getenv("VOLVELLE_ROOT");
 	char exe[1024];
 	uint32_t size = sizeof exe;
 	if(env && env[0]) {

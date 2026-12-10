@@ -63,7 +63,7 @@ void cocoa_write_theme(const char *cwd, int *owns);
 int cocoa_snarf_push(const char *path);
 int cocoa_snarf_pull(const char *path);
 
-/* Volvelle data root: $VOLVELLE_DATA_ROOT, else
+/* Volvelle data root: $VOLVELLE_ROOT, else
    ~/Library/Application Support/Volvelle. */
 int cocoa_data_root(char *out, size_t cap);
 

@@ -336,6 +336,19 @@ test: all
 		echo "PASS host-rns"; \
 	else \
 		echo "FAIL host-rns"; exit 1; \
+	fi; \
+	mkdir -p $(BUILD)/t/sd31; \
+	if (cd $(BUILD)/t/sd31 && rm -rf R && ../../bin/volvelle-host --headless --no-rns --root R --single-rom $(CURDIR)/build/rebooter.rom --restarts 1 >/dev/null 2>&1 && test -d R/sys && test -f R/restarts.txt && [ `wc -c < R/restarts.txt | tr -d ' '` -eq 2 ]); then \
+		echo "PASS host-sd31-root"; \
+	else \
+		echo "FAIL host-sd31-root"; exit 1; \
+	fi; \
+	if (cd $(BUILD)/t/sd31 && rm -rf R2 && mkdir R2; cd R2; \
+		$(CURDIR)/build/bin/volvelle-host --headless --no-rns --single-rom $(CURDIR)/build/rebooter.rom --restarts -1 >/dev/null 2>&1 & p=$$!; sleep 2; kill -TERM $$p 2>/dev/null; wait $$p; st=$$?; \
+		test $$st -eq 0 && test -f restarts.txt && [ `wc -c < restarts.txt | tr -d ' '` -gt 1 ]); then \
+		echo "PASS host-sd31-term"; \
+	else \
+		echo "FAIL host-sd31-term"; exit 1; \
 	fi
 
 # Volvelle.app bundle: the shell binary plus bundled system ROMs. The

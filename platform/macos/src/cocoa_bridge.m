@@ -349,7 +349,7 @@ cocoa_snarf_pull(const char *path)
 int
 cocoa_data_root(char *out, size_t cap)
 {
-	const char *env = getenv("VOLVELLE_DATA_ROOT");
+	const char *env = getenv("VOLVELLE_ROOT");
 	if(env) {
 		snprintf(out, cap, "%s", env);
 		return 1;

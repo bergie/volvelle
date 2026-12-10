@@ -158,7 +158,7 @@ try {
 	const hostErr = join(root, 'host.err')
 	const launch = spawnSync('open', ['-g', '-n', '-a', testApp, '--stdout', join(root, 'host.out'),
 		'--stderr', hostErr, '--args',
-		'--renderer', 'sdl', '--hidden', '--no-rns', '--shell', '--data-root', root], { encoding: 'utf8' })
+		'--renderer', 'sdl', '--hidden', '--no-rns', '--shell', '--root', root], { encoding: 'utf8' })
 	check('bundle launched via open', launch.status === 0)
 	// wait for the host process to be up
 	let up = false
@@ -222,7 +222,7 @@ try {
 		rmSync(join(root, 'status.txt'), { force: true }) /* fresh readiness signal */
 		rmSync(join(root, 'volvelle-debug.log'), { force: true })
 		const relaunch = spawnSync('open', ['-n', '-a', testApp, '--args',
-			'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell', '--data-root', root], { encoding: 'utf8' })
+			'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell', '--root', root], { encoding: 'utf8' })
 		check('bundle relaunched for install test', relaunch.status === 0)
 		let ready = false
 		for (let i = 0; i < 40 && !ready; i++) {
@@ -242,7 +242,7 @@ try {
 			   still carries the host configuration */
 			spawnSync('open', ['-n', '-a', testApp, join(extDir, 'world.rom'), '--args',
 				'--renderer', 'sdl', '--hidden', '--install-auto', '--debug', '--shell',
-				'--data-root', root], { encoding: 'utf8' })
+				'--root', root], { encoding: 'utf8' })
 			for (let j = 0; j < 60 && !(installed && worldRan); j++) {
 				installed ||= existsSync(join(root, 'apps/world/world.rom'))
 				worldRan ||= existsSync(join(root, 'apps/world/launched.txt'))

@@ -42,6 +42,7 @@ static const char *hc_launcher_path = "build/launcher.rom";
 static const char *hc_apps_dir = "build/apps";
 static int hc_shell_mode;
 static int hc_restarts_limit = -1, hc_restarts_done;
+static const char *hc_standalone_rom; /* the direct-ROM run's path: restart-on-halt re-derives its ctx (single-ROM passes no argv) */
 static int argstart, g_argc;
 static char **g_argv;
 static int stdin_done;
@@ -704,7 +705,7 @@ restart_rom(unsigned int soft)
 	stdin_seen = 0;
 	deliver_args(argstart, g_argc, g_argv);
 	if(hc_shell_mode) set_ctx(ctx_id); /* launched app keeps its ctx */
-	else set_ctx_from_rom(g_argv[argstart]);
+	else if(hc_standalone_rom) set_ctx_from_rom(hc_standalone_rom);
 }
 
 
@@ -840,6 +841,7 @@ host_core_menu_invoke(void *ctx, unsigned int routine) { menu_invoke(ctx, routin
 void
 host_core_standalone_ctx(const char *rom_path, const char *workdir)
 {
+	hc_standalone_rom = rom_path;
 	set_ctx_from_rom(rom_path);
 	context_mount_for(ctx_id, workdir);
 	{

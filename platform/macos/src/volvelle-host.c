@@ -30,6 +30,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -100,6 +101,15 @@ glyph_fallback_path(void)
 }
 
 static const char *data_root_override;
+static char *single_rom; /* SD31: §6.1 single-ROM mode */
+static volatile sig_atomic_t sig_quit; /* SD31: SIGTERM/SIGINT clean shutdown */
+
+static void
+on_quit(int sig)
+{
+	(void)sig;
+	sig_quit = 1;
+}
 static int rns_port = 42620; /* 0 disables the transport (tests, --no-rns) */
 static int rns_peer_port = 0; /* 0: the default pair (rns_port + 1) */
 static int pane_clamped = 1; /* shell mode clamps ROM size requests; a
@@ -163,28 +173,18 @@ pump_menu(void)
 	cocoa_menu_check();
 }
 
-/* When running from an .app bundle, the ROM working root moves to the
-   Volvelle data root (~/Library/Application Support/Volvelle, or the
-   VOLVELLE_DATA_ROOT override for tests) and bundled ROMs resolve from
-   Contents/Resources/roms. Plain Terminal runs keep the process cwd. */
+/* When running from an .app bundle, bundled ROMs resolve from
+   Contents/Resources/roms. The data root itself resolves in main for
+   every launch mode (--root, VOLVELLE_ROOT, bundle default, cwd). */
 static void
-setup_bundle_mode(int argc, char **argv)
+setup_bundle_mode(void)
 {
 	static char statusp[1100], launcherp[1100];
-	char exe[1024], root[1024], *cut;
+	char exe[1024], *cut;
 	uint32_t size = sizeof exe;
 	if(_NSGetExecutablePath(exe, &size) != 0) return;
 	if(!strstr(exe, ".app/Contents/MacOS/")) return;
 	bundle_mode = 1;
-	/* --data-root arrives as a launch argument; scan for it here, before
-	   the working root matters */
-	for(int i = 1; i < argc; i++)
-		if(!strcmp(argv[i], "--data-root") && argv[i + 1])
-			data_root_override = argv[i + 1];
-	if(data_root_override) snprintf(root, sizeof root, "%s", data_root_override);
-	else if(!cocoa_data_root(root, sizeof root)) return;
-	mkdir(root, 0755); /* EEXIST fine */
-	if(chdir(root) != 0) return;
 	cut = strstr(exe, "/Contents/MacOS/");
 	if(cut) {
 		*cut = 0;
@@ -891,7 +891,7 @@ rename_for_rom(int argc, char **argv)
 	if(getenv("VOLVELLE_RENAMED")) return;
 	for(i = 1; i < argc; i++) {
 		if(argv[i][0] != '-' || !argv[i][1]) { rom = argv[i]; break; }
-		if(argv[i + 1] && (!strcmp(argv[i], "--data-root") || !strcmp(argv[i], "--rns-port")
+		if(argv[i + 1] && (!strcmp(argv[i], "--root") || !strcmp(argv[i], "--rns-port")
 		                  || !strcmp(argv[i], "--renderer") || !strcmp(argv[i], "--restarts")
 		                  || !strcmp(argv[i], "--status") || !strcmp(argv[i], "--dump")
 		                  || !strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--apps")
@@ -946,18 +946,25 @@ main(int argc, char **argv)
 	int i = 0;
 	const char *renderer_name = "sdl";
 	rename_for_rom(argc, argv);
-	setup_bundle_mode(argc, argv);
+	setup_bundle_mode();
 	while(argv[++i]) {
 		if(!strcmp(argv[i], "-2")) zoom = 2;
 		else if(!strcmp(argv[i], "--hidden")) hidden_window = 1;
 		else if(!strcmp(argv[i], "--install-auto")) install_auto = 1;
 		else if(!strcmp(argv[i], "--debug")) debug_log = setenv("VOLVELLE_DEBUG", "1", 1) == 0;
 		else if(!strcmp(argv[i], "--renderer") && argv[i + 1]) renderer_name = argv[++i];
+		else if(!strcmp(argv[i], "--headless")) renderer_name = "dummy"; /* SD31: no UI */
+		else if(!strcmp(argv[i], "--single-rom") && argv[i + 1]) {
+			/* SD31: §6.1 single-ROM mode — full-screen, no chrome,
+			   restart-on-halt, the launch app-switch contract ignored */
+			single_rom = argv[++i];
+			shell_mode = 0;
+		}
 		else if(!strcmp(argv[i], "--restarts") && argv[i + 1]) restarts_limit = atoi(argv[++i]);
 		else if(!strcmp(argv[i], "--status") && argv[i + 1]) { status_path = argv[++i]; status_explicit = 1; }
 		else if(!strcmp(argv[i], "--dump") && argv[i + 1]) dump_path = argv[++i];
 		else if(!strcmp(argv[i], "--shell")) shell_mode = 1;
-		else if(!strcmp(argv[i], "--data-root") && argv[i + 1]) data_root_override = argv[++i];
+		else if(!strcmp(argv[i], "--root") && argv[i + 1]) data_root_override = argv[++i];
 	else if(!strcmp(argv[i], "--rns-port") && argv[i + 1]) rns_port = atoi(argv[++i]);
 	else if(!strcmp(argv[i], "--rns-peer-port") && argv[i + 1]) rns_peer_port = atoi(argv[++i]);
 	else if(!strcmp(argv[i], "--no-rns")) rns_port = 0;
@@ -973,12 +980,33 @@ main(int argc, char **argv)
 		else break;
 	}
 	argstart = i;
-	if(argstart == argc && !shell_mode) {
+	/* the data root (§2, SD31): --root wins; a bundle run falls back to
+	   the Application Support default (or VOLVELLE_ROOT); a plain run
+	   keeps the process cwd as before. Every launch mode anchors here
+	   before anything else touches the filesystem. */
+	{
+		char root[1024];
+		if(data_root_override)
+			snprintf(root, sizeof root, "%s", data_root_override);
+		else if(bundle_mode && !cocoa_data_root(root, sizeof root))
+			snprintf(root, sizeof root, ".");
+		else if(!bundle_mode)
+			snprintf(root, sizeof root, ".");
+		if(mkdir(root, 0755) != 0 && errno != EEXIST) {
+			fprintf(stderr, "volvelle-host: cannot create data root %s\n", root);
+			return 2;
+		}
+		if(chdir(root) != 0) {
+			fprintf(stderr, "volvelle-host: cannot chdir to data root %s\n", root);
+			return 2;
+		}
+	}
+	if(argstart == argc && !shell_mode && !single_rom) {
 		/* a Finder double-click has no ROM argument: the shell is what the
 		   user launched; plain Terminal runs still need a ROM */
 		if(bundle_mode) shell_mode = 1;
 		else {
-			fprintf(stderr, "usage: %s [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--app rom.rom] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
+			fprintf(stderr, "usage: %s [--root dir] [--headless] [--single-rom rom.rom] [--renderer sdl|dummy] [--restarts N] [--status path|none] [--dump file] [--hidden] [--app rom.rom] [--shell [--launcher rom] [--apps dir]] rom.rom [args...]\n", argv[0]);
 			return 2;
 		}
 	}
@@ -1006,8 +1034,9 @@ main(int argc, char **argv)
 	   ROM runs alone — no transport, no graphs, no spool/factotum */
 	{
 		RomMeta bootMeta;
-		volvelle_rom = !shell_mode && argstart < argc
-		    && rom_meta_file(argv[argstart], &bootMeta) && bootMeta.volvelle;
+		const char *probe_rom = single_rom ? single_rom : argv[argstart];
+		volvelle_rom = !shell_mode && probe_rom
+		    && rom_meta_file(probe_rom, &bootMeta) && bootMeta.volvelle;
 	}
 	/* the transport (single owner per data root, docs/platform_macos.md):
 	   boots with the node identity under sys/rns; failure degrades to a
@@ -1070,6 +1099,7 @@ main(int argc, char **argv)
 			if(dev[0x0f]) return 2; /* launcher halted at boot */
 		}
 	} else {
+		char *boot_rom = single_rom ? single_rom : argv[argstart];
 		pane_clamped = 0;
 		/* a direct Volvelle-ROM run works in its own bundle directory:
 		   the graph, spool/ and .kv/ live next to the ROM (the same
@@ -1077,30 +1107,32 @@ main(int argc, char **argv)
 		char romdir[1024];
 		snprintf(romdir, sizeof romdir, ".");
 		if(volvelle_rom) {
-			const char *slash = strrchr(argv[argstart], '/');
+			const char *slash = strrchr(boot_rom, '/');
 			if(slash)
-				snprintf(romdir, sizeof romdir, "%.*s", (int)(slash - argv[argstart]), argv[argstart]);
+				snprintf(romdir, sizeof romdir, "%.*s", (int)(slash - boot_rom), boot_rom);
 			core_set_file_root(romdir);
 			host_graph_boot(romdir);
 		}
-		if(!system_boot(argv[argstart], argc > argstart + 1)) {
-			fprintf(stderr, "volvelle-host: could not load %s\n", argv[argstart]);
+		if(!system_boot(boot_rom, single_rom ? 0 : argc > argstart + 1)) {
+			fprintf(stderr, "volvelle-host: could not load %s\n", boot_rom);
 			return 2;
 		}
 		screen_resize(APP_W, status_alive ? APP_H : SHELL_H);
 		{
 			unsigned int halted = uxn_eval(0x100);
-			if(getenv("VOLVELLE_DEBUG"))
+			if(getenv("VOLVELLE_DEBUG") && !single_rom)
 				fprintf(stderr, "[args] halted=%u console_vector=%04x argstart=%d\n",
 				    halted, (dev[0x10] << 8) | dev[0x11], argstart);
-			host_core_set_args(argstart, argc, argv);
-			if(halted) host_core_deliver_args();
+			if(!single_rom) {
+				host_core_set_args(argstart, argc, argv);
+				if(halted) host_core_deliver_args();
+			}
 		}
-		load_menu(argv[argstart]);
+		load_menu(boot_rom);
 		/* a ROM that halts immediately never shows a window (upstream) */
 		if(dev[0x0f]) return dev[0x0f] & 0x7f;
 		system_meta_parse();
-		host_core_standalone_ctx(argv[argstart], romdir);
+		host_core_standalone_ctx(boot_rom, romdir);
 	}
 
 	comp = realloc(NULL, (size_t)SHELL_W * SHELL_H * sizeof(uint32_t));
@@ -1123,10 +1155,22 @@ main(int argc, char **argv)
 	sys_tree_set_rom("launcher.rom", launcher_path);
 	if(status_path) sys_tree_set_rom("status.rom", status_path);
 	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
+	/* SD31: the corpus runner kills with SIGTERM/SIGINT; the flag is
+	   observed by the main loop (never acted on inside the handler), so
+	   the shutdown runs the ordinary flush path — pending File writes
+	   flush (§2.6) and the exit is clean, not signal termination */
+	{
+		struct sigaction sa;
+		memset(&sa, 0, sizeof sa);
+		sa.sa_handler = on_quit;
+		sigaction(SIGTERM, &sa, NULL);
+		sigaction(SIGINT, &sa, NULL);
+	}
 	for(;;) {
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
 		}
+		if(sig_quit) quit_host(0);
 		pump_menu();
 		if(host_core_tick()) continue; /* a ctl/plumb dispatch booted a ROM */
 		screen_update();
