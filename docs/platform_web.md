@@ -66,7 +66,7 @@ ROMs missing the Volvelle degree field still work — they just fall back to the
 
 ## Creating a PWA in a ROM repository
 
-ROMs live in their own repositories (`edit`, `calculator`, …) and assemble their own `.rom`. To give one a PWA, vendor the Volvelle web runtime once from this repo, then run the generator against the assembled ROM.
+ROMs live in their own repositories (`edit`, `read`, `calculator`, …) and assemble their own `.rom`. To give one a PWA, vendor the Volvelle web runtime once from this repo, then run the generator against the assembled ROM.
 
 One-time setup (and every runtime update):
 

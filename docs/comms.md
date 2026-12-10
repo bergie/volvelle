@@ -3,13 +3,13 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), FBP host graphs (runtime per platform; ingress bridges), RRCP spool jobs, JSON Schemas
-* **Scope:** Multi-identity contacts, Mail (`mail.rom`), Chat & Group Channels (`chat.rom`), Reader-to-Reply (`reader.rom`), RRCP Media Triage, host plumber routing, and the `volvelle.notify` producer. System notification files, alert modes, and the buzzer are the platform contract in `notifications.md`.
+* **Scope:** Multi-identity contacts, Mail (`mail.rom`), Chat & Group Channels (`chat.rom`), Reader-to-Reply (`read.rom`), RRCP Media Triage, host plumber routing, and the `volvelle.notify` producer. System notification files, alert modes, and the buzzer are the platform contract in `notifications.md`.
 
 ---
 
 ## 1. Architectural Principles
 
-1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `reader`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
+1. **Zero-Idle UI ROMs:** Uxn ROMs (`mail`, `chat`, `read`, `edit`) are never cold-booted in the background to process incoming traffic. All wire protocol termination, cryptographic verification, storage writes, `notify/` injection, and buzzer triage happen in the **host ingress layer** (host graphs), per `notifications.md` §1.
 2. **Plain-Text Canonical Storage:** While binary wire protocols (LXMF MsgPack, Meshtastic Protobuf, IMAP MIME, Winlink B2F) are spoken at the network edges, every artifact written to the working roots is human-readable UTF-8: **[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) [Maildir](https://en.wikipedia.org/wiki/Maildir)** for formal mail, **append-only TSV logs** for instant messaging, **Volvelle recfiles** for contacts (`pim.md` §3), and **frontmatter Markdown** for drafts and articles. The canonical on-disk format stack is `file_formats.md`.
 3. **End-to-End Reticulum Cryptography:** Local Factotum holds the user's Reticulum identity (`X25519` / `Ed25519`). Any internet-bridged IM (ActivityPub DMs, Matrix, XMPP) or remote system alert (`volvelle.notify`) is terminated on a trusted user-controlled shore/boat node and **immediately re-encrypted to the handheld's RNS public identity** before entering RRCP custody. The cryptographic suite is a host/Factotum concern (`factotum-like.md` §4): post-quantum or hybrid variants, when adopted, change hosts and bridge nodes — never ROM binaries, the VM, or the plain-text storage formats.
 4. **Custody-Driven Bandwidth Triage:** Heavy attachments, rich color webcomics, and bulk mail bodies ride RRCP `W` (bulk) grade queues and wait in shore/boat custody until an unmetered window is active — broadband, or a sneakernet courier (a USB stick riding a mail run or marina visit; the ultimate bulk bearer, `utility.md` §7.6), while text, dithered line art, and urgent alerts flow immediately over metered satellite or LoRa links.
@@ -204,7 +204,7 @@ chat/
 
 ## 5. Reader-to-Reply & RRCP Media Triage
 
-### 5.1 Unified Article & ActivityPub Frontmatter (`reader.rom` / `feeds.rom`)
+### 5.1 Unified Article & ActivityPub Frontmatter (`read.rom` / `feeds.rom`)
 When the shore ingestion worker fetches RSS feeds, web pages, or ActivityPub timeline items, it inspects HTML `<head>` / HTTP `Link:` headers for `rel="alternate" type="application/activity+json"` and `meta[name="fediverse:creator"]`. Any item with a Fediverse address carries social metadata in its Markdown frontmatter:
 
 ```yaml
@@ -220,7 +220,7 @@ ap_visibility: "public"
 ---
 ```
 
-* **One-key reader reply:** when `ap_object_id` or `ap_actor` is present, `reader.rom` activates a `Reply` softkey that generates a Markdown reply draft in `notes/drafts/` (`reader.md` §2) and plumbs `to: edit` with `return: reader`.
+* **One-key reader reply:** when `ap_object_id` or `ap_actor` is present, `read.rom` activates a `Reply` softkey that generates a Markdown reply draft in `notes/drafts/` (`reader.md` §2) and plumbs `to: edit` with `return: read`.
 * **Shore ActivityPub minting:** because ActivityPub S2S HTTP Signatures require fresh `Date` headers and the shore domain's `actor#main-key`, the handheld signs an **RRCP custody bundle** containing the reply intent. Upon receipt, the shore AP daemon verifies the RNS signature, stamps fresh `published` / HTTP `Date` headers, and federates the `Create Note`. Subsequent back-and-forth replies in that thread route automatically into `chat/<slug>/log.tsv` (`[ap]`).
 
 ### 5.2 Per-Feed Webcomic & Image Priority Rules (`notes/feeds.opml`)
@@ -241,7 +241,7 @@ Media handling is governed at shore ingestion time using `volvelle:media` attrib
 ```
 
 1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 320 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `A` (priority) grade over metered links — while optionally queueing full-resolution originals at `W` (bulk) for broadband sync.
-2. **`defer-bulk`:** skips e-ink conversion; holds original color images in shore custody under RRCP `bulk` priority until unmetered broadband is active. Until then, `reader.rom` renders a framed `alt`-text placeholder (`[Deferred: 420 KB — queued for broadband]`).
+2. **`defer-bulk`:** skips e-ink conversion; holds original color images in shore custody under RRCP `bulk` priority until unmetered broadband is active. Until then, `read.rom` renders a framed `alt`-text placeholder (`[Deferred: 420 KB — queued for broadband]`).
 3. **`alt-only`:** strips decorative images completely, extracting `alt` text and `<img>` `title` captions (vital for webcomics like *xkcd*) into clean Markdown blockquotes.
 
 ---
@@ -256,14 +256,14 @@ All cross-ROM launches, document conversions, external OS fallbacks, and remote 
 |---|---|
 | `mailto:` / `winlink:` | `to: mail` |
 | `lxmf:` / `sms:` / `ap:` / `xmpp:` / `matrix:` | `to: chat` |
-| Local `.md` / `.epub` / `.zim` | `to: reader` with `path:` |
+| Local `.md` / `.epub` / `.zim` | `to: read` with `path:` |
 | `.tal` / `.txt` / Markdown with edit intent | `to: edit` with `path:` |
 | `.gpx` / `geo:` / `.grib` | navigation / weather ROM, or the Signal K sink |
 
 ### 6.2 Sequential host resolver rules
 
 1. **Internal Volvelle ROMs (same host):** the routing table above — an open request is delivered to the target's working root and the target is exec'd or woken (`launcher.md` §2.8).
-2. **Local document conversion (where supported):** `.pdf` / `.docx` with read intent → the host converts via its document adapter (`sys/doc/`, `reader.md` §8) and re-dispatches `to: reader`.
+2. **Local document conversion (where supported):** `.pdf` / `.docx` with read intent → the host converts via its document adapter (`sys/doc/`, `reader.md` §8) and re-dispatches `to: read`.
 3. **Host OS fallback ("real computer" hosts — macOS, Linux, Android):** unparseable JS-heavy web pages, rich color images, or unmatched file types open through the host OS (`open`, `xdg-open`, Android Intent). If the target file is still in `bulk` RRCP custody and broadband is up, the host pulls it on demand before opening.
 4. **Remote companion forward (constrained-host catch-all, e.g. T-Deck Max):** unmatched requests wrap into a `flash`-priority RRCP bundle (`schema: plumb/handoff`) addressed to the user's designated companion node (phone or laptop), where they enter rule 1 of that host's resolver.
 

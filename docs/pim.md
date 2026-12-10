@@ -71,7 +71,7 @@ Each directory corresponds to an independent RRCP folder manifest signed by its 
 
 ### Daily-note convention (`notes/journal/`)
 
-`notes/journal/YYYY-MM-DD.md` — one Markdown file per day under the user tree, created on first note of the day, optional frontmatter, ordinary CommonMark renderable by `reader.rom` and external editors (Obsidian vault-compatible, `file_formats.md` §4.1). Status: accepted (P21, partial — the review stroll remains proposed).
+`notes/journal/YYYY-MM-DD.md` — one Markdown file per day under the user tree, created on first note of the day, optional frontmatter, ordinary CommonMark renderable by `read.rom` and external editors (Obsidian vault-compatible, `file_formats.md` §4.1). Status: accepted (P21, partial — the review stroll remains proposed).
 
 * **Capture plumb (normative):** the daily-note shortcut is routing, not a feature — it writes the ordinary plumb (`launcher.md` §2.8) `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, and the ROM-declared `return:` key. A not-yet-existing day file opens as an empty editor buffer and is created on first save; an existing one opens at its append position, ready to continue. The notes ROM's `daily` verb, the pinnable `volvelle://edit/open?path=…` deep link, and the reader's `d` key (`reader.md` §5.4) all produce this identical plumb — the verb is simply the canonical path.
 * **Date source:** `<today>` comes from the Varvara `Datetime` device (`0xb0`, host-local year/month/day), the same date the launcher status strip shows; the convention itself introduces no clock or network dependency.

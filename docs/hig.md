@@ -22,7 +22,7 @@ These traditions serve a **personal system**, and the platform stance follows fr
 
 ### 1.1 Simple, Descriptive Naming
 
-Volvelle is a **personal computing system**: one user with a small, hand-curated installed set — not an app store of competing products. Names therefore describe the **function**, plainly and generically: `calculator`, `edit`, `reader`, `phone`, `mail`, `logbook`, `weather`, plus the system ROMs `launcher`, `status`, `lock`. Branding, invented product names, metaphor stacks, and cutesy in-jokes are rejected (a cellular client is `phone`, not `dial`; the lock screen is `lock`, not `rest`; a text editor is `edit`, not a brand). Uniqueness across an ecosystem is explicitly not a goal — if two installed tools ever do the same job, the user removes one; the set stays small enough that names never need to discriminate.
+Volvelle is a **personal computing system**: one user with a small, hand-curated installed set — not an app store of competing products. Names therefore describe the **function**, plainly and generically: `calculator`, `edit`, `read`, `phone`, `mail`, `logbook`, `weather`, plus the system ROMs `launcher`, `status`, `lock`. Branding, invented product names, metaphor stacks, and cutesy in-jokes are rejected (a cellular client is `phone`, not `dial`; the lock screen is `lock`, not `rest`; a text editor is `edit`, not a brand). Uniqueness across an ecosystem is explicitly not a goal — if two installed tools ever do the same job, the user removes one; the set stays small enough that names never need to discriminate.
 
 * Slugs match `^[a-z0-9-]{1,10}$`; human-facing titles come from the ROM's metadata block (§8) and may use proper casing and spaces (`Calculator`, `Mail`).
 * Distinct first letters are a nice-to-have for type-to-filter speed, never a goal — with a dozen installed apps the first keystroke rarely needs to discriminate.
@@ -43,7 +43,7 @@ Following Bret Victor's [Magic Ink](https://worrydream.com/MagicInk/) (2006), pe
 
 | Category | The user is… | Design driver | Examples |
 | --- | --- | --- | --- |
-| **Information** | Reading to construct a mental model | Graphic design: the screen answers the viewer's likely questions without asking her anything | `reader`, inbox browsing, `logbook`, `weather`, `status`, `lock` |
+| **Information** | Reading to construct a mental model | Graphic design: the screen answers the viewer's likely questions without asking her anything | `read`, inbox browsing, `logbook`, `weather`, `status`, `lock` |
 | **Manipulation** | Creating an external artifact | Tool feel: tight feedback loops, keyboard-complete operation, mechanical predictability | `edit`, `calculator`, settings forms |
 | **Communication** | Sharing a model with another party | Delivery semantics: queue state, staleness, and failure rendered honestly; latency is a first-class fact (`utility.md` §7.6) | `phone`, mail compose, LXMF chat |
 

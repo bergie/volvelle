@@ -66,7 +66,7 @@ Run against every composed screen, in order; a failed MUST blocks the HIG confor
 
 ### 6.1 Whole-platform scenario audit
 
-The checklist above judges screens in isolation; one scenario audits the **seams**. Walk *writing a paper end-to-end on the Compact tier* — the workflow the e-ink-computing practice is built around ([Kincaid MacDonald, *The E-ink Computing Challenge*](https://riddle.press/the-e-ink-computing-challenge/), 2026): clip sources (`read-later.rom` → `reader.rom`), highlight (reader §5.7), collect and sketch (`notes.rom`), draft by keyboard (`edit.rom`), submit or share via spool. The scenario passes when:
+The checklist above judges screens in isolation; one scenario audits the **seams**. Walk *writing a paper end-to-end on the Compact tier* — the workflow the e-ink-computing practice is built around ([Kincaid MacDonald, *The E-ink Computing Challenge*](https://riddle.press/the-e-ink-computing-challenge/), 2026): clip sources (`read-later.rom` → `read.rom`), highlight (reader §5.7), collect and sketch (`notes.rom`), draft by keyboard (`edit.rom`), submit or share via spool. The scenario passes when:
 
 - [ ] Every transition in the flow (read → highlight → collect → draft → submit) is one or two commands with no detour through a host UI or file manager
 - [ ] No transition blocks on network I/O or a modal (HIG §1); deferred network work appears as visible states (`[ QUEUED ]`, `[ DEFERRED ]`), never silence (`utility.md` §7.6, §7.12)

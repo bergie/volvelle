@@ -48,7 +48,7 @@ Every message through `sys/plumb` emits an `Access` on the plumb subject plus a 
 
 ### 3.4 Lifecycle choke point
 
-ROM launch, switch, idle, and lock transitions emit focus events feeding the sequence learner (`reader.rom -> edit.rom`). On lock or idle beyond threshold, `UserActivity` tagging pauses so background radio activity is cleanly `WorldActivity`.
+ROM launch, switch, idle, and lock transitions emit focus events feeding the sequence learner (`read.rom -> edit.rom`). On lock or idle beyond threshold, `UserActivity` tagging pauses so background radio activity is cleanly `WorldActivity`.
 
 ### 3.5 Daemon choke point
 

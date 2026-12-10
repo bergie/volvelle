@@ -15,10 +15,10 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 │    Fast filterable lists (~3–6 KB each) · triage & plumb launchers   │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ sys/plumb → open request
-                                │ (to: reader · path: · cursor: · …)
+                                │ (to: read · path: · cursor: · …)
                                 ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│ 2. UNIFIED PAGINATED READER (reader.rom) + MODAL EDITOR (edit.rom)   │
+│ 2. UNIFIED PAGINATED READER (read.rom) + MODAL EDITOR (edit.rom)   │
 │    Byte-offset dynamic pagination (app.md §4.4) · softkey bar        │
 │    Relative & URL link resolution · on-demand 1-bit image overlay    │
 └───┬──────────────────┬───────────────────────┬───────────────────┬───┘
@@ -46,12 +46,13 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 
 ### Core design principles
 
-* **Markdown as the universal interchange format:** `reader.rom` renders strictly UTF-8 [CommonMark](https://commonmark.org/)-subset Markdown. All external formats ([EPUB](https://www.w3.org/TR/epub-33/), PDF, Kiwix [ZIM](https://wiki.openzim.org/wiki/ZIM_file_format), [OPDS](https://opds.io/) catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
+* **Markdown as the universal interchange format:** `read.rom` renders strictly UTF-8 [CommonMark](https://commonmark.org/)-subset Markdown. All external formats ([EPUB](https://www.w3.org/TR/epub-33/), PDF, Kiwix [ZIM](https://wiki.openzim.org/wiki/ZIM_file_format), [OPDS](https://opds.io/) catalogs, HTML web pages, RSS/Atom, Gemtext, NomadNet Micron) are converted into clean UTF-8 Markdown by `sys/` streaming adapters or ingest workers before reaching Uxn.
 * **Byte-offset pagination everywhere** (`app.md` §4.4): all hosts page through documents anchored at a UTF-8 byte offset in the source file. Page breaks are computed dynamically from the `Screen/width`/`Screen/height` read-back, guaranteeing zero position drift when syncing progress across heterogeneous screen sizes.
 * **Clear separation of streams vs. libraries:** chronological feeds (`notes/feeds.opml` → `feed/`) push unread items into Maildirs, whereas OPDS book catalogs (`notes/catalogs.opml` → `sys/opds/`) act as on-demand searchable directories that download selected books permanently into `books/`.
 * **Host-agnostic spool contract** (`utility.md` §7.6): writing a fetch job or reading Maildir state uses the exact same working-root paths and schemas on the ESP32-S3, Android, and desktop. On big hosts, a local host-graph watcher and the reticulum-js WebExtension drain the spool directly; on the T-Deck Max, RRCP transfers custody over Reticulum.
 * **Proactive gateway, reactive device (RRCP Content Sync profile):** all external internet polling — feed polls, article fetches, Wayback fallbacks, weather/tide refreshes — happens **proactively on the content gateway** (the shore node, boat Pi, or a host-side background daemon when this device is its own gateway), per the RRCP Content Sync profile ([`profiles/content-sync.md`](https://github.com/bergie/rrcp) §1): the gateway lands every result in its canonical content store (`/sys/spool/content/`) *before* any device asks, so a device's sync is a spool fetch at link speed, never a live HTTP session. ROMs are strictly passive — they read the materialized views below and enqueue *requests* (`spool/out/fetch/`, §9.1) that gateways fulfill asynchronously; they never perform network I/O themselves.
 * **Standalone-first** (`app.md` §7.5): with no host present, the reader and all index ROMs work fully over working-directory files — reading, triage, highlights, and linking; only fetching and remote archives degrade, visibly (`[ QUEUED: NO SPOOLER ]`).
+* **Repos follow usefulness, not the bundle:** `edit` and `read` (the paginated reader; slug `read`, not `reader`) are useful without Volvelle at all — both present the same core as a Console front-end under `uxncli`, filling the ordinary `$PAGER`/`$VISUAL` roles on desktop hosts (§5.9; the `edit` specification §9) — and their entire Volvelle surface is mostly just the plumb contract (§10). Each therefore lives in its own repository (the `edit` repository already exists; `read` follows the same shape), developed as a standalone utility that also publishes a Volvelle bundle. The collection index ROMs (§6 — `notes`, `read-later`, `feeds`, `books`) are the inverse: thin launchers over host machinery (`sys/` trees, spool, caches) that make little sense without it, so they stay in the Volvelle platform repository (`apps/<slug>/`, the `app.md` source-tree rule).
 
 ## 2. Storage Layout & Retention Classes
 
@@ -99,7 +100,7 @@ sys/
   zim/<archive>/...             # Virtual ZIM filesystem (libzim adapter)
   doc/<path>.md                 # Virtual PDF/text reflow filesystem
   nomad/<dest_hash>/page/...    # Direct on-device Reticulum/Micron filesystem
-  annotations/<tree>/<path>.rec # User annotation sidecars — reader.rom-writable (§11)
+  annotations/<tree>/<path>.rec # User annotation sidecars — read.rom-writable (§11)
   annotations/shared/<handle>/… # Shared marginalia imported per source handle (§11.1, read-only)
   margin/<tree>/<path>.rec      # Agent marginalia sidecars — host-written, read-only to ROMs (§11.1)
 ```
@@ -158,7 +159,7 @@ Proper raw-water flow depends on impeller condition and heat-exchanger cleanline
 ```
 
 * **Source-URL vs. Canonical-URL vs. Fetched-URL:** Source-URL preserves the original tapped link; Canonical-URL is the normalized primary key in `url.tsv`; Fetched-URL records the actual retrieval source when different (such as a Wayback `id_` snapshot or Gemini mirror).
-* **Feed-URL & OPDS-URL:** populated automatically by the ingest worker from `<link rel="alternate">` tags in `<head>` (or from the feed/catalog MIME type itself), enabling 1-key subscription in `reader.rom`.
+* **Feed-URL & OPDS-URL:** populated automatically by the ingest worker from `<link rel="alternate">` tags in `<head>` (or from the feed/catalog MIME type itself), enabling 1-key subscription in `read.rom`.
 * **[Source namespace](https://source.scripting.com/) elements (feed items, §9.4):** when the RSS poller encounters item-level `<source:markdown>`, it uses it as the item body verbatim (Markdown in, Markdown out — no HTML flattening) and records `Item-Source: markdown`; `<source:linkFull>` overrides the item URL before normalization/hashing when `<link>` is shortened; channel-level `<source:self>` deduplicates feeds reached under multiple URLs. BonBon front matter (§3.1) is synthesized from the feed context: `title` from `<title>`, `pubDate` from `<pubDate>`, `author`/`description` from the item or channel, `link` from the item permalink.
 * **[BonBon](https://github.com/scripting/BonBon/blob/main/docs/readme.md) front-matter compatibility (§3.3):** when a fetched Markdown page carries BonBon front matter, the ingest worker maps its fields into the provenance ledger 1:1 and preserves unknown BonBon keys verbatim (degrade-to-plain-text rule, `utility.md` §14): `title` → `Title:`, `description` → `Description:`, `author` → `Author:`, `pubDate` (RFC 822) → `Published-At:`, `link` → `Canonical-URL:`, `image` → `Image-URL:`, and `urlPrev`/`urlNext` are retained for document-level prev/next navigation (§5.4). Markdown clipped to `notes/clippings/` keeps the original front matter block so BonBon and Obsidian both read it unchanged.
 * **Work-URI (§11.2):** sources with a canonical work identity — ISBN, DOI, RFC number, or the canonical URL itself — record `Work-URI: <work-uri>` in the ledger; the ingest worker derives it from ISBN/DOI/RFC metadata when present. Annotation sidecars and external highlight imports bind documents through it (§11.2), and the host graph maintains the binding index `var/cache/works.tsv`.
@@ -171,7 +172,7 @@ Proper raw-water flow depends on impeller condition and heat-exchanger cleanline
 
 ### 3.3 BonBon-native Markdown web support
 
-The reader treats [BonBon](https://github.com/scripting/BonBon/blob/main/docs/readme.md)-style Markdown sites as first-class citizens from the start: when a server publishes Markdown directly, the ingest pipeline bypasses HTML flattening entirely and stores the page losslessly. All BonBon interactions are **fetch-pipeline and link-resolution concerns** — `reader.rom` itself only ever sees plain Markdown and the provenance ledger, so no Uxn-side HTTP/OPML parsers are added.
+The reader treats [BonBon](https://github.com/scripting/BonBon/blob/main/docs/readme.md)-style Markdown sites as first-class citizens from the start: when a server publishes Markdown directly, the ingest pipeline bypasses HTML flattening entirely and stores the page losslessly. All BonBon interactions are **fetch-pipeline and link-resolution concerns** — `read.rom` itself only ever sees plain Markdown and the provenance ledger, so no Uxn-side HTTP/OPML parsers are added.
 
 * **Content negotiation (fetch Stage 1, §9.3):** every `https://`/`http://` fetch sends `Accept: text/markdown, text/x-opml` alongside the browser-fingerprint headers. A response of `text/markdown; charset=utf-8` is stored verbatim into `read-later/new/` (skipping Readability), with provenance keys derived from BonBon front matter per §3.1. A response of `text/x-opml` is treated as a site outline and cached to `var/cache/toc/<host_hash>.opml`.
 * **Alternate Markdown copies (all HTML fetches, §9.3):** every HTML response — whatever stage fetched it — is scanned for `<link rel="alternate" type="text/markdown" href="...">`; when present, the Markdown copy is fetched (the `href` resolved against the page URL) and stored verbatim, and the HTML-to-Markdown conversion (§8.2) never runs. The original HTML URL remains the `Source-URL`/`url.tsv` key; the Markdown copy's URL becomes `Fetched-URL:`. Because `bon://` links normalize to their `https://` twin before fetching (below), HTML arrived at through either scheme follows this same rule.
@@ -184,10 +185,10 @@ The reader treats [BonBon](https://github.com/scripting/BonBon/blob/main/docs/re
 
 ### Canonical URL normalization
 
-Both `reader.rom` (in Uxntal) and all ingest workers normalize URLs identically before hashing:
+Both `read.rom` (in Uxntal) and all ingest workers normalize URLs identically before hashing:
 
 * Lowercase scheme and host (`HTTPS://Example.COM/Path/` → `https://example.com/Path/`).
-* Strip `#fragment` (retained separately in `reader.rom` RAM for post-open heading jump).
+* Strip `#fragment` (retained separately in `read.rom` RAM for post-open heading jump).
 * Strip known tracking query parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`).
 * Remove trailing `/` unless path is `/`.
 * Compute 64-bit FNV-1a hash formatted as 16 lowercase hex characters (`<url_hash>`).
@@ -196,7 +197,7 @@ The `<url_hash>` is the single canonical identity for an article everywhere it i
 
 ### Index file format (`var/cache/url.tsv`)
 
-Sorted lexicographically by `<url_hash>` so `reader.rom` performs binary search via Varvara `File/seek` with O(log N) sector reads and zero heap table allocation:
+Sorted lexicographically by `<url_hash>` so `read.rom` performs binary search via Varvara `File/seek` with O(log N) sector reads and zero heap table allocation:
 
 ```text
 <16-hex-hash>⇥<prio>⇥<target_or_status>⏎
@@ -220,16 +221,16 @@ https://en.wikipedia.org/wiki/		sys/zim/wikipedia_en_mini/A/
 https://www.ifixit.com/Guide/		sys/zim/ifixit_en/A/
 ```
 
-## 5. Unified Paginated Reader Specification (`reader.rom`)
+## 5. Unified Paginated Reader Specification (`read.rom`)
 
-The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); human title: "Reader".
+The slug follows HIG §1.1 function naming (`read`, like `edit`, `notes`); human title: "Reader".
 
 ### 5.1 Uxn memory map (64 KB)
 
 | Address range | Size | Allocation |
 |---|---|---|
 | `0x0000–0x00ff` | 256 B | Zero-page variables (viewport dims, cursor state, active context mode, byte offsets) |
-| `0x0100–0x2fff` | ~11.7 KB | `reader.rom` code + `lib/ui/` + `lib/docview.tal` |
+| `0x0100–0x2fff` | ~11.7 KB | `read.rom` code + `lib/ui/` + `lib/docview.tal` |
 | `0x3000–0x37ff` | 2 KB | Page history ring buffer (512 × 32-bit page-start byte offsets) |
 | `0x3800–0x3bff` | 1 KB | Document navigation stack (32 entries: path_hash + byte_offset) |
 | `0x3c00–0x47ff` | 3 KB | Current-page link & image hitbox table (64 interactive targets per page) |
@@ -253,11 +254,11 @@ The slug follows HIG §1.1 function naming (`reader`, like `edit`, `notes`); hum
 
 ### 5.3 Dynamic byte-offset pagination & reflow
 
-* **Viewport geometry:** on load or resize, `reader.rom` reads `Screen/width` and `Screen/height` (never the requested values, `app.md` §3.2) and lays out inside the full-screen content region: the document title/provenance line renders as the transient inverted header (`ui-header`, `app.md` §5.3 — toast position, never a persistent row), and the bottom row belongs to the menubar/softkey strip (HIG §7.8) carrying the page indicator `p. 3/14 · 21%` per `app.md` §4.4. Text column width clamps to `min(Screen/width − 16px, 68 × avg_glyph_width)`, centered horizontally.
-* **Forward layout:** starting at `page_start_byte`, `reader.rom` streams UTF-8 tokens from the 40 KB sliding buffer, word-wraps against exact glyph width tables, records hitboxes (x, y, w, h, target_offset, target_len) for links/images, and stops when `cursor_y + line_height` exceeds the content bottom. The stopping byte offset becomes `next_page_byte`. A page flip redraws exactly the content region once (HIG §2.2 paginate-don't-scroll).
-* **Backward navigation:** `b`/`PageUp` pops the previous `page_start_byte` from the ring buffer. If the buffer is empty (e.g. after jumping mid-file via an anchor or synced `.pos` offset), `reader.rom` seeks backward 4 KB to the nearest paragraph break (`\n\n`) and lays out forward to align cleanly with the target offset.
+* **Viewport geometry:** on load or resize, `read.rom` reads `Screen/width` and `Screen/height` (never the requested values, `app.md` §3.2) and lays out inside the full-screen content region: the document title/provenance line renders as the transient inverted header (`ui-header`, `app.md` §5.3 — toast position, never a persistent row), and the bottom row belongs to the menubar/softkey strip (HIG §7.8) carrying the page indicator `p. 3/14 · 21%` per `app.md` §4.4. Text column width clamps to `min(Screen/width − 16px, 68 × avg_glyph_width)`, centered horizontally.
+* **Forward layout:** starting at `page_start_byte`, `read.rom` streams UTF-8 tokens from the 40 KB sliding buffer, word-wraps against exact glyph width tables, records hitboxes (x, y, w, h, target_offset, target_len) for links/images, and stops when `cursor_y + line_height` exceeds the content bottom. The stopping byte offset becomes `next_page_byte`. A page flip redraws exactly the content region once (HIG §2.2 paginate-don't-scroll).
+* **Backward navigation:** `b`/`PageUp` pops the previous `page_start_byte` from the ring buffer. If the buffer is empty (e.g. after jumping mid-file via an anchor or synced `.pos` offset), `read.rom` seeks backward 4 KB to the nearest paragraph break (`\n\n`) and lays out forward to align cleanly with the target offset.
 * **Jump origins ride the ring:** every in-document jump — a fragment anchor (§5.8), a ToC entry (§5.4), a search hit (§5.4), a go-to-page seek (§5.4) — pushes the pre-jump `page_start_byte` onto the same ring, so `b`/`PageUp` immediately after any jump is the undo: it returns to the exact page the jump left. The document navigation stack (§5.1) stays reserved for cross-document origins (`Backspace` pops it).
-* **Progress persistence** (`app.md` §7.4): on page turn (debounced by 2 s) or exit, `reader.rom` writes `<byte_offset>⇥<total_bytes>⇥<mtime>` to `var/cache/pos/<doc_hash>.pos` — persist-on-mutation, so suspend/terminate at any point resumes at the same page.
+* **Progress persistence** (`app.md` §7.4): on page turn (debounced by 2 s) or exit, `read.rom` writes `<byte_offset>⇥<total_bytes>⇥<mtime>` to `var/cache/pos/<doc_hash>.pos` — persist-on-mutation, so suspend/terminate at any point resumes at the same page.
 
 ### 5.4 Hardware & input mapping
 
@@ -292,15 +293,15 @@ Printable keys other than `/`, `t`, and `g` type nothing in the reader (it is a 
 
 **Go to page (`g`):** opens the bottom prompt bar in page mode; the user enters an absolute page ordinal (`N`, 1-based from the document start) or a percentage (`N%`, matching the `p. 3/14 · 21%` indicator, §5.3) and `Enter` seeks there — a percentage seeks the byte offset directly (the target lands within 1% of `total_bytes`), while an ordinal lays out forward from byte 0 counting pages until the Nth page-start, the same machinery progress persistence uses, so `pN` argv (§10) and `g` produce identical positions. The origin pushes onto the page history ring (§5.3); `Esc` cancels.
 
-**Daily note (`d`):** opens today's journal entry — the `pim.md` §2 daily-note convention `notes/journal/YYYY-MM-DD.md`, the date read from the Varvara `Datetime` device (host-local). The key writes the standard capture plumb (pim.md §2): `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, `return: reader` — a day with no note yet opens an empty editor buffer (created on first save), an existing one opens at its append position, and the editor's exit plumb restores the reader at its persisted position (§5.3).
+**Daily note (`d`):** opens today's journal entry — the `pim.md` §2 daily-note convention `notes/journal/YYYY-MM-DD.md`, the date read from the Varvara `Datetime` device (host-local). The key writes the standard capture plumb (pim.md §2): `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, `return: read` — a day with no note yet opens an empty editor buffer (created on first save), an existing one opens at its append position, and the editor's exit plumb restores the reader at its persisted position (§5.3).
 
 ### 5.5 Contextual 3-softkey bar (`#f1` / `#f2` / `#f3`)
 
-`reader.rom` infers its context mode from the opened path prefix (overridable via the `mode:` key of an open request, `app.md` §7.6). Softkeys 1–3 arrive as `Controller/key` `#f1`–`#f3` (HIG §5.2) and dispatch positionally through `lib/menubar.tal`:
+`read.rom` infers its context mode from the opened path prefix (overridable via the `mode:` key of an open request, `app.md` §7.6). Softkeys 1–3 arrive as `Controller/key` `#f1`–`#f3` (HIG §5.2) and dispatch positionally through `lib/menubar.tal`:
 
 | Context (path prefix) | Softkey 1 | Softkey 2 | Softkey 3 |
 |---|---|---|---|
-| [Obsidian](https://obsidian.md/) (`notes/`) | Edit → plumbs `to: edit` with `path:` + `line:` + `return: reader` | Highlight → enters selection mode | Links → opens numbered link & info drawer |
+| [Obsidian](https://obsidian.md/) (`notes/`) | Edit → plumbs `to: edit` with `path:` + `line:` + `return: read` | Highlight → enters selection mode | Links → opens numbered link & info drawer |
 | Read-later (`read-later/`) | Mark Read → renames `new/` → `cur/…:2,S` & returns to `read-later` | Highlight → enters selection mode (§5.7) | Star → toggles `:2,FS` GC exemption |
 | RSS (`feed/`) | Mark Read → renames `new/` → `cur/…:2,S` & advances/returns | Save → copies to `read-later/new/` | Links → opens numbered link & info drawer |
 | Books & ZIM (`sys/book/`, `sys/zim/`) | TOC → opens book/archive index | Highlight → enters selection mode (§5.7, `section:` page label) | Clip → saves current chapter/article to `notes/clippings/` |
@@ -354,13 +355,13 @@ When the user activates `[label](target)` or `![alt](target)`:
 
 ### 5.9 Terminal Console front-end (`$PAGER` / `less` replacement)
 
-`reader.rom` ships one binary with two presentation front-ends over one shared core — the pagination engine, link/hitbox tables, provenance ledger, and deep-link contracts (`app.md` §7.8; the `edit` repository specification §9 is the reference pattern). The `Screen` front-end (§5.1–§5.8) is primary; the `Console` front-end presents the same core as an ANSI/VT100 text UI for hosts that provide no `Screen` device — `uxncli` over SSH, serial consoles, and, crucially, the ordinary Unix pager role: because the reader is a read-only paginated view, its console front-end is precisely a `$PAGER`, able to stand in for `less` in `git log`, `man`, and shell pipelines on the desktop hosts.
+`read.rom` ships one binary with two presentation front-ends over one shared core — the pagination engine, link/hitbox tables, provenance ledger, and deep-link contracts (`app.md` §7.8; the `edit` repository specification §9 is the reference pattern). The `Screen` front-end (§5.1–§5.8) is primary; the `Console` front-end presents the same core as an ANSI/VT100 text UI for hosts that provide no `Screen` device — `uxncli` over SSH, serial consoles, and, crucially, the ordinary Unix pager role: because the reader is a read-only paginated view, its console front-end is precisely a `$PAGER`, able to stand in for `less` in `git log`, `man`, and shell pipelines on the desktop hosts.
 
 * **Mode detection:** on reset, before any vector registration, the ROM reads `Screen/width`; `0x0000` selects the Console front-end — only the `Console` vector is registered, and the `Screen`, `Controller`, and `Mouse` devices are never written (the `edit` §9.1 pattern).
 * **Terminal setup & sizing:** alternate screen, hidden cursor, SGR mouse tracking, and the `ESC[6n` size probe (default 80×24); `Ctrl+L` re-probes. Layout mirrors the `Screen` front-end at cell granularity with the probed `con/cols`/`con/rows` in place of `Screen/width`/`Screen/height` (§5.3): the transient inverted header row, the wrapped body viewport, and the bottom `p. 3/14 · 21%` indicator row. Raw-mode input is a host-wrapper concern, non-normative (`edit` §9.2).
 * **Rendering:** the supported Markdown subset (§5.2) renders as plain text; visual cues map to SGR styling — headings bold (`ESC[1m`), links underlined, code spans faint (`ESC[2m`), highlight spans reverse video (`ESC[7m`), `↗`/`✓`/`✕` cues emitted as glyphs — satisfying the two-tone discipline (HIG §3) literally. `[IMG: alt]` placeholders render as bordered text boxes; a cached `.pbm` never renders in console mode (the terminal has no pixel surface), so the placeholder carries only the `✓` presence cue.
 * **Input:** the console decoder (`edit` §9.3) emits the same Controller-shaped events, so the §5.4 key model is shared unchanged — `Space`/`b`, `Tab` link focus, `Enter` activation, `l`, `i`, `h`, `[`/`]`, `Esc`, `q`/`Backspace`, `/` search, `t` ToC drawer, `g` page prompt, `d` daily note, `m` margin mode cycle, and `a` annotations index (`n`/`N` repeats; the search line renders on the bottom prompt row and match spans ride the same §5.4 overlay mechanism, printed reverse-video `ESC[7m` like saved highlights). The rocker and tap targets have no console equivalent; their actions stay keyboard-reachable.
-* **Pager contract:** invoked as `uxncli reader.rom <path> [+N|pN]` (§10), the reader behaves like `less`: `q` exits, the page keys page. Exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — `#80` (status 0) after a normal `q`, `#01` (status 1) when the document failed to load — making it composable in scripts. Piped stdin follows the `$VISUAL` pattern: hosts materialize the stream into a temp file and pass its path as host data; temporary-file sessions skip progress persistence — paths under `/tmp/`, `/var/tmp/`, or `/dev/shm/` never write `var/cache/pos/` (§5.3), so paging `git log` output leaves no reading-progress residue.
+* **Pager contract:** invoked as `uxncli read.rom <path> [+N|pN]` (§10), the reader behaves like `less`: `q` exits, the page keys page. Exit carries the `System/state` byte as the process exit code (`launcher.md` §2.7) — `#80` (status 0) after a normal `q`, `#01` (status 1) when the document failed to load — making it composable in scripts. Piped stdin follows the `$VISUAL` pattern: hosts materialize the stream into a temp file and pass its path as host data; temporary-file sessions skip progress persistence — paths under `/tmp/`, `/var/tmp/`, or `/dev/shm/` never write `var/cache/pos/` (§5.3), so paging `git log` output leaves no reading-progress residue.
 * **Context degradation:** without a host graph there is no plumb daemon; transitions that would launch another ROM (§5.8 link resolution, §5.5 softkeys) degrade per `app.md` §7.5 — Edit/Clip/Save render as a one-line toast (`EDIT: NO HOST`) instead of failing silently. Links that resolve inside the working root (cached URLs, relative notes, ZIM/article pages) remain fully functional, since they are `File`-device operations.
 
 ### 5.10 Deferred fetch UX: spool-and-stay, completion prompt
@@ -373,7 +374,7 @@ Plumbing a resource to read — an in-page link, an index-ROM selection, the edi
   * *In-reader activation, or a wake-delivered open request (`app.md` §7.6) with a document open:* toast `Queued via spool` and stop — the current page, page-history ring, highlight mode, and reading position are untouched; the queued document is reached later through the completion prompt below or the collection index.
   * *Cold-boot request (no document open):* the reader enqueues, then immediately plumbs back `to: <return>` carrying the ROM-declared `queued:` key (§10) — it never renders an empty document view; without a `return:` key it plumbs `to: launcher`. The receiving ROM renders the standard `[ QUEUED VIA SPOOL ]` toast and continues in its own restored state; handlers that do not know the key ignore it (`app.md` §7.6).
   * With no spooler the job still queues locally and the toast reads `[ QUEUED: NO SPOOLER ]` (§5.8); a console session (§5.9) renders the same notices as one-line status text.
-* **Completion → prompt, never interrupt.** When a queued job resolves — seconds or days later — the content lands through the ordinary content-sync path (`read-later/new/`, `books/`, `var/cache/`, §9.5) and the `url.tsv` PENDING row flips to its real target. The host graph then writes exactly one notification record (`notify/`, `notifications.md` §2) per resolved device-enqueued job: `level: info` with `action: to=reader path=<target>` on `DONE`; `level: warn` carrying the reason on `TOMBSTONE`. Gateway-proactive arrivals (feed polls, weather, pool revisions) never produce one — they surface as ordinary unread counts, per the notifications contract's silent-success rule. The notification is the offer, wherever the user is:
+* **Completion → prompt, never interrupt.** When a queued job resolves — seconds or days later — the content lands through the ordinary content-sync path (`read-later/new/`, `books/`, `var/cache/`, §9.5) and the `url.tsv` PENDING row flips to its real target. The host graph then writes exactly one notification record (`notify/`, `notifications.md` §2) per resolved device-enqueued job: `level: info` with `action: to=read path=<target>` on `DONE`; `level: warn` carrying the reason on `TOMBSTONE`. Gateway-proactive arrivals (feed polls, weather, pool revisions) never produce one — they surface as ordinary unread counts, per the notifications contract's silent-success rule. The notification is the offer, wherever the user is:
   * *Reader in foreground:* the inline bottom prompt bar offers `Fetched: <title>. [Enter] Open now [Esc] Keep reading`. Enter opens the fetched document — the current position pushes onto the document stack so `Backspace` returns, images open their overlay, books their `index.md`; Esc dismisses byte-exact and the item simply waits unread in its collection. Multiple resolutions prompt oldest-first, one at a time.
   * *Reader not foreground:* the notification itself is the offer — launcher badge row, status-strip count, lock bulletin (`notifications.md` §3); activating it executes the `action` deep link and the reader opens the document.
   * *Device off during resolution:* the record syncs with its content-sync batch like any `notify/` file, so the prompt is waiting at next boot.
@@ -383,16 +384,16 @@ The queue and its resolution are one state seen from three surfaces: a `read-lat
 
 ## 6. Collection Index ROMs (~3–6 KB each)
 
-All four index ROMs reuse `lib/ui/` and open `reader.rom` via the deep-link contract (`app.md` §7.6, `launcher.md` §2.8): a plumb message `to: reader` with `path:`, `cursor:`/`anchor:`, `mode:`, and the ROM-declared `return:` key carrying the index slug (so `q` comes back).
+All four index ROMs reuse `lib/ui/` and open `read.rom` via the deep-link contract (`app.md` §7.6, `launcher.md` §2.8): a plumb message `to: read` with `path:`, `cursor:`/`anchor:`, `mode:`, and the ROM-declared `return:` key carrying the index slug (so `q` comes back).
 
 * **`notes.rom`** (`notes/`): lists recent and starred Markdown notes with instant type-to-filter path/title matching. Softkey 1 New prompts for a filename and plumbs `to: edit` with `path: notes/<name>.md`.
-* **`read-later.rom`** (`read-later/` + PENDING jobs): displays NEEDS_BROWSER / PENDING items at top with `[Browser]` / `[Queued]` badges, followed by unread `new/` items showing title, domain, and estimated reading time (size / 1200 min). Softkey 1 Read opens in `reader.rom`; Softkey 2 Archive renames `new/` → `cur/…:2,S`; Softkey 3 Tombstone cancels a pending job or archives an item.
-* **`feeds.rom`** (`feed/` + `var/cache/feeds.tsv`): two-pane or toggleable feed-list / unified unread stream (`Feed · Title`). Softkey 1 Read opens in `reader.rom`; Softkey 2 Save copies the item to `read-later/new/`; Softkey 3 Sweep marks all items in the selected feed `:2,S`; `a` appends a new `<outline type="rss">` entry to `notes/feeds.opml`.
+* **`read-later.rom`** (`read-later/` + PENDING jobs): displays NEEDS_BROWSER / PENDING items at top with `[Browser]` / `[Queued]` badges, followed by unread `new/` items showing title, domain, and estimated reading time (size / 1200 min). Softkey 1 Read opens in `read.rom`; Softkey 2 Archive renames `new/` → `cur/…:2,S`; Softkey 3 Tombstone cancels a pending job or archives an item.
+* **`feeds.rom`** (`feed/` + `var/cache/feeds.tsv`): two-pane or toggleable feed-list / unified unread stream (`Feed · Title`). Softkey 1 Read opens in `read.rom`; Softkey 2 Save copies the item to `read-later/new/`; Softkey 3 Sweep marks all items in the selected feed `:2,S`; `a` appends a new `<outline type="rss">` entry to `notes/feeds.opml`.
 * **`books.rom`** (`books/`, `zim/`, `var/cache/catalogs.tsv`):
   * Shelf view: lists local EPUB books with percentage progress from `var/cache/pos/` alongside mounted Kiwix ZIM archives.
     * **Continue-reading slot (`sys/context/focus` present):** the first shelf row is the *now reading* slot: the in-progress book ranked top for the current time bucket — the commute novel on the morning watch, the engine manual in the evening (`context.md` §2) — with other in-progress books directly below. Without context the slot keeps the last-value rule: the most recently read book. `var/cache/pos/` stays the authoritative progress record; context reorders presentation only, never pagination or byte offsets (§5.3).
-  * ZIM search (Softkey 2 Search): prompts for a query and plumbs `to: reader` with `path: sys/zim/<archive>/search?q=<term>`.
-  * OPDS catalogs (Softkey 3 Catalogs): lists configured catalogs from `var/cache/catalogs.tsv` (e.g. Project Gutenberg, Standard Ebooks). Selecting a catalog prompts for a search query (or opens its root shelves `index.md`) and plumbs `to: reader` with `path: sys/opds/<slug>/search?q=<term>`.
+  * ZIM search (Softkey 2 Search): prompts for a query and plumbs `to: read` with `path: sys/zim/<archive>/search?q=<term>`.
+  * OPDS catalogs (Softkey 3 Catalogs): lists configured catalogs from `var/cache/catalogs.tsv` (e.g. Project Gutenberg, Standard Ebooks). Selecting a catalog prompts for a search query (or opens its root shelves `index.md`) and plumbs `to: read` with `path: sys/opds/<slug>/search?q=<term>`.
 
 ## 7. Editor Link Integration (`edit.rom`)
 
@@ -402,7 +403,7 @@ All four index ROMs reuse `lib/ui/` and open `reader.rom` via the deep-link cont
   * Default `/` `@`: searches `notes/` (Obsidian vault) and recent `read-later/` titles.
   * `z:<query>`: queries ZIM title indexes and inserts the portable canonical URL (`[Diesel Engine](https://en.wikipedia.org/wiki/Diesel_engine)`) via `sys/url/prefixes.tsv` reverse lookup.
   * `b:<query>`: searches `sys/book/*/index.md` chapter headings and inserts `[Chapter Title](sys/book/<slug>/chNN.md)`.
-* **Follow link under cursor (`Ctrl-Enter` or `gf`):** saves the active buffer. If `[label](target)` points to an uncreated note under `notes/`, opens/creates it directly in `edit.rom`; otherwise plumbs `to: reader` with `path: <target>` and `return: edit` (the reader's `q` then comes back to the editor, whose own state restores the exact cursor).
+* **Follow link under cursor (`Ctrl-Enter` or `gf`):** saves the active buffer. If `[label](target)` points to an uncreated note under `notes/`, opens/creates it directly in `edit.rom`; otherwise plumbs `to: read` with `path: <target>` and `return: edit` (the reader's `q` then comes back to the editor, whose own state restores the exact cursor).
 * **Queue uncached URL (Softkey 3 Queue URL):** writes a fetch job (§9.1) directly to `spool/out/fetch/` — no plumb round-trip, no leaving the editor.
 
 ## 8. Streaming Format Adapters & Index Reuse
@@ -426,14 +427,14 @@ Every `.zim` archive embeds uncompressed native indexes that `sys/zim/` queries 
 * **Zero-RAM binary pointer search (T-Deck Max & direct mounts):**
   * Path resolution: uses the ZIM header's 64-bit `pathPtrPos` offset to binary-search the sorted array of 8-byte directory entry pointers via `fseek` in O(log N) reads (~20 seeks for all of Wikipedia) with zero heap index allocation, following ZIM redirect entries (mimetype `0xffff`) automatically.
   * Title prefix search (`search?q=<prefix>`): binary-searches the sorted 4-byte entry index table at `X/listing/titleOrdered/v0` (falling back to the header `titlePtrPos` on older ZIMs) to return matching article titles and paths instantaneously.
-* **Embedded Xapian full-text upgrade (boat Linux node, macOS, Android):** when `sys/zim/` runs on a big host (or is mounted by the T-Deck Max over Reticulum from the boat node), `search?q=<terms>` opens the archive's embedded `X/fulltext/xapian` and `X/title/xapian` blobs in-place via libzim, returning ranked full-text results as standard `[Title](path.md)` links to `reader.rom`.
+* **Embedded Xapian full-text upgrade (boat Linux node, macOS, Android):** when `sys/zim/` runs on a big host (or is mounted by the T-Deck Max over Reticulum from the boat node), `search?q=<terms>` opens the archive's embedded `X/fulltext/xapian` and `X/title/xapian` blobs in-place via libzim, returning ranked full-text results as standard `[Title](path.md)` links to `read.rom`.
 
 ### 8.2 HTML-to-Markdown & alt-text normalization rules
 
 * Strip `<script>`, `<style>`, `<nav>`, `<aside>`, cookie/paywall modals, and tracking pixels (width ≤ 2 or height ≤ 2).
 * Synthesize `![alt](src)` labels using fallback order: `img[alt]` → parent `<figcaption>` → `img[title]`/`aria-label` → cleaned filename stem (dropping generic `img_001` / UUID strings).
 * Render images on demand via `var/cache/img/<hash>.pbm`: converts source PNG/JPEG/WebP into an Atkinson-dithered 1-bit **Netpbm `P4` bitmap** (`320×240` max for T-Deck Max; viewport-matched for desktop/phone).
-* **Cached raster format (normative):** Netpbm `P4` — header (`P4`, `width height`), then row-packed bitmap with each row padded to a byte boundary. The self-describing header carries the intrinsic dimensions `reader.rom` needs to size `[IMG]` boxes and fit-to-viewport overlays before drawing anything; hosts blit the file directly (HIG §7.7 — the same path as `widget.pbm`), and `reader.rom` rasterizes it row by row with no sprite-format conversion (a once-per-page-flip pass over `320×240` is trivial). The [chr format](https://wiki.xxiivv.com/site/chr_format.html) family stays reserved for what needs it: `2bpp` transparency and blending in sprites and app icons (metadata `0x83`), and headerless `.icn` tile streams for static assets compiled into ROMs (`app.md` §8) — not for cached content images, which must remain individually inspectable, dimension-carrying files. (The netpbm family leaves room for grayscale panels via `P5` should a future panel warrant it; until then `P4` is the only cached form.)
+* **Cached raster format (normative):** Netpbm `P4` — header (`P4`, `width height`), then row-packed bitmap with each row padded to a byte boundary. The self-describing header carries the intrinsic dimensions `read.rom` needs to size `[IMG]` boxes and fit-to-viewport overlays before drawing anything; hosts blit the file directly (HIG §7.7 — the same path as `widget.pbm`), and `read.rom` rasterizes it row by row with no sprite-format conversion (a once-per-page-flip pass over `320×240` is trivial). The [chr format](https://wiki.xxiivv.com/site/chr_format.html) family stays reserved for what needs it: `2bpp` transparency and blending in sprites and app icons (metadata `0x83`), and headerless `.icn` tile streams for static assets compiled into ROMs (`app.md` §8) — not for cached content images, which must remain individually inspectable, dimension-carrying files. (The netpbm family leaves room for grayscale panels via `P5` should a future panel warrant it; until then `P4` is the only cached form.)
 
 ### 8.3 PDF page strategy: the text-quality gate
 
@@ -545,7 +546,7 @@ All inter-ROM transitions use the platform deep-link contract (`app.md` §7.6, `
 
 | Key | Meaning | Example |
 |---|---|---|
-| `to:` | Destination slug (`reader`, `edit`, `notes`, `read-later`, `feeds`, `books`) | `to: reader` |
+| `to:` | Destination slug (`read`, `edit`, `notes`, `read-later`, `feeds`, `books`) | `to: read` |
 | `path` | Document path, relative to the target ROM's working root | `notes/clippings/yanmar-cooling.md` |
 | `cursor` | Byte offset into the document; `end` = append position | `cursor: 1037` |
 | `anchor` | Heading slug to jump to after open (overrides `cursor` when both present) | `anchor: cooling-loop` |
@@ -553,21 +554,21 @@ All inter-ROM transitions use the platform deep-link contract (`app.md` §7.6, `
 | `return` | Slug to plumb back to on `q`/exit (ROM-declared key) | `return: read-later` |
 | `queued` | ROM-declared key the reader puts on its return plumb after enqueueing a non-local target instead of opening it (§5.10): the `<url_hash>` of the new PENDING row; receiving ROMs toast `[ QUEUED VIA SPOOL ]`, others ignore it (`app.md` §7.6) | `queued: 19b4e02a77c1d804` |
 
-Equivalently on the command line (bare Varvara, no host needed): `uxnemu reader.rom notes/clippings/yanmar-cooling.md +1037`, `uxnemu reader.rom books/odyssey.txt p3`, `uxnemu edit.rom notes/journal/2026-11-30.md cursor=end`.
+Equivalently on the command line (bare Varvara, no host needed): `uxnemu read.rom notes/clippings/yanmar-cooling.md +1037`, `uxnemu read.rom books/odyssey.txt p3`, `uxnemu edit.rom notes/journal/2026-11-30.md cursor=end`.
 
-Under `uxncli` the same argv is the `$PAGER` invocation (§5.9) — `PAGER="uxncli reader.rom"` makes the reader the pager for `git log`, `man`, and every shell pipeline — with the process exit code taken from the `System/state` byte (`#80` normal exit, `#01` load failure).
+Under `uxncli` the same argv is the `$PAGER` invocation (§5.9) — `PAGER="uxncli read.rom"` makes the reader the pager for `git log`, `man`, and every shell pipeline — with the process exit code taken from the `System/state` byte (`#80` normal exit, `#01` load failure).
 
-Index ROMs launch the reader as `to: reader` + `path:` + `return: <index-slug>`; the reader's `q` plumbs `to: <return>` (defaulting to `launcher` when opened without a `return` key). `edit.rom`'s exit plumb follows the same rule, so cross-ROM round trips restore position through each ROM's own persisted state (§5.3) rather than explicit offset ping-pong.
+Index ROMs launch the reader as `to: read` + `path:` + `return: <index-slug>`; the reader's `q` plumbs `to: <return>` (defaulting to `launcher` when opened without a `return` key). `edit.rom`'s exit plumb follows the same rule, so cross-ROM round trips restore position through each ROM's own persisted state (§5.3) rather than explicit offset ping-pong.
 
 ## 11. Annotations & Marginalia (`sys/annotations/`, `sys/margin/`)
 
-`reader.rom` treats every document it can open — `notes/`, `read-later/`, `feed/`, `books/` via `sys/book/`, `sys/zim/`, `sys/opds/`, `sys/doc/`, `sys/nomad/` — as an immutable text stream: annotating never modifies the source. All highlights, margin notes, cross-references, and agent annotations live in decoupled Volvelle recfile sidecars (`file_formats.md` §4.2 — one field per physical line, blank-line record separators, `#` comments) and merge at load time. The [W3C Web Annotation](https://www.w3.org/TR/annotation-model/) data model supplies the vocabulary: TextQuote + position selectors, bodies, and `oa:Motivation` kinds.
+`read.rom` treats every document it can open — `notes/`, `read-later/`, `feed/`, `books/` via `sys/book/`, `sys/zim/`, `sys/opds/`, `sys/doc/`, `sys/nomad/` — as an immutable text stream: annotating never modifies the source. All highlights, margin notes, cross-references, and agent annotations live in decoupled Volvelle recfile sidecars (`file_formats.md` §4.2 — one field per physical line, blank-line record separators, `#` comments) and merge at load time. The [W3C Web Annotation](https://www.w3.org/TR/annotation-model/) data model supplies the vocabulary: TextQuote + position selectors, bodies, and `oa:Motivation` kinds.
 
 ### 11.1 Layer model & permissions
 
 | Layer | Path | Writers | Rendering |
 |---|---|---|---|
-| User annotations | `sys/annotations/<tree>/<relative-path>.rec` | `reader.rom` (composer, §11.8); host maintenance & import (§11.6, §11.9) | Always (margin mode On, §11.8) |
+| User annotations | `sys/annotations/<tree>/<relative-path>.rec` | `read.rom` (composer, §11.8); host maintenance & import (§11.6, §11.9) | Always (margin mode On, §11.8) |
 | Agent marginalia | `sys/margin/<tree>/<relative-path>.rec` | Host graph on behalf of background agents & companion sessions only | Dotted underline, mono face (§11.7) |
 | Shared marginalia | `sys/annotations/shared/<handle>/<work>.rec` | Ingest of received exports (mail/chat attachments, rngit) | Body face, attributed to `<handle>` |
 
@@ -680,7 +681,7 @@ reason: stale-offset
 
 * **Unified selection menu** (opened from highlight mode, §5.7): Snarf copies the normalized selection to `.snarf` (`app.md` §4.3); Plumb sends the raw selection to `sys/plumb` (HIG §5.3); Annotate opens the composer.
 * **Annotation composer:** a pop-up showing the captured anchor snippet with `prefix`/`suffix`/`offset`/`doc_hash`/`id` pre-computed (§11.3), a single-key glyph selector across the §11.5 kinds, and an inline body field. Confirming with an empty field saves a pure highlight record immediately; with a body it saves the record in place — no editor round-trip required.
-* **Edit in editor:** the composer's edit action (and the same action on any existing user annotation card) writes the record if new, then plumbs `to: edit` with `path: sys/annotations/<path>.rec`, `line: <record line>`, `return: reader` — the §5.5 pattern. The editor's exit plumb restores the reader at its persisted position (§5.3, `app.md` §7.4) and the sidecar re-merges (§11.6).
+* **Edit in editor:** the composer's edit action (and the same action on any existing user annotation card) writes the record if new, then plumbs `to: edit` with `path: sys/annotations/<path>.rec`, `line: <record line>`, `return: read` — the §5.5 pattern. The editor's exit plumb restores the reader at its persisted position (§5.3, `app.md` §7.4) and the sidecar re-merges (§11.6).
 * **Body links:** `[label](target)` inside any margin card or composer body activates like page links. A `path` or `work:` target with `#"<anchor>"` follows the §5.8 resolution state machine — push the current position on the document stack, open the target, resolve the anchor with the §11.6 machinery (a bare `#slug` uses the §5.8 heading jump), scroll, and flash the passage; `Backspace` returns. A bare URL runs the §5.8 cache/queue path. `fetch:<url>` writes a §9.1 fetch job directly; `lxmf:<hash>` plumbs `to: chat` pre-addressed; anything else dispatches to `sys/plumb` verbatim (`launcher.md` §2.8 — a `<name>.rom` target launches the application).
 * **Inbound `target2` markers:** when a document opens, its margin rail and flyleaf also render markers for records in other works' sidecars whose `target2` binds this document's work URI — discovered by a bounded header-first scan of the sidecar trees.
 * **Margin mode cycle (`m`):** On (underlines, gutter glyphs, margin rail/pop-ups) → Off (distraction-free reading, all annotation markers hidden) → Flyleaf, which renders a virtual frontispiece: whole-document unanchored notes, section-by-section annotation counts, and the symmetric `target2` cross-reference list. The mode persists like other view state (§5.3, `app.md` §7.4).

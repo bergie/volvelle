@@ -141,7 +141,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 +--------------------------------------+
 | > re_                              A | <- Row 0 (y: 0..19): Filter bar
 | ---------------------------------- C |    (visible when filter non-empty)
-| [>] reader     [ widget.pbm 160x16 ] F | <- App Row 1 (selected)
+| [>] read        [ widget.pbm 160x16 ] F | <- App Row 1 (selected)
 |     relay      [ widget.pbm 160x16 ] G | <- App Row 2
 |                                    K |
 |                                    L | <- Right rail (x: W-16..W-1):
@@ -159,7 +159,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 ### 4.2 App Discovery, Naming & Ordering
 
 * Scans `sys/app/` on startup and whenever `sys/app/` directory mtime changes.
-* Each valid app directory `sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; names describe the function — `calculator`, `edit`, `files`, `keys`, `logbook`, `mail`, `notes`, `reader`, `spool`, `weather`; distinct initial letters are a nice-to-have, never a goal).
+* Each valid app directory `sys/app/<slug>/` MUST contain `<slug>.rom`, where `<slug>` is a single lowercase English domain noun matching `^[a-z0-9-]{1,10}$` (HIG §1.1; names describe the function — `calculator`, `edit`, `files`, `keys`, `logbook`, `mail`, `notes`, `read`, `spool`, `weather`; distinct initial letters are a nice-to-have, never a goal).
 * App arrival is out of band by design — ROMs are ordinary files (RRCP spools, `sys/roms/`, portal "Install to Volvelle" actions) and the launcher merely indexes what is present; any future app-browsing/installing ROM is a convenience layer, never a gate (HIG §1, `factotum-like.md` §1).
 * **Default View (Empty Filter Buffer):** Displays apps containing `sys/app/<slug>/favorite`, sorted alphabetically (or by `sys/config/launcher.txt` order if present). Selection index defaults to `0`.
 

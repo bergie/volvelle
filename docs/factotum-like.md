@@ -192,7 +192,7 @@ author=8f3a1c9b2e4d7011aabbccddeeff00112233445566778899aabbccddeeff0011
 
 # Trusted community author: allow reader/editor apps, deny messaging keys
 author=3c91f0a4b7d211889900aabbccddeeff11223344556677889900aabbccddeeff
-	app=reader proto=kosync action=allow confirm=no
+	app=read proto=kosync action=allow confirm=no
 	action=deny
 
 # Anonymous / unsigned ROMs: require physical confirmation per session
