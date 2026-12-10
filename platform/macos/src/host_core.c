@@ -774,8 +774,13 @@ host_core_tick(void)
 		lastNotify = now;
 		/* the attention actuator (notifications.md §6): a ROM's sys/buzz
 		   request fulfills per the global mode; the shell renders the
-		   pulse (status-strip inversion frames) */
+		   pulse (status-strip inversion frames). Per-ROM instances (§2.2,
+		   SD22): the chrome slot and every mounted root's private slot. */
 		int cadence = buzz_consume("sys");
+		{
+			int per = sys_tree_buzz_poll();
+			if(per > cadence) cadence = per;
+		}
 		if(cadence > 0) attention_frames = notify_pulse_frames(cadence);
 	}
 	if(now - lastContext >= 60) {

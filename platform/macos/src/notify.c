@@ -173,27 +173,34 @@ buzz_set_window_ms(long ms)
 	buzz_window_ms = ms;
 }
 
-int
-buzz_consume(const char *sysDir)
+/* Consumes the ROM-written buzz control file at an explicit path (per-
+ * ROM instances, §2.2/SD22): the message file is caller-supplied, the
+ * alert mode stays the host-global shared state (§5). Returns the
+ * cadence (-1 no message; BUZZ_NONE when gated). */
+/* The buzz actuator core (§6): consumes the message file at @path,
+ * gated by the alert mode in @modeDir. Returns the cadence (-1 no
+ * message; BUZZ_NONE when gated). */
+static int
+buzz_consume_at(const char *path, const char *modeDir)
 {
-	char path[1200], line[64];
+	char line[64];
 	FILE *f;
 	int cadence = -1;
 	int mode;
 	static long long last_grant_ms;
-	snprintf(path, sizeof path, "%s/buzz", sysDir);
 	f = fopen(path, "r");
 	if(!f) return -1;
 	if(!fgets(line, sizeof line, f)) line[0] = 0;
 	fclose(f);
 	/* an empty file is not a request: the mount's pre-created empty
 	   control file (and a ROM's open-before-write) must survive */
-	if(line[0]) unlink(path);
+	if(!line[0]) return -1;
+	unlink(path);
 	if(strstr(line, "chime")) cadence = BUZZ_CHIME;
 	else if(strstr(line, "urgent")) cadence = BUZZ_URGENT;
 	else if(strstr(line, "alarm")) cadence = BUZZ_ALARM;
 	if(cadence < 0) return BUZZ_NONE;
-	mode = alert_mode(sysDir);
+	mode = alert_mode(modeDir);
 	if(mode == ALERT_SILENT) return BUZZ_NONE;
 	/* watch suppresses standard triggers; only urgent/alarm pass (§5) */
 	if(mode == ALERT_WATCH && cadence == BUZZ_CHIME) return BUZZ_NONE;
@@ -201,6 +208,22 @@ buzz_consume(const char *sysDir)
 	if(buzz_window_ms && now_ms() - last_grant_ms < buzz_window_ms) return BUZZ_NONE;
 	last_grant_ms = now_ms();
 	return cadence;
+}
+
+/* Per-ROM instance form (§2.2/SD22): an explicit buzz-file path with
+ * the host-global alert mode. */
+int
+buzz_consume_path(const char *buzzPath)
+{
+	return buzz_consume_at(buzzPath, "sys");
+}
+
+int
+buzz_consume(const char *sysDir)
+{
+	char path[1200];
+	snprintf(path, sizeof path, "%s/buzz", sysDir);
+	return buzz_consume_at(path, sysDir);
 }
 
 int

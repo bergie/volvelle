@@ -1,6 +1,8 @@
 /* sys_tree — C implementation. SPDX-License-Identifier: EUPL-1.2 */
 #include "sys_tree.h"
+#include "notify.h"
 #include "rns_node.h"
+#include "rns_host.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -18,6 +20,16 @@ static char sysAppRoot[1024]; /* <dataRoot>/apps: the source of the sys/app view
 static char sysWriterRoot[1024]; /* the foreground ROM's working root (fs/mv scoping) */
 static char sysRoms[SYS_ROMS_MAX][2][1200]; /* name, path */
 static int sysRomsN;
+
+/* Per-ROM control instances (§2.2, SD22): every mounted ROM root owns
+ * private message slots — sys/ctl, sys/plumb, sys/fs/mv, sys/buzz — so
+ * two ROMs never compete for one message slot and never lose each
+ * other's commands. The poller consumes each instance independently,
+ * in mount order (SD28: per-ROM messages apply independently; shared
+ * state operations serialize in a host-deterministic order). */
+#define SYS_ROOTS_MAX 16
+static struct { char root[1100]; unsigned policy; } sysRoots[SYS_ROOTS_MAX];
+static int sysRootsN;
 
 /* The fs/mv control paths resolve against the writer's mounted root
  * (launcher.md §2.9: both paths stay inside the writer's roots); the
@@ -167,13 +179,15 @@ sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 		}
 	} else {
 		/* per-ROM view (launcher.md §12): a real directory holding only
-		   the granted entries. Control files are host-consumed either
-		   way (§2): symlinks into the shared files, so ROM writes land
-		   where the host's poller reads. A mount from an older boot may
-		   have left the full-tree symlink — replace it. */
+		   the granted entries. Control files are per-ROM instances (§2.2,
+		   SD22): REAL files in the view, each ROM its own private message
+		   slot — the host's poller consumes each root independently. A
+		   mount from an older boot may have left the full-tree symlink or
+		   the shared-file symlinks — replace them. */
 		static const char *const controls[] = { "plumb", "buzz", "ctl" };
 		struct stat st;
 		char link[1200], shared[1300];
+		int fd;
 		snprintf(link, sizeof link, "%s/sys", root);
 		if(lstat(link, &st) == 0) {
 			if(S_ISLNK(st.st_mode)) unlink(link);
@@ -184,27 +198,23 @@ sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 		}
 		if(!sys_exists(link) && sys_mkdirs(link) != 0) return -1;
 		for(size_t i = 0; i < sizeof controls / sizeof *controls; i++) {
-			int fd;
-			snprintf(shared, sizeof shared, "%s/%s", sysDataRoot, controls[i]);
-			/* the shared control file must exist: a ROM creating through
-			   its symlink writes the shared file's first instance */
-			if((fd = open(shared, O_CREAT | O_WRONLY, 0644)) >= 0) close(fd);
 			snprintf(shared, sizeof shared, "%s/%s", link, controls[i]);
-			if(!sys_exists(shared)) {
-				char target[1300];
-				snprintf(target, sizeof target, "%s/%s", absTree, controls[i]);
-				if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
-			}
+			/* a stale symlink to the old shared file is replaced by this
+			   ROM's own private slot; a pending real file survives (an
+			   unconsumed message is honored after a reboot) */
+			if(lstat(shared, &st) == 0 && S_ISLNK(st.st_mode)) unlink(shared);
+			if((fd = open(shared, O_CREAT | O_WRONLY, 0644)) >= 0) close(fd);
 		}
-		/* the fs control dir (sys/fs/mv) and the granted ui subtree */
-		snprintf(shared, sizeof shared, "%s/fs", sysDataRoot);
-		sys_mkdirs(shared);
+		/* the fs control dir (sys/fs/mv): a real dir with this ROM's own
+		   mv slot (SD22); the granted ui subtree stays shared (host-global
+		   state, read-only to ROMs) */
 		snprintf(shared, sizeof shared, "%s/fs", link);
-		if(!sys_exists(shared)) {
-			char target[1300];
-			snprintf(target, sizeof target, "%s/fs", absTree);
-			if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
-		}
+		if(lstat(shared, &st) == 0 && S_ISLNK(st.st_mode)) unlink(shared);
+		if(!sys_exists(shared) && sys_mkdirs(shared) != 0) return -1;
+		snprintf(shared, sizeof shared, "%s/fs/mv", link);
+		if(lstat(shared, &st) == 0 && S_ISLNK(st.st_mode)) unlink(shared);
+		if((fd = open(shared, O_CREAT | O_WRONLY, 0644)) < 0) return -1;
+		close(fd);
 		snprintf(shared, sizeof shared, "%s/ui", sysDataRoot);
 		sys_mkdirs(shared);
 		snprintf(shared, sizeof shared, "%s/ui", link);
@@ -219,6 +229,17 @@ sys_tree_mount(const char *dataRoot, const char *root, unsigned policy)
 				char target[1300];
 				snprintf(target, sizeof target, "%s/factotum", absTree);
 				if(symlink(target, shared) != 0 && errno != EEXIST) return -1;
+			}
+		}
+		/* register this root's instances for the poller (dedupe by root) */
+		{
+			int i;
+			for(i = 0; i < sysRootsN; i++)
+				if(!strcmp(sysRoots[i].root, root)) break;
+			if(i == sysRootsN && sysRootsN < SYS_ROOTS_MAX) {
+				snprintf(sysRoots[sysRootsN].root, sizeof sysRoots[0].root, "%s", root);
+				sysRoots[sysRootsN].policy = policy;
+				sysRootsN++;
 			}
 		}
 	}
@@ -370,39 +391,45 @@ sys_consume(const char *path, char *out, size_t cap)
 	return n;
 }
 
-int
-sys_tree_poll(void)
+/* Consumes one ROM instance's sys/ctl (§2.7): `exec <tree path>` and
+ * `home` both load into VM #2 (§6.2 — the host honors sys/ctl on any
+ * mounted view). Returns 1 when the foreground ROM changed. */
+static int
+poll_ctl(const char *path)
 {
-	int changed = 0;
-	char buf[2048], path[1200];
-	if(!sysDataRoot[0]) return 0;
-
-	/* sys/ctl (§2.7): `exec <tree path>` loads the ROM into VM #2 */
-	snprintf(path, sizeof path, "%s/ctl", sysDataRoot);
+	char buf[2048];
 	const long n = sys_consume(path, buf, sizeof buf);
-	if(n > 0 && sysExecFn) {
+	if(n <= 0 || !sysExecFn) return 0;
+	{
 		char *nl = strchr(buf, '\n');
 		if(nl) *nl = '\0';
 		if(strncmp(buf, "exec ", 5) == 0) {
 			sysExecFn(sysDispatchCtx, buf + 5);
-			changed = 1;
+			return 1;
 		}
 		else if(strcmp(buf, "home") == 0) {
 			/* §2.7: home loads the launcher into VM #2 */
 			sysExecFn(sysDispatchCtx, "sys/roms/launcher.rom");
-			changed = 1;
+			return 1;
 		}
 		/* sleep (§2.7): the lock lifecycle has no desktop host slice yet
 		   (no lock.rom render path); the verb is dropped until it can be
 		   honored honestly */
 	}
+	return 0;
+}
 
-	/* sys/plumb (§2.8): to: carries the destination slug; the rest is
-	   the open request (minus to:) written into the target's root */
-	snprintf(path, sizeof path, "%s/plumb", sysDataRoot);
-	const long pn = sys_consume(path, buf, sizeof buf);
-	if(getenv("VOLVELLE_SYS_DEBUG")) fprintf(stderr, "[sys] plumb consumed=%ld to='%.20s' fn=%p\n", pn, pn > 0 ? buf : "", (void *)sysPlumbFn);
-	if(pn > 0 && sysPlumbFn) {
+/* Consumes one ROM instance's sys/plumb (§2.8): `to:` carries the
+ * destination slug; the rest is the open request written into the
+ * target's root. */
+static void
+poll_plumb(const char *path)
+{
+	char buf[2048];
+	const long n = sys_consume(path, buf, sizeof buf);
+	if(getenv("VOLVELLE_SYS_DEBUG")) fprintf(stderr, "[sys] plumb %s consumed=%ld to='%.20s' fn=%p\n", path, n, n > 0 ? buf : "", (void *)sysPlumbFn);
+	if(n <= 0 || !sysPlumbFn) return;
+	{
 		/* parse the flat key:value header; `to:` is the destination */
 		char to[64] = "", rest[2048];
 		size_t restLen = 0;
@@ -431,28 +458,31 @@ sys_tree_poll(void)
 		if(to[0] && sysPlumbFn) {
 			rest[restLen < sizeof rest ? restLen : sizeof rest - 1] = '\0';
 			sysPlumbFn(sysDispatchCtx, to, rest);
-			changed = 1;
 		}
 	}
+}
 
-	/* sys/fs/mv (§2.9): src<TAB>dst, both relative to the writer's roots;
-	   the host validates containment and renames atomically. A dst of
-	   widget.pbm bumps sys/widget/epoch (§2.6). */
-	snprintf(path, sizeof path, "%s/fs/mv", sysDataRoot);
-	const long mn = sys_consume(path, buf, sizeof buf);
-	if(mn > 0) {
+/* Consumes one ROM instance's sys/fs/mv (§2.9): src<TAB>dst, both
+ * relative to the writer's root — the instance the message was read
+ * from IS the writer (SD22), no shared-slot guessing. A dst of
+ * widget.pbm bumps sys/widget/epoch (§2.6). */
+static void
+poll_mv(const char *path, const char *base)
+{
+	char buf[2048];
+	const long n = sys_consume(path, buf, sizeof buf);
+	if(n <= 0) return;
+	{
 		char *tab = strchr(buf, '\t');
-		if(tab) {
-			*tab = '\0';
-			const char *src = buf, *dst = tab + 1;
+		if(!tab) return;
+		*tab = '\0';
+		{
+			char *src = buf, *dst = tab + 1;
 			char *snl = strchr(src, '\n');
 			char *dnl = strchr(dst, '\n');
+			char absSrc[1200], absDst[1200];
 			if(snl) *snl = '\0';
 			if(dnl) *dnl = '\0';
-			/* the writer's root scopes the rename; the shared tree is the
-			   fallback for pre-contract writers */
-			const char *base = sysWriterRoot[0] ? sysWriterRoot : sysDataRoot;
-			char absSrc[1200], absDst[1200];
 			snprintf(absSrc, sizeof absSrc, "%s/%s", base, src);
 			snprintf(absDst, sizeof absDst, "%s/%s", base, dst);
 			/* containment: both must stay inside the writer's root */
@@ -482,6 +512,52 @@ sys_tree_poll(void)
 			}
 		}
 	}
+}
 
+int
+sys_tree_poll(void)
+{
+	int changed = 0;
+	char path[1200];
+	if(!sysDataRoot[0]) return 0;
+
+	/* the shared tree is the chrome slot (system ROMs on a FULL mount;
+	   the CLI and volvelle open write here too) — same grammar, consumed
+	   first in mount order (SD28) */
+	snprintf(path, sizeof path, "%s/ctl", sysDataRoot);
+	if(poll_ctl(path)) changed = 1;
+	snprintf(path, sizeof path, "%s/plumb", sysDataRoot);
+	poll_plumb(path);
+	snprintf(path, sizeof path, "%s/fs/mv", sysDataRoot);
+	/* the shared slot's writer root is the foreground ROM's (the chrome
+	   contract predates per-ROM instances) */
+	poll_mv(path, sysWriterRoot[0] ? sysWriterRoot : sysDataRoot);
+
+	/* each mounted ROM root's private instances (§2.2, SD22): applied
+	   independently, in mount order */
+	for(int i = 0; i < sysRootsN; i++) {
+		snprintf(path, sizeof path, "%s/sys/ctl", sysRoots[i].root);
+		if(poll_ctl(path)) changed = 1;
+		snprintf(path, sizeof path, "%s/sys/plumb", sysRoots[i].root);
+		poll_plumb(path);
+		snprintf(path, sizeof path, "%s/sys/fs/mv", sysRoots[i].root);
+		poll_mv(path, sysRoots[i].root);
+	}
 	return changed;
+}
+
+int
+sys_tree_buzz_poll(void)
+{
+	int best = -1;
+	char path[1200];
+	if(!sysDataRoot[0]) return -1;
+	/* per-ROM buzz instances (§2.2, SD22): each mounted root's private
+	   slot, consumed against the global alert mode (§5) */
+	for(int i = 0; i < sysRootsN; i++) {
+		snprintf(path, sizeof path, "%s/sys/buzz", sysRoots[i].root);
+		int cadence = buzz_consume_path(path);
+		if(cadence > best) best = cadence;
+	}
+	return best;
 }

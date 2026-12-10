@@ -56,6 +56,10 @@ int alert_mode(const char *sysDir);
  * request was pending. The file is consumed either way. */
 int buzz_consume(const char *sysDir);
 
+/* Per-ROM instance form (§2.2/SD22): consumes the buzz message at an
+ * explicit path, gated by the host-global alert mode. Same returns. */
+int buzz_consume_path(const char *buzzPath);
+
 /* The rate-limit window in ms (default 5000); 0 disables. A test knob. */
 void buzz_set_window_ms(long ms);
 
