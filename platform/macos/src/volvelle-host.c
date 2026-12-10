@@ -53,6 +53,7 @@
 #include "rns_node.h"
 #include "factotum.h"
 #include "cocoa_bridge.h"
+#include "deeplink.h"
 #include "frame_state.h"
 #include "context.h"
 #include "notify.h"
@@ -377,61 +378,47 @@ pump_opens(void)
 			dbglog("odoc rom=%s id=%s install=%d", rom, id, install_auto);
 			host_core_boot_vm2(rom, id);
 		} else if(uri[0]) {
-			/* volvelle://<slug>/open?<k>=<v>&... */
-			const char *scheme = "volvelle://";
-			char slug[16], query[1024];
-			const char *p, *slash, *slash2;
-			FILE *tmp;
-			if(strncmp(uri, scheme, strlen(scheme))) continue;
-			p = uri + strlen(scheme);
-			slash = strchr(p, '/');
-			if(!slash || strncmp(slash, "/open?", 6)) continue;
-			snprintf(slug, sizeof slug, "%.*s", (int)(slash - p), p);
-			slash2 = strchr(slash + 6, '/');
-			snprintf(query, sizeof query, "%s", slash + 6);
-			if(slash2) query[slash2 - slash - 6] = 0;
-			char openpath[1100], appdir[1100];
-			snprintf(appdir, sizeof appdir, "apps/%s", slug);
-			mkdir(appdir, 0755); /* EEXIST fine: the deep link can arrive
-			    before the target app has ever run — its per-app working
-			    root must exist for the open request to land */
-			snprintf(openpath, sizeof openpath, "apps/%s/open.tmp", slug);
-			tmp = fopen(openpath, "w");
-			if(!tmp) continue;
+			/* volvelle://<slug>/open?<k>=<v>&... — parsed by the pinned
+			   hygiene parser (SPEC.md §6.3, SD23): any rule violation
+			   rejects the whole URI, nothing is sanitized; an unknown
+			   slug queues nothing (dropped with a host-side log) */
+			char slug[16], body[DEEPLINK_OPEN_MAX + 1];
+			size_t blen;
+			int rc = deeplink_parse(uri, slug, sizeof slug, body, sizeof body, &blen);
+			if(rc != DEEPLINK_OK) {
+				fprintf(stderr, "volvelle-host: rejected deep link (%s): %s\n",
+					rc == DEEPLINK_ERR_FRAGMENT ? "fragment" :
+					rc == DEEPLINK_ERR_PCT ? "percent-encoding" :
+					rc == DEEPLINK_ERR_DUP ? "duplicate key" :
+					rc == DEEPLINK_ERR_CONTROL ? "control char" :
+					rc == DEEPLINK_ERR_UTF8 ? "invalid utf-8" :
+					rc == DEEPLINK_ERR_CAP ? "cap" :
+					rc == DEEPLINK_ERR_SLUG ? "slug grammar" :
+					rc == DEEPLINK_ERR_FORM ? "form" :
+					rc == DEEPLINK_ERR_EMPTYKEY ? "empty key" :
+					rc == DEEPLINK_ERR_PAIR ? "pair" : "scheme", uri);
+				continue;
+			}
 			{
-				char *tok, *q = query, *save = NULL;
-				for(tok = strtok_r(q, "&", &save); tok; tok = strtok_r(NULL, "&", &save)) {
-					char *eq = strchr(tok, '=');
-					if(!eq) continue;
-					*eq = 0;
-					fprintf(tmp, "%s: ", tok);
-					for(char *v = eq + 1; *v; v++) {
-						if(v[0] == '%' && v[1] && v[2]) {
-							int hi = v[1] <= '9' ? v[1] - '0' : (v[1] | 32) - 'a' + 10;
-							int lo = v[2] <= '9' ? v[2] - '0' : (v[2] | 32) - 'a' + 10;
-							fputc(hi * 16 + lo, tmp);
-							v += 2;
-						} else if(v[0] == '+')
-							fputc(' ', tmp);
-						else
-							fputc(v[0], tmp);
-					}
-					fputc('\n', tmp);
+				char path[1024], tmppath[1100], openpath[1100], appdir[1100];
+				if(!host_core_resolve_app(slug, path, sizeof path)) {
+					fprintf(stderr, "volvelle-host: deep link target '%s' not found (dropped)\n", slug);
+					continue;
 				}
-			}
-			fclose(tmp);
-			{
-				char finalpath[1100];
-				snprintf(finalpath, sizeof finalpath, "apps/%s/open", slug);
-				if(rename(openpath, finalpath) != 0)
+				/* the per-app working root exists for every resolvable app;
+				   the open request lands atomically (tmp + rename) */
+				snprintf(appdir, sizeof appdir, "apps/%s", slug);
+				mkdir(appdir, 0755); /* EEXIST fine */
+				snprintf(tmppath, sizeof tmppath, "apps/%s/open.tmp", slug);
+				snprintf(openpath, sizeof openpath, "apps/%s/open", slug);
+				FILE *tmp = fopen(tmppath, "wb");
+				if(!tmp) continue;
+				fwrite(body, 1, blen, tmp);
+				fclose(tmp);
+				if(rename(tmppath, openpath) != 0)
 					fprintf(stderr, "volvelle-host: could not publish open request\n");
-			}
-			{
-				char path[1024];
-				if(host_core_resolve_app(slug, path, sizeof path))
-					host_core_boot_vm2(path, slug);
-				else
-					fprintf(stderr, "volvelle-host: deep link target '%s' not found\n", slug);
+				dbglog("deeplink slug=%s bytes=%zu", slug, blen);
+				host_core_boot_vm2(path, slug);
 			}
 		}
 	}

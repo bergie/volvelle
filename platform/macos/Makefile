@@ -201,8 +201,8 @@ $(RUN): src/volvelle-run.c src/core/uxn2_core.c src/core/uxn2_core.h $(FT_O) $(R
 	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -c -o $(BUILD)/run-core.o src/core/uxn2_core.c
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(BUILD)/run-main.o $(BUILD)/run-core.o $(FT_O) $(RNS_LIB) $(CRYPTO_LIB) $(DACAR_LIB) -lc++ -lz
 
-$(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h src/trampoline.h $(TRAMP_O) $(ICON_O) $(MANIFEST_O) | $(BIN)
-	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/rom_meta.c $(TRAMP_O) $(ICON_O) $(MANIFEST_O) src/core/uxn2_core.c -lz
+$(CLI): src/volvelle-cli.c src/core/uxn2_core.c src/core/uxn2_core.h src/trampoline.h $(TRAMP_O) $(ICON_O) $(MANIFEST_O) $(BUILD)/deeplink.o | $(BIN)
+	$(CC) $(CFLAGS) -Wno-unused-function -DVOLVELLE_NO_AUDIO -Isrc -o $@ src/volvelle-cli.c src/rom_meta.c $(TRAMP_O) $(ICON_O) $(MANIFEST_O) $(BUILD)/deeplink.o src/core/uxn2_core.c -lz
 
 # the host builds the core WITH audio (SDL headers reachable); the status
 # VM is a second instance of the same TU with prefixed symbols
@@ -250,11 +250,14 @@ $(BUILD)/notify.o: src/notify.c src/notify.h | $(BUILD)
 $(BUILD)/mouse_map.o: src/mouse_map.c src/mouse_map.h | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -c -o $@ src/mouse_map.c
 
+$(BUILD)/deeplink.o: src/deeplink.c src/deeplink.h | $(BUILD)
+	$(CC) $(CFLAGS) -c -o $@ src/deeplink.c
+
 $(BUILD)/host_core.o: src/host_core.c src/host_core.h src/sys_tree.h src/context.h src/notify.h src/factotum.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/host_core.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -442,11 +445,15 @@ MOUSE_MAP_NATIVE := $(BIN)/mouse-map-native
 $(MOUSE_MAP_NATIVE): test/mouse-map-native.cpp src/mouse_map.c src/mouse_map.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -o $@ test/mouse-map-native.cpp src/mouse_map.c
 
+DEEPLINK_NATIVE := $(BIN)/deeplink-native
+$(DEEPLINK_NATIVE): test/deeplink-native.cpp src/deeplink.c src/deeplink.h | $(BIN)
+	$(CXX) $(CXXFLAGS) -x c++ -o $@ test/deeplink-native.cpp src/deeplink.c
+
 MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
@@ -460,6 +467,7 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_
 	rm -rf $(BUILD)/t/notifyroot && mkdir -p $(BUILD)/t/notifyroot
 	$(NOTIFY_NATIVE) $(BUILD)/t/notifyroot
 	$(MOUSE_MAP_NATIVE)
+	$(DEEPLINK_NATIVE)
 	( $(RNS_LOOPBACK) recv 2>/dev/null & p=$$!; sleep 1; $(RNS_LOOPBACK) send 2>/dev/null; wait $$p )
 	$(RRCP_SMOKE)
 	rm -rf $(BUILD)/t/rrcproot && mkdir -p $(BUILD)/t/rrcproot

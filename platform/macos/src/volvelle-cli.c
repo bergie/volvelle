@@ -37,6 +37,7 @@
 #include <unistd.h>
 
 #include "core/uxn2_core.h"
+#include "deeplink.h"
 #include "trampoline.h"
 
 static struct termios saved_termios;
@@ -284,7 +285,7 @@ sub_open(const char *root, const char *uri)
 	/* volvelle://<id>[/path] — dispatch through the shared sys/ctl exec
 	   contract (launcher.md §2.7), the same path the sys tree uses, so
 	   a running GUI host picks it up on its poll cadence */
-	char ctl[1200], app[128];
+	char ctl[1200], app[128], appdir[1100], finalpath[1100];
 	const char *p = uri, *slash;
 	FILE *f;
 	if(strncmp(p, "volvelle://", 11) == 0) p += 11;
@@ -297,6 +298,48 @@ sub_open(const char *root, const char *uri)
 	if(!app[0]) {
 		fprintf(stderr, "volvelle: empty app id in %s\n", uri);
 		return 2;
+	}
+	/* the slug grammar is pinned (§6.3); a URI that fails it or violates
+	   any hygiene rule rejects outright — never sanitize (SD23) */
+	if(!deeplink_slug_ok(app, strlen(app))) {
+		fprintf(stderr, "volvelle: app id fails the slug grammar: %s\n", app);
+		return 2;
+	}
+	if(slash && strncmp(slash, "/open?", 6) == 0) {
+		/* a query URI translates into the target's open request file
+		   (§6.3), published atomically ahead of the exec so the request
+		   is delivered at boot */
+		char slug[16], body[DEEPLINK_OPEN_MAX + 1];
+		size_t blen;
+		int rc = deeplink_parse(uri, slug, sizeof slug, body, sizeof body, &blen);
+		if(rc != DEEPLINK_OK) {
+			fprintf(stderr, "volvelle: rejected deep link (%s): %s\n",
+				rc == DEEPLINK_ERR_FRAGMENT ? "fragment" :
+				rc == DEEPLINK_ERR_PCT ? "percent-encoding" :
+				rc == DEEPLINK_ERR_DUP ? "duplicate key" :
+				rc == DEEPLINK_ERR_CONTROL ? "control char" :
+				rc == DEEPLINK_ERR_UTF8 ? "invalid utf-8" :
+				rc == DEEPLINK_ERR_CAP ? "cap" :
+				rc == DEEPLINK_ERR_EMPTYKEY ? "empty key" : "pair", uri);
+			return 2;
+		}
+		snprintf(appdir, sizeof appdir, "%s/apps", root);
+		mkdir(appdir, 0755);
+		snprintf(appdir, sizeof appdir, "%s/apps/%s", root, slug);
+		mkdir(appdir, 0755);
+		snprintf(appdir, sizeof appdir, "%s/apps/%s/open.tmp", root, slug);
+		FILE *tmp = fopen(appdir, "wb");
+		if(!tmp) {
+			fprintf(stderr, "volvelle: cannot write %s\n", appdir);
+			return 1;
+		}
+		fwrite(body, 1, blen, tmp);
+		fclose(tmp);
+		snprintf(finalpath, sizeof finalpath, "%s/apps/%s/open", root, slug);
+		if(rename(appdir, finalpath) != 0) {
+			fprintf(stderr, "volvelle: could not publish open request\n");
+			return 1;
+		}
 	}
 	snprintf(ctl, sizeof ctl, "%s/sys", root);
 	if(!file_exists(ctl)) {
