@@ -86,7 +86,6 @@ int main()
 		Capture capture;
 		network.setNotificationHandler(&capture);
 		network.subscribeToPort(id, 0, true); // tick
-		network.subscribeToPort(id, 1, true); // pulse
 		network.start();
 
 		auto step = [&](long deltaMs) {
@@ -117,40 +116,40 @@ int main()
 		assert(network.sendMessageTo(id, 1, Packet::makeBool(true)) == MicroFlo::ErrorOk);
 		step(0);
 		step(100);
-		CHECK(count(1) == 0, "silent before the first interval elapses");
+		CHECK(count(0) == 0, "silent before the first interval elapses");
 
-		// intervalMs latched to 500: one pulse after one interval
+		// intervalMs latched to 500: one tick after one interval
 		assert(network.sendMessageTo(id, 0, Packet::makeInt(500)) == MicroFlo::ErrorOk);
 		step(0);
 		step(600);
-		CHECK(count(1) == 1, "one pulse after one interval");
-		CHECK(count(0) == 1 && lastTick().isInt(), "one tick with the unix stamp");
+		CHECK(count(0) == 1, "one tick after one interval");
+		CHECK(lastTick().isInt(), "the tick carries the unix stamp");
 
-		// two more intervals -> two more pulses, unix seconds advance
+		// two more intervals -> two more ticks, unix seconds advance
 		fakeUnixMs = 1'700'000'000'000LL;
 		step(500);
 		step(500);
-		CHECK(count(1) == 3, "pulse per interval");
-		CHECK(count(0) == 3 && lastTick().asInt() == 1700000000,
+		CHECK(count(0) == 3, "tick per interval");
+		CHECK(lastTick().asInt() == 1700000000,
 		    "tick stamps unix seconds from the env clock");
 
 		// enable=false stops it
 		assert(network.sendMessageTo(id, 1, Packet::makeBool(false)) == MicroFlo::ErrorOk);
 		step(0);
 		step(10000);
-		CHECK(count(1) == 3, "no pulses while disabled");
+		CHECK(count(0) == 3, "no ticks while disabled");
 
-		// re-enabling re-baselines: no immediate pulse
+		// re-enabling re-baselines: no immediate tick
 		assert(network.sendMessageTo(id, 1, Packet::makeBool(true)) == MicroFlo::ErrorOk);
 		step(0);
 		step(100);
-		CHECK(count(1) == 3, "no pulse right after re-enable");
+		CHECK(count(0) == 3, "no tick right after re-enable");
 
 		// intervalMs=0 clamps to 1ms: fires again on the next step
 		assert(network.sendMessageTo(id, 0, Packet::makeInt(0)) == MicroFlo::ErrorOk);
 		step(0);
 		step(2);
-		CHECK(count(1) >= 4, "zero interval clamps to the minimum");
+		CHECK(count(0) >= 4, "zero interval clamps to the minimum");
 	}
 	// clock/ReadTime: packages the adapter-formatted time; CLOCK_UNSET
 	// when no clock is bound

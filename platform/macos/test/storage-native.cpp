@@ -159,7 +159,8 @@ int main(int argc, char **argv)
 			{ { "ns", Packet::makeStr("prefs") },
 			    { "key", Packet::makeStr("absent") } },
 			outs, 3);
-		CHECK(r[1].packets.size() == 1 && r[1].packets[0].isBang(), "ReadKV emits missing bang");
+		CHECK(r[1].packets.size() == 1 && r[1].packets[0].isBool() && r[1].packets[0].asBool(),
+		    "ReadKV emits missing (true) for absent keys");
 		CHECK(r[0].packets.empty(), "ReadKV emits no value for absent keys");
 	}
 	// An unlatched namespace falls back to '' and is invalid, like on NoFlo
@@ -200,8 +201,8 @@ int main(int argc, char **argv)
 			{ { "ns", Packet::makeStr("prefs") },
 			    { "key", Packet::makeStr("volume") } },
 			routs, 3);
-		CHECK(r2[1].packets.size() == 1 && r2[1].packets[0].isBang(),
-		    "deleted key reads back as missing");
+		CHECK(r2[1].packets.size() == 1 && r2[1].packets[0].isBool() && r2[1].packets[0].asBool(),
+		    "deleted key reads back as missing (true)");
 		auto d2 = drive("storage/DeleteKV", registry, io,
 			{ { "ns", Packet::makeStr("prefs") },
 			    { "key", Packet::makeStr("volume") } },

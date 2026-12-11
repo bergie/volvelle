@@ -18,7 +18,7 @@ export function getComponent() {
 		},
 		outPorts: {
 			value: { datatype: 'boolean', description: 'Extracted boolean' },
-			missing: { datatype: 'bang', description: 'Bang when the key is absent' },
+			missing: { datatype: 'boolean', description: 'True when the key is absent' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
@@ -28,7 +28,7 @@ export function getComponent() {
 		const key = input.getData('key')
 		const coerced = coerceMap(input.getData('record'), 'msg/GetBool')
 		if (!coerced.ok) return output.sendDone({ error: coerced.error })
-		if (!(key in coerced.value)) return output.sendDone({ missing: null })
+		if (!(key in coerced.value)) return output.sendDone({ missing: true })
 		const value = coerced.value[key]
 		if (typeof value !== 'boolean') {
 			return output.sendDone({ error: errorEnvelope(ERR_BAD_INPUT, 'msg/GetBool', `field ${key} is not a boolean`) })

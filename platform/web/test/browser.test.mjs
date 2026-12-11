@@ -220,7 +220,7 @@ try {
         { id: 'publish', component: 'mailbox/Publish' }
       ],
       edges: [
-        { source: { id: 'tick', port: 'pulse' }, target: { id: 'watch', port: 'poll' } },
+        { source: { id: 'tick', port: 'tick' }, target: { id: 'watch', port: 'poll' } },
         { source: { id: 'watch', port: 'record' }, target: { id: 'action', port: 'record' } },
         { source: { id: 'watch', port: 'record' }, target: { id: 'set', port: 'record' } },
         { source: { id: 'action', port: 'value' }, target: { id: 'match', port: 'value' } },

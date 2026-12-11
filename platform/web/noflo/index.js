@@ -20,7 +20,6 @@ import { getComponent as flowSplit } from './components/flow/Split.js'
 import { getComponent as flowLatch } from './components/flow/Latch.js'
 import { getComponent as flowOnce } from './components/flow/Once.js'
 import { getComponent as flowDropRepeat } from './components/flow/DropRepeat.js'
-import { getComponent as flowToBang } from './components/flow/ToBang.js'
 import { getComponent as flowConst } from './components/flow/Const.js'
 
 import { getComponent as logicNot } from './components/logic/Not.js'
@@ -110,7 +109,6 @@ const COMPONENTS = /** @type {ComponentMap} */ ({
 	'flow/Latch': flowLatch,
 	'flow/Once': flowOnce,
 	'flow/DropRepeat': flowDropRepeat,
-	'flow/ToBang': flowToBang,
 	'flow/Const': flowConst,
 
 	'logic/Not': logicNot,

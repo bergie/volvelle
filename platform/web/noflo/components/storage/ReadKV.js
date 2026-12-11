@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-// storage/ReadKV — reads a durable key-value entry. Emits `missing` when the
-// key is absent. Values are MsgPack-decoded on the NoFlo side (see §1).
+// storage/ReadKV — reads a durable key-value entry. Emits `missing` (true)
+// when the key is absent. Values are MsgPack-decoded on the NoFlo side (see §1).
 // Platform component set, docs/components.md section 7.
 
 // @ts-check
@@ -25,7 +25,7 @@ export function getComponent(env) {
 		},
 		outPorts: {
 			value: { datatype: 'all', description: 'Decoded MsgPack value' },
-			missing: { datatype: 'bang', description: 'Bang when the key is absent' },
+			missing: { datatype: 'boolean', description: 'True when the key is absent' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
@@ -39,7 +39,7 @@ export function getComponent(env) {
 		const checkedKey = checkSegment(key, 'key')
 		if (!checkedKey.ok) return output.sendDone({ error: checkedKey.error })
 		const bytes = fs.read(kvPath(checked.value, checkedKey.value))
-		if (bytes === null || bytes.length === 0) return output.sendDone({ missing: null })
+		if (bytes === null || bytes.length === 0) return output.sendDone({ missing: true })
 		try {
 			output.sendDone({ value: msgpackDecode(bytes) })
 		} catch (error) {

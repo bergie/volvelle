@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-// math/StrEqual — exact string equality check; emits match plus Bang
-// conveniences yes/no for direct routing of command names or status labels.
+// math/StrEqual — exact string equality check; emits match plus the
+// convenience yes/no routing booleans (yes emits true, no emits false).
 // Platform component set, docs/components.md section 2.
 
 // @ts-check
@@ -16,8 +16,8 @@ export function getComponent() {
 		},
 		outPorts: {
 			match: { datatype: 'boolean', description: 'value == expected' },
-			yes: { datatype: 'bang', description: 'Bang when equal' },
-			no: { datatype: 'bang', description: 'Bang when different' },
+			yes: { datatype: 'boolean', description: 'True when equal' },
+			no: { datatype: 'boolean', description: 'False when different' },
 		},
 	})
 
@@ -27,9 +27,9 @@ export function getComponent() {
 		const value = input.getData('value')
 		const equal = value === expected
 		if (equal) {
-			output.sendDone({ match: true, yes: null })
+			output.sendDone({ match: true, yes: true })
 		} else {
-			output.sendDone({ match: false, no: null })
+			output.sendDone({ match: false, no: false })
 		}
 	})
 

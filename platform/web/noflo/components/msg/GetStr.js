@@ -20,7 +20,7 @@ export function getComponent() {
 		},
 		outPorts: {
 			value: { datatype: 'string', description: 'Extracted string, max 64 bytes' },
-			missing: { datatype: 'bang', description: 'Bang when the key is absent' },
+			missing: { datatype: 'boolean', description: 'True when the key is absent' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
@@ -30,7 +30,7 @@ export function getComponent() {
 		const key = input.getData('key')
 		const coerced = coerceMap(input.getData('record'), 'msg/GetStr')
 		if (!coerced.ok) return output.sendDone({ error: coerced.error })
-		if (!(key in coerced.value)) return output.sendDone({ missing: null })
+		if (!(key in coerced.value)) return output.sendDone({ missing: true })
 		const value = coerced.value[key]
 		if (typeof value !== 'string') {
 			return output.sendDone({ error: errorEnvelope(ERR_BAD_INPUT, 'msg/GetStr', `field ${key} is not a string`) })

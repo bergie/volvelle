@@ -49,15 +49,14 @@ function post(instance, port, data) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-test('clock/Tick fires tick and pulse on the latched interval', async () => {
+test('clock/Tick fires tick on the latched interval', async () => {
 	const loader = envLoader({})
 	const tick = loader('clock/Tick')
-	const out = capture(tick, ['tick', 'pulse'])
+	const out = capture(tick, ['tick'])
 	await post(tick, 'intervalMs', 10)
 	await post(tick, 'enable', true)
 	await sleep(120)
 	assert.ok(out.tick.length >= 5, `expected several ticks, got ${out.tick.length}`)
-	assert.ok(out.pulse.length >= 5, `expected several pulses, got ${out.pulse.length}`)
 	assert.equal(typeof out.tick[0], 'number')
 	// unix seconds, not milliseconds
 	assert.ok(Math.abs(/** @type {number} */ (out.tick[0]) - Math.trunc(Date.now() / 1000)) < 5)
@@ -81,9 +80,8 @@ test('clock/Tick honours a latched interval change', async () => {
 test('clock/Tick stays silent until enabled', async () => {
 	const loader = envLoader({})
 	const tick = loader('clock/Tick')
-	const out = capture(tick, ['tick', 'pulse'])
+	const out = capture(tick, ['tick'])
 	await post(tick, 'intervalMs', 10)
 	await sleep(80)
 	assert.equal(out.tick.length, 0)
-	assert.equal(out.pulse.length, 0)
 })

@@ -27,11 +27,10 @@ const MicroFlo::PortMeta TickPorts[] = {
     { "intervalMs", MicroFlo::WireType::Int, MicroFlo::PortDisposition::Latch },
     { "enable", MicroFlo::WireType::Bool, MicroFlo::PortDisposition::Trigger },
     { "tick", MicroFlo::WireType::Int, MicroFlo::PortDisposition::Trigger },
-    { "pulse", MicroFlo::WireType::Bang, MicroFlo::PortDisposition::Trigger },
 };
 const MicroFlo::ComponentMeta TickMeta = {
-    "clock/Tick", "Cooperative timer firing tick and pulse every intervalMs when enable is true",
-    2, 2, TickPorts
+    "clock/Tick", "Cooperative timer firing tick (unix seconds) every intervalMs when enable is true",
+    2, 1, TickPorts
 };
 class Tick : public TriggeredComponent<2> {
 public:
@@ -84,7 +83,6 @@ private:
 		if (ms >= 0) {
 			send(Packet::makeInt((int32_t)(ms / 1000)), outPortIndex("tick"));
 		}
-		send(Packet::bang(), outPortIndex("pulse"));
 	}
 	bool enabled_ = false;
 	bool running_ = false;

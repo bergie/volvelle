@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // mailbox/Watch — drains plaintext <seq>.msg job files from a spool/out/
 // route and emits them as validated MsgPack-decoded records. One file per
-// poll; `empty` when the route has no pending files.
+// poll; `empty` (true) when the route has no pending files.
 //
 // The filesystem port is injected by the registry (env.fs); see lib/fs-port.js
 // for the interface. Spool layout: spool/out/<port>/<seq>.msg with a
@@ -31,7 +31,7 @@ export function getComponent(env) {
 		},
 		outPorts: {
 			record: { datatype: 'object', description: 'Decoded MsgPack map: seq, headers, and body fields' },
-			empty: { datatype: 'bang', description: 'Bang when the route has no pending files' },
+			empty: { datatype: 'boolean', description: 'True when the route has no pending files' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
@@ -46,7 +46,7 @@ export function getComponent(env) {
 		}
 		const dir = `spool/out/${port}`
 		const files = fs.listFiles(dir).filter((name) => name.endsWith('.msg'))
-		if (files.length === 0) return output.sendDone({ empty: null })
+		if (files.length === 0) return output.sendDone({ empty: true })
 		const filename = files[0]
 		const path = `${dir}/${filename}`
 		const bytes = fs.read(path)

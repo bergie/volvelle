@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-// clock/Tick — cooperative timer: fires `tick` (unix seconds) and `pulse`
-// (Bang) every `intervalMs` while `enable` is true. A generator component:
-// it holds a timer resource and must be released at network shutdown.
+// clock/Tick — cooperative timer: fires `tick` (unix seconds) every
+// `intervalMs` while `enable` is true. Bang trigger inports eat the tick
+// regardless of payload, so the tick packet doubles as the per-period
+// activation. A generator component: it holds a timer resource and must be
+// released at network shutdown.
 //
 // Platform component set, docs/components.md section 7. NoFlo note: the
 // timer only starts when the component activates — host graphs must send an
@@ -13,14 +15,13 @@ import { Component, IP } from '../../lib/noflo.js'
 
 export function getComponent() {
 	const c = new Component({
-		description: 'Periodic cooperative timer emitting tick and pulse',
+		description: 'Periodic cooperative timer emitting tick (unix seconds)',
 		inPorts: {
 			intervalMs: { datatype: 'int', control: true, default: 1000, description: 'Period between ticks (latched)' },
 			enable: { datatype: 'boolean', default: true, description: 'Start or stop the timer' },
 		},
 		outPorts: {
 			tick: { datatype: 'int', description: 'Unix time in seconds per period' },
-			pulse: { datatype: 'bang', description: 'Bang per period' },
 		},
 	})
 
@@ -44,9 +45,7 @@ export function getComponent() {
 
 	const fire = () => {
 		// generator emission from the timer callback, not a stale activation
-		const unix = Math.floor(Date.now() / 1000)
-		c.outPorts.tick.sendIP(new IP('data', unix))
-		c.outPorts.pulse.sendIP(new IP('data', null))
+		c.outPorts.tick.sendIP(new IP('data', Math.floor(Date.now() / 1000)))
 	}
 
 	const start = () => {

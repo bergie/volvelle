@@ -227,7 +227,7 @@ const MicroFlo::PortMeta ReadKVPorts[] = {
     { "ns", MicroFlo::WireType::Str, MicroFlo::PortDisposition::Latch },
     { "key", MicroFlo::WireType::Str, MicroFlo::PortDisposition::Trigger },
     { "value", MicroFlo::WireType::Any, MicroFlo::PortDisposition::Trigger },
-    { "missing", MicroFlo::WireType::Bang, MicroFlo::PortDisposition::Trigger },
+    { "missing", MicroFlo::WireType::Bool, MicroFlo::PortDisposition::Trigger },
     { "error", MicroFlo::WireType::Bytes, MicroFlo::PortDisposition::Trigger },
 };
 const MicroFlo::ComponentMeta ReadKVMeta = {
@@ -264,7 +264,7 @@ public:
 		uint8_t buf[KV_BUF_CAP];
 		const long len = env->fs->read(env->fs->ud, path, buf, sizeof(buf));
 		if (len < 0) {
-			send(Packet::bang(), outPortIndex("missing"));
+			send(Packet::makeBool(true), outPortIndex("missing"));
 			return;
 		}
 		Packet value;

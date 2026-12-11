@@ -72,7 +72,7 @@ const MicroFlo::PortMeta WatchPorts[] = {
     { "schema", MicroFlo::WireType::Str, MicroFlo::PortDisposition::Latch },
     { "poll", MicroFlo::WireType::Bang, MicroFlo::PortDisposition::Trigger },
     { "record", MicroFlo::WireType::Bytes, MicroFlo::PortDisposition::Trigger },
-    { "empty", MicroFlo::WireType::Bang, MicroFlo::PortDisposition::Trigger },
+    { "empty", MicroFlo::WireType::Bool, MicroFlo::PortDisposition::Trigger },
     { "error", MicroFlo::WireType::Bytes, MicroFlo::PortDisposition::Trigger },
 };
 const MicroFlo::ComponentMeta WatchMeta = {
@@ -121,7 +121,7 @@ public:
 		}
 		if (!picked) {
 			if(getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[watch] empty\n");
-			send(Packet::bang(), outPortIndex("empty"));
+			send(Packet::makeBool(true), outPortIndex("empty"));
 			return;
 		}
 		if(getenv("VOLVELLE_MAILBOX_DEBUG")) fprintf(stderr, "[watch] picked %s\n", picked);

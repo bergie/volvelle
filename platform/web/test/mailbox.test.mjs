@@ -45,7 +45,7 @@ test('mailbox/Watch drains a valid message and deletes the file', async () => {
 test('mailbox/Watch emits empty when the route has no files', async () => {
 	await drive('mailbox/Watch', {
 		inputs: { port: 'mail/imap', poll: null },
-		expect: { empty: { equals: null }, record: [] },
+		expect: { empty: { equals: true }, record: [] },
 	})
 })
 
@@ -57,7 +57,7 @@ test('mailbox/Watch drains in filename order, one per poll', async () => {
 	const watch = loader('mailbox/Watch')
 	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { record: { equals: { seq: '00000001', schema: 'mail/imap', action: 'a' } } } }, 2000)
 	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { record: { equals: { seq: '00000002', schema: 'mail/imap', action: 'b' } } } }, 2000)
-	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { empty: { equals: null } } }, 2000)
+	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { empty: { equals: true } } }, 2000)
 })
 
 test('mailbox/Watch drops malformed files with an error envelope', async () => {
@@ -67,7 +67,7 @@ test('mailbox/Watch drops malformed files with an error envelope', async () => {
 	const watch = loader('mailbox/Watch')
 	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { error: { envelope: { code: 5, source: 'mailbox/Watch' } }, record: [], empty: [] } }, 2000)
 	// the malformed file was consumed, the next poll is empty
-	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { empty: { equals: null } } }, 2000)
+	await runCase(watch, { inputs: { port: 'mail/imap', poll: null }, expect: { empty: { equals: true } } }, 2000)
 })
 
 test('mailbox/Watch rejects schema mismatches without emitting a record', async () => {

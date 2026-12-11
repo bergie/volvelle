@@ -21,7 +21,7 @@
     }
   ],
   "edges": [
-    { "source": { "id": "tick", "port": "pulse" }, "target": { "id": "announce", "port": "trigger" } }
+    { "source": { "id": "tick", "port": "tick" }, "target": { "id": "announce", "port": "trigger" } }
   ],
   "inits": [
     { "data": 1000, "target": { "id": "tick", "port": "intervalMs" } },

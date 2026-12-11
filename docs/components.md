@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC0-1.0
 Status: Volvelle platform specification at Kelvin degree 100K (unreleased and not yet battle-tested — the degree is provisional and changes in place until first release), following [Kelvin versioning](https://wiki.xxiivv.com/site/kelvin_versioning.html): the Volvelle specifications and platform ship together as one 100K layer, strictly cooler than the utility bundles (128K) they support and strictly warmer than Varvara (79K) they depend on.
 1. Runtime Parity & Type Model (MicroFlo & NoFlo 2.x)
  * MicroFlo-Compatible Port Types: Every port uses one of five wire-safe types — a subset of the [FBP Protocol 2.0](https://flowbased.github.io/fbp-protocol/) core datatype vocabulary (bang, boolean, int, string, buffer) — representable identically in MicroFlo's C++ Packet union and NoFlo 2.x [MsgPack](https://msgpack.org/) streams:
-   * Bang: stateless pulse/trigger (void).
+   * Bang: a payload-less Information Packet (the FBP `null` convention). As a *port type*, Bang is only valid on (trigger) inports — it is the component declaring that it reacts to the arrival of an IP regardless of its payload. Outports never declare Bang: an outport declares the payload type it emits — Bool when the emitted packet carries a fact (e.g. `missing` = true, `yes` = true). There are no payload-less kick outports in this contract: since Bang inports eat any IP regardless of payload, the data outport itself (e.g. clock/Tick `tick`) already serves as the per-period activation.
    * Bool: true or false.
    * Int: signed 32-bit integer (-2147483648 to 2147483647). Ports with a bounded numeric range (the former Byte type) are Int with an explicit range in the port contract, e.g. Int 0..255 or Int 0..3; components reject out-of-range values with code 2 (ERR_BAD_INPUT).
    * Str: bounded UTF-8 string (max 255 bytes; a uint8 length prefix bounds MicroFlo's static C++ slot; used for keys, hashes, labels, paths). Individual components may declare tighter caps where their semantics demand it (e.g. msg/GetStr field values, as specified in their sections).
@@ -29,7 +29,6 @@ Routing & Gating (flow/*)
 | flow/Latch | value (any) | release (Bang) | out (any) | Holds the latest value and emits it whenever release fires. |
 | flow/Once | reset (Bang) | in (any) | out (any) | Emits the first in packet after start or reset, then blocks subsequent packets. |
 | flow/DropRepeat | reset (Bang) | in (Bool|Int|Str) | out (same) | Emits in only when its value differs from the last emitted value. |
-| flow/ToBang | — | in (any) | out (Bang) | Converts any arriving packet into a Bang pulse. |
 | flow/Const | value (Bool|Int|Str) | trigger (Bang) | out (same) | Emits latched value whenever trigger fires. |
 Boolean Logic (logic/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
@@ -44,7 +43,7 @@ All comparisons operate on signed Int (32-bit).
 |---|---|---|---|---|
 | math/Compare | threshold (Int, def 0) | value (Int) | below (Bool), equal (Bool), above (Bool) | Emits value < threshold on below, value == threshold on equal, value > threshold on above. |
 | math/InRange | min (Int), max (Int) | value (Int) | inside (Bool), outside (Bool) | Inclusive bounds check (min <= value && value <= max). |
-| math/StrEqual | expected (Str) | value (Str) | match (Bool), yes (Bang), no (Bang) | Exact string equality check (useful for routing command names or status labels). |
+| math/StrEqual | expected (Str) | value (Str) | match (Bool), yes (Bool, true), no (Bool, false) | Exact string equality check (useful for routing command names or status labels). |
 | math/Add | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a + b (for offsets, counters, pagination). |
 | math/Sub | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a - b. |
 | math/Mul | b (Int, def 1) | a (Int) | out (Int) | Saturating 32-bit a * b. |
@@ -55,16 +54,16 @@ All comparisons operate on signed Int (32-bit).
 Because structured records travel across MicroFlo wires as framed Bytes (MsgPack maps), graphs need pure, bounded-memory codecs to inspect fields or assemble records without custom JS/C++ components.
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| msg/GetInt | key (Str) | record (Bytes) | value (Int), missing (Bang), error (Bytes) | Extracts signed integer field key from MsgPack map. |
-| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bang), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 64 B if longer — the component’s tighter cap over the 255-byte Str limit, pinned by the shared suite). |
-| msg/GetBool | key (Str) | record (Bytes) | value (Bool), missing (Bang), error (Bytes) | Extracts boolean field key. |
-| msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bang), error (Bytes) | Extracts binary field key. |
+| msg/GetInt | key (Str) | record (Bytes) | value (Int), missing (Bool true), error (Bytes) | Extracts signed integer field key from MsgPack map. |
+| msg/GetStr | key (Str) | record (Bytes) | value (Str), missing (Bool true), error (Bytes) | Extracts UTF-8 string field key (truncated safely to 64 B if longer — the component’s tighter cap over the 255-byte Str limit, pinned by the shared suite). |
+| msg/GetBool | key (Str) | record (Bytes) | value (Bool), missing (Bool true), error (Bytes) | Extracts boolean field key. |
+| msg/GetBytes | key (Str) | record (Bytes) | value (Bytes), missing (Bool true), error (Bytes) | Extracts binary field key. |
 | msg/SetField | record (Bytes, def {}), key (Str) | value (Bool|Int|Str|Bytes) | record (Bytes), error (Bytes) | Sets or replaces key in record and emits updated MsgPack map (max 512 B). |
 | msg/PackList | maxItems (Int, def 16), flush (Bang) | item (Bytes) | list (Bytes), error (Bytes) | Accumulates up to maxItems MsgPack records into a MsgPack array and emits on flush or full. |
 
 Component semantics for the msg/* set, normative for both variants:
  * Records are MsgPack maps at the graph level; their representation follows §1 (decoded objects on NoFlo, wire bytes on MicroFlo) and only msg/* and mailbox/* ports may encode or decode them.
- * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bang) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 64 bytes (the component’s declared cap, shared-suite-pinned) so the encoded form never exceeds the Str limit.
+ * GetInt/GetStr/GetBool/GetBytes emit `missing` (Bool, true) when the key is absent, an error envelope with code 2 (ERR_BAD_INPUT) when the record is not a map or the field has the wrong type. GetStr truncates at a UTF-8 code-point boundary at or before 64 bytes (the component’s declared cap, shared-suite-pinned) so the encoded form never exceeds the Str limit.
  * SetField replaces or adds the key and emits the updated record; an empty key or non-scalar-key record is an error (code 2); a record whose encoded form exceeds 512 bytes is an error with code 4 (ERR_LIMIT). The emitted record is the decoded map per §1; the 512-byte check still guarantees wire parity with the MicroFlo variant.
  * PackList emits the accumulated array when a `flush` fires or when the latched `maxItems` is reached (then clears its state); a flush on an empty accumulator emits an empty array; `maxItems` outside 1..255 is an error (code 2). Items that are not MsgPack maps are an error (code 2).
 4. ROM Boundary & Formatting (mailbox/*, format/*)
@@ -72,7 +71,7 @@ mailbox/* components are the graph-side face of the ROM-boundary spool directori
 mailbox/Watch
  * (latch): port (Str), schema (Str)
  * (trigger): poll (Bang)
- * out: record (Bytes — validated MsgPack map of .msg headers + body), empty (Bang), error (Bytes)
+ * out: record (Bytes — validated MsgPack map of .msg headers + body), empty (Bool true when the route has no pending files), error (Bytes)
 mailbox/Publish
  * (latch): port (Str), schema (Str), retain (Bool, def false)
  * (trigger): record (Bytes — MsgPack map matching ROM-facing flat subset)
@@ -82,7 +81,7 @@ Spool operational conventions for mailbox/*, normative for both variants:
  * **Delivery semantics:** the spool is store-and-forward and best-effort — drains fire when link thresholds and schedules allow (immediately, or hours/days later at an internet hour or HF window), the remote party may be absent, and any job may fail into an error envelope or tombstone. `mailbox/Publish`'s `sent` means durably queued, not delivered; no graph may assume immediacy. Software using direct transports (`app.md` §7.3) handles its own timing and failures.
  * Routes are subdirectories: jobs drain from `spool/out/<route>/<seq>.msg`, responses land in `spool/in/<route>/<seq>.msg`, with `<route>` the name advertised in `spool/ctl`.
  * Sequence counters are per-route and per-direction, stored in a host-managed dotfile `spool/<out|in>/<route>/.seq` (not visible to the ROM's directory reads); ids are eight-digit zero-padded, monotonic, starting at 00000001 and wrapping after 99999999.
- * mailbox/Watch drains exactly one file per `poll`: the lexicographically lowest `<seq>.msg` in the route directory. A file failing validation (over 2048 bytes, not UTF-8, missing `--end--`, or a body line that is not `key: value`, single-space continuation, or `key:<TAB>cell<TAB>...`) is deleted and reported on `error` with code 5 (ERR_PARSE) so it cannot loop the route; a drained job whose `schema` header differs from the latched `schema` is deleted and reported with code 2. A route with no pending files emits `empty` (Bang).
+ * mailbox/Watch drains exactly one file per `poll`: the lexicographically lowest `<seq>.msg` in the route directory. A file failing validation (over 2048 bytes, not UTF-8, missing `--end--`, or a body line that is not `key: value`, single-space continuation, or `key:<TAB>cell<TAB>...`) is deleted and reported on `error` with code 5 (ERR_PARSE) so it cannot loop the route; a drained job whose `schema` header differs from the latched `schema` is deleted and reported with code 2. A route with no pending files emits `empty` (Bool, true).
  * The emitted `record` is one MsgPack map `{seq: <8-digit id>, ...headers, ...body}` where body scalars are strings and tab-delimited rows are arrays of string arrays.
  * mailbox/Publish refuses a route already holding 32 or more pending `.msg` files (code 4, ERR_LIMIT) and never writes a partial file on error. Serialization: header lines for `id`, `schema`, `account`, `in-reply-to`, `ref` (plus `retain: 1` when the retain latch is true), one blank line, flat body (scalars as `key: value`, embedded newlines folded to single-space continuation lines, string arrays and arrays of string arrays as `key:<TAB>cell<TAB>...` rows), final `--end--` line, total under 2048 bytes. Values unrepresentable in the flat subset (nested maps, tabs in scalar values) are an error (code 2). The latched `schema` fills a record that lacks a `schema` header.
 mailbox/ReadBlob & mailbox/WriteBlob
@@ -181,29 +180,28 @@ factotum/* conventions, normative for both variants:
 7. Persistence & Clock (storage/*, clock/*)
 | Component | (latch) Inports | (trigger) Inports | Outports | Action |
 |---|---|---|---|---|
-| storage/ReadKV | ns (Str) | key (Str) | value (Bytes), missing (Bang), error (Bytes) | Reads durable key-value entry from NVS/flash (T-Deck), file (Node), or IndexedDB (browser). |
+| storage/ReadKV | ns (Str) | key (Str) | value (Bytes), missing (Bool true), error (Bytes) | Reads durable key-value entry from NVS/flash (T-Deck), file (Node), or IndexedDB (browser). |
 | storage/WriteKV | ns (Str), key (Str) | value (Bytes) | written (Str key), error (Bytes) | Atomically writes durable key-value entry. |
 | storage/DeleteKV | ns (Str) | key (Str) | deleted (Str key), error (Bytes) | Removes key from durable store. |
 | clock/ReadTime | — | trigger (Bang) | unix (Int sec), isoUtc (Str), local (Str), error (Bytes) | Emits monotonic wall time (YYYY-MM-DD HH:MM / Z); fails with CLOCK_UNSET if RTC/NTP invalid. |
-| clock/Tick | intervalMs (Int) | enable (Bool, def true) | tick (Int unix sec), pulse (Bang) | Cooperative timer firing tick and pulse every intervalMs when enable == true. |
+| clock/Tick | intervalMs (Int) | enable (Bool, def true) | tick (Int unix sec) | Cooperative timer firing tick every intervalMs when enable == true; Bang trigger inports consume it regardless of payload. |
 
 Component semantics for storage/* and clock/*, normative for both variants:
- * storage/* entries live under `.kv/<ns>/<key>` in the working root (files on file-backed hosts, NVS keys on device); a value is stored MsgPack-encoded so any wire-safe type round-trips, and is delivered as the decoded value per §1 on NoFlo. Namespace and key must be plain path segments (non-empty, no `/`, no leading dot); violations are error envelopes with code 2 (ERR_BAD_INPUT), as is a stored value that no longer decodes. ReadKV emits `missing` (Bang) for absent keys; DeleteKV reports success for absent keys too — the end state is what matters.
+ * storage/* entries live under `.kv/<ns>/<key>` in the working root (files on file-backed hosts, NVS keys on device); a value is stored MsgPack-encoded so any wire-safe type round-trips, and is delivered as the decoded value per §1 on NoFlo. Namespace and key must be plain path segments (non-empty, no `/`, no leading dot); violations are error envelopes with code 2 (ERR_BAD_INPUT), as is a stored value that no longer decodes. ReadKV emits `missing` (Bool, true) for absent keys; DeleteKV reports success for absent keys too — the end state is what matters.
  * clock/ReadTime error code 7 is CLOCK_UNSET; `local` is local ship time with no zone specifier, `isoUtc` is `YYYY-MM-DDTHH:MM:SSZ`.
  * clock/Tick only runs while an `enable` packet has arrived and is true (IIP at network start on MicroFlo, IIP or component wire on NoFlo); it is a generator component and releases its timer at network shutdown.
 
 8. Concrete Graph Pattern: Conditional Low-Battery / High-Backlog Flush
-Showing how math/Compare, logic/Or, flow/Switch, and rns/RequestPath compose without custom components:
-[mailbox/Watch: "mail/imap"] ──▶ record ──▶ [flow/ToBang] ──────────────────┐
-                                                                            ▼
-[rrcp/Drain] ──▶ demand ──▶ [math/Compare (threshold=1)] ──▶ below ──▶ [logic/Or] ──▶ open ──▶ [flow/Gate]
-     │                                                                                          ▲
-     └──▶ dest ─────────────────────────────────────────────────────────────────────────────────┘
+Showing how math/Compare, flow/Gate, and rns/RequestPath compose without custom components:
+[mailbox/Watch: "mail/imap"] ──▶ record ──▶ [rrcp/Drain] custodyIn
+[rrcp/Drain] ──▶ demand ──▶ [math/Compare (threshold=1)] ──▶ below ──▶ [flow/Gate] open
+     │                                                                          ▲
+     └──▶ dest ─────────────────────────────────────────────────────────────────┘
            │
            ▼ (when Gate is open)
    [rns/RequestPath] ──▶ resolved ──▶ [rns/DialLink] ──▶ link ──▶ [rrcp/Drain]
 
-If demand < 1 (i.e., grade 0 immediate bundle queued) OR the user queued a send-now job in the ROM (mailbox/Watch drained a mail/imap job from spool/out/), flow/Gate opens, passes dest to rns/RequestPath, dials rns/DialLink once resolved fires, and feeds the active link slot back into rrcp/Drain.
+If demand < 1 (i.e., grade 0 immediate bundle queued), flow/Gate opens, passes dest to rns/RequestPath, dials rns/DialLink once resolved fires, and feeds the active link slot back into rrcp/Drain. A ROM-queued send-now job drained from spool/out/ enters the rrcp pipeline as the drained record itself (Watch `record` ──▶ Drain `custodyIn`); the graph observes its effect through the demand comparison, not through a separate trigger edge — under the port-type rules (§1) a payload-less pulse is not a routable fact.
 9. Proposed components: streaming codec, document, text & image verbs — `proposals.md` P1
 
 The `codec/*`, `xml/*`, `data/*`, `doc/*`, `text/*`, and `image/*` verbs (ZIP parsing and Inflate, streaming XML, HTML-to-text, ASCII folding, JPEG/PNG decode, dithered thumbnails) are **proposed, not part of the 100K audited set** — see [proposals.md](proposals.md) P1. A utility graph needing those verbs today records a Deviation (`utility.md` §7.3); the components in §2–§7 above are the whole contract.
@@ -213,7 +211,7 @@ Every component in the audited set ships a declarative [fbp-spec](https://github
 
 Case conventions, normative for suite authors and both runners:
  * Baseline is the classic fbp-spec expression vocabulary as implemented by the released 0.8.0 runner and `@noflo/fbp-spec-runner` (noflo work document #56): `equals` asserts deep equality of the single packet received on the port, and an array-valued input or expectation is one packet whose payload is that array. The platform extensions below (`envelope`, silence, the pair-list input form) are declared additions that collide with nothing in the baseline.
- * Inputs are posted in key order for the object form (latch/config ports before trigger ports, since data on a firing port triggers the component immediately) or as an ordered pair list of two-element arrays when packets must interleave across ports (JSON cannot express duplicate keys; a pair list is not valid classic fbp-spec input, so the forms cannot be confused). Between packets the runner waits for the component to settle, so every packet sees deterministic single-activation semantics. Bang is `null` in both directions; Int is a JSON number.
+ * Inputs are posted in key order for the object form (latch/config ports before trigger ports, since data on a firing port triggers the component immediately) or as an ordered pair list of two-element arrays when packets must interleave across ports (JSON cannot express duplicate keys; a pair list is not valid classic fbp-spec input, so the forms cannot be confused). Between packets the runner waits for the component to settle, so every packet sees deterministic single-activation semantics. Bang is `null` on the input side (trigger packets) and Int is a JSON number; expectations never see `null` — no outport emits a Bang (§1), so expected packets are always typed facts.
  * Expectation expressions per outport: `equals` — the single received packet deep-equals the given value; `[]` — the port receives no data packets during the step; `envelope` — the single received packet is the standard error envelope, asserting the code (and optionally the source) but deliberately not the message wording, which may differ between variants.
  * Deprecated dialect deviations, pending suite rewrite (noflo work document #56): array-valued object-form inputs currently post one packet per element, and array-valued `equals` currently asserts a packet sequence. Both collide with the classic baseline, where an array is one packet; input sequences move to the pair-list form, and multi-packet expectations await a distinctly named operator in the shared runner vocabulary (noflo work document #20, gap 2). The committed vendored runner (`platform/web/noflo/test/fbp-spec.mjs`) still implements the deprecated forms until the suites are rewritten; `subset` is dropped from the vocabulary as unused.
  * Suites exercise only variant-independent behaviour: no bracket/group structure, no packet scopes, no backpressure timing, no runtime-only semantics; each case instantiates a fresh component. Environment-bound components (mailbox/*, rns/*) are additionally covered by runner-specific tests with fixture filesystems, keeping the shared suites filesystem-free.

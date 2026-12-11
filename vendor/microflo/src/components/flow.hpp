@@ -210,25 +210,6 @@ private:
     bool hasLast_ = false;
 };
 
-// flow/ToBang: converts any arriving packet into a Bang pulse
-const PortMeta ToBangPorts[] = {
-    { "in",  WireType::Any,  PortDisposition::Trigger },
-    { "out", WireType::Bang, PortDisposition::Trigger },
-};
-const ComponentMeta ToBangMeta = {
-    "flow/ToBang", "Converts any arriving packet into a Bang pulse",
-    1, 1, ToBangPorts
-};
-class ToBang : public TriggeredComponent<1> {
-public:
-    ToBang() : TriggeredComponent<1>(ToBangMeta) {}
-    virtual void onTrigger(Packet in, MicroFlo::PortId port) {
-        (void)in;
-        (void)port;
-        send(Packet::bang(), outPortIndex("out"));
-    }
-};
-
 // flow/Const: emits the latched value whenever trigger fires
 const PortMeta ConstPorts[] = {
     { "value",   WireType::Any,  PortDisposition::Latch },

@@ -49,7 +49,7 @@ test('storage/ReadKV emits missing for absent keys', async () => {
 	const loader = envLoader({ fs })
 	await runCase(loader('storage/ReadKV'), {
 		inputs: { ns: 'prefs', key: 'absent' },
-		expect: { missing: { equals: null }, value: [], error: [] },
+		expect: { missing: { equals: true }, value: [], error: [] },
 	}, 2000)
 })
 
@@ -63,7 +63,7 @@ test('storage/WriteKV overwrites and DeleteKV removes', async () => {
 	await runCase(write, { inputs: { ns: 'n', key: 'k', value: 'two' }, expect: { written: { equals: 'k' } } }, 2000)
 	await runCase(read, { inputs: { ns: 'n', key: 'k' }, expect: { value: { equals: 'two' } } }, 2000)
 	await runCase(del, { inputs: { ns: 'n', key: 'k' }, expect: { deleted: { equals: 'k' }, error: [] } }, 2000)
-	await runCase(read, { inputs: { ns: 'n', key: 'k' }, expect: { missing: { equals: null } } }, 2000)
+	await runCase(read, { inputs: { ns: 'n', key: 'k' }, expect: { missing: { equals: true } } }, 2000)
 	// deleting an absent key still reports success
 	await runCase(del, { inputs: { ns: 'n', key: 'k' }, expect: { deleted: { equals: 'k' } } }, 2000)
 })

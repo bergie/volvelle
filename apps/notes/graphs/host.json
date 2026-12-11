@@ -72,7 +72,7 @@
     {
       "source": {
         "id": "tick",
-        "port": "pulse"
+        "port": "tick"
       },
       "target": {
         "id": "watch",
@@ -82,7 +82,7 @@
     {
       "source": {
         "id": "tick",
-        "port": "pulse"
+        "port": "tick"
       },
       "target": {
         "id": "once",

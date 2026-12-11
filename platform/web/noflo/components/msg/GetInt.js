@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // msg/GetInt — extracts a signed integer field from a MsgPack map record.
-// Emits `missing` when the key is absent, `error` on a non-map record or a
+// Emits `missing` (true) when the key is absent, `error` on a non-map record or a
 // value of the wrong type.
 // Platform component set, docs/components.md section 3.
 
@@ -18,7 +18,7 @@ export function getComponent() {
 		},
 		outPorts: {
 			value: { datatype: 'int', description: 'Extracted integer' },
-			missing: { datatype: 'bang', description: 'Bang when the key is absent' },
+			missing: { datatype: 'boolean', description: 'True when the key is absent' },
 			error: { datatype: 'array', description: 'Standard error envelope [code, source, message]' },
 		},
 	})
@@ -28,7 +28,7 @@ export function getComponent() {
 		const key = input.getData('key')
 		const coerced = coerceMap(input.getData('record'), 'msg/GetInt')
 		if (!coerced.ok) return output.sendDone({ error: coerced.error })
-		if (!(key in coerced.value)) return output.sendDone({ missing: null })
+		if (!(key in coerced.value)) return output.sendDone({ missing: true })
 		const value = coerced.value[key]
 		if (typeof value !== 'number' || !Number.isInteger(value)) {
 			return output.sendDone({ error: errorEnvelope(ERR_BAD_INPUT, 'msg/GetInt', `field ${key} is not an integer`) })

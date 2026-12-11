@@ -80,7 +80,7 @@ protected:
                 return;
             }
         }
-        send(Packet::bang(), missingPort);
+        send(Packet::makeBool(true), missingPort);
     }
 
     void run(const Packet &keyPacket, const Packet &record, msg_detail::WantKind want)
@@ -161,7 +161,7 @@ protected:
                 return;
             }
         }
-        send(Packet::bang(), missingPort);
+        send(Packet::makeBool(true), missingPort);
     }
 };
 
@@ -170,7 +170,7 @@ const PortMeta GetIntPorts[] = {
     { "key",     WireType::Str,   PortDisposition::Latch },
     { "record",  WireType::Bytes, PortDisposition::Trigger },
     { "value",   WireType::Int,   PortDisposition::Trigger },
-    { "missing", WireType::Bang,  PortDisposition::Trigger },
+    { "missing", WireType::Bool,  PortDisposition::Trigger },
     { "error",   WireType::Bytes, PortDisposition::Trigger },
 };
 const ComponentMeta GetIntMeta = {
@@ -191,7 +191,7 @@ const PortMeta GetStrPorts[] = {
     { "key",     WireType::Str,   PortDisposition::Latch },
     { "record",  WireType::Bytes, PortDisposition::Trigger },
     { "value",   WireType::Str,   PortDisposition::Trigger },
-    { "missing", WireType::Bang,  PortDisposition::Trigger },
+    { "missing", WireType::Bool,  PortDisposition::Trigger },
     { "error",   WireType::Bytes, PortDisposition::Trigger },
 };
 const ComponentMeta GetStrMeta = {
@@ -212,7 +212,7 @@ const PortMeta GetBoolPorts[] = {
     { "key",     WireType::Str,   PortDisposition::Latch },
     { "record",  WireType::Bytes, PortDisposition::Trigger },
     { "value",   WireType::Bool,  PortDisposition::Trigger },
-    { "missing", WireType::Bang,  PortDisposition::Trigger },
+    { "missing", WireType::Bool,  PortDisposition::Trigger },
     { "error",   WireType::Bytes, PortDisposition::Trigger },
 };
 const ComponentMeta GetBoolMeta = {
@@ -233,7 +233,7 @@ const PortMeta GetBytesPorts[] = {
     { "key",     WireType::Str,   PortDisposition::Latch },
     { "record",  WireType::Bytes, PortDisposition::Trigger },
     { "value",   WireType::Bytes, PortDisposition::Trigger },
-    { "missing", WireType::Bang,  PortDisposition::Trigger },
+    { "missing", WireType::Bool,  PortDisposition::Trigger },
     { "error",   WireType::Bytes, PortDisposition::Trigger },
 };
 const ComponentMeta GetBytesMeta = {
