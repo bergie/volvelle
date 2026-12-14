@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 // math/StrEqual — exact string equality check; emits match plus the
-// convenience yes/no routing booleans (yes emits true, no emits false).
+// convenience yes/no routing booleans (each emits true when its branch fires).
 // Platform component set, docs/components.md section 2.
 
 // @ts-check
@@ -17,7 +17,7 @@ export function getComponent() {
 		outPorts: {
 			match: { datatype: 'boolean', description: 'value == expected' },
 			yes: { datatype: 'boolean', description: 'True when equal' },
-			no: { datatype: 'boolean', description: 'False when different' },
+			no: { datatype: 'boolean', description: 'True when different' },
 		},
 	})
 
@@ -29,7 +29,7 @@ export function getComponent() {
 		if (equal) {
 			output.sendDone({ match: true, yes: true })
 		} else {
-			output.sendDone({ match: false, no: false })
+			output.sendDone({ match: false, no: true })
 		}
 	})
 

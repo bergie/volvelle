@@ -43,7 +43,7 @@ All comparisons operate on signed Int (32-bit).
 |---|---|---|---|---|
 | math/Compare | threshold (Int, def 0) | value (Int) | below (Bool), equal (Bool), above (Bool) | Emits value < threshold on below, value == threshold on equal, value > threshold on above. |
 | math/InRange | min (Int), max (Int) | value (Int) | inside (Bool), outside (Bool) | Inclusive bounds check (min <= value && value <= max). |
-| math/StrEqual | expected (Str) | value (Str) | match (Bool), yes (Bool, true), no (Bool, false) | Exact string equality check (useful for routing command names or status labels). |
+| math/StrEqual | expected (Str) | value (Str) | match (Bool), yes (Bool), no (Bool) | Exact string equality check (useful for routing command names or status labels). |
 | math/Add | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a + b (for offsets, counters, pagination). |
 | math/Sub | b (Int, def 0) | a (Int) | out (Int) | Saturating 32-bit a - b. |
 | math/Mul | b (Int, def 1) | a (Int) | out (Int) | Saturating 32-bit a * b. |

@@ -4,14 +4,14 @@
   "component": "math/StrEqual",
   "cases": [
     {
-      "name": "match emits match and yes (true)",
+      "name": "match emits match and yes",
       "inputs": { "expected": "send", "value": "send" },
       "expect": { "match": { "equals": true }, "yes": { "equals": true }, "no": [] }
     },
     {
-      "name": "mismatch emits match and no (false)",
+      "name": "mismatch emits match and no",
       "inputs": { "expected": "send", "value": "recv" },
-      "expect": { "match": { "equals": false }, "no": { "equals": false }, "yes": [] }
+      "expect": { "match": { "equals": false }, "no": { "equals": true }, "yes": [] }
     },
     {
       "name": "compares exactly",
