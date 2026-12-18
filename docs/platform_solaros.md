@@ -147,6 +147,21 @@ SolarOS integrated uxn support in mainline release 4.19.7 (2026-12-15): two fore
 * **HAL deltas Volvelle adds on top** (its layer, unchanged): `KEY_APP_EXIT` as flush + home (full shell) / restart (single-ROM) intercept rather than a ROM halt, pagination keys `#0e`/`#0f` (the plain module leaves them unmapped), softkeys `#f1`–`#f3`, printable-ASCII suppression when button bits fire, the §1.3 host-intercept chords, and the VM #1 strip-pane offset on Mouse routing for the dual viewport.
 * **Coexistence:** both the `uxn` runner and `volvelle` declaring `.rom` openers is no longer hypothetical — the plain runner ships with the association today. SolarOS's opener rule is concrete: the app registry's opener lookup returns the first registered app whose `file_extensions` match (`solar_os_app_registry_find_opener`) — deterministic but install-order-dependent, with no prompt or user override. Whether Volvelle accepts that dependence or proposes an upstream precedence/user-choice policy is a recorded Open item; the flash arithmetic below is unaffected.
 
+## Upstreamable seams (design discipline)
+
+The platform modules are designed so any piece could later be lifted out and contributed to SolarOS on its own merits — the plumb draft (`doc/design/plumb.md` in the solar_os checkout) is the template: standalone design doc with a facilities list, bounds table, testing plan, and degradation vocabulary, readable without the Volvelle corpus (corpus precedence noted, per that draft's own rule). Every SolarOS-facing unit follows the same shape:
+
+* **Grammar as data, never baked in.** The unit's logic takes its payload grammar as file contents crossing its boundary — Volvelle formats (spool messages, RRCP envelopes, Factotum key files) are codec concerns at the edge, never control flow. Extraction means dropping the unit and its tests into SolarOS with no volvelle tree attached.
+* **Pure-header + oracle host-test pattern.** Parsing, resolution, containment, and validation logic lives in pure headers unit-tested on the host against oracle fixtures — the `uxn_workspace.h` pattern SolarOS already merged. No device, no VM, no Varvara concepts in an upstreamable unit (SD40 holds by construction; the units speak only SolarOS service tables: `fs`, `application`, `memory`, `stream`, `inbox`).
+* **License path.** Author-owned units may be contributed under Apache-2.0 at the upstream boundary; the EUPL-1.2 notices stay on the Volvelle integration. Vendored cores inside a unit (RRCP is CC0, monocypher Apache-2.0) carry their own notices and are themselves already upstream-viable.
+* **Per-unit seams.**
+  * **plumb** — designed, upstreamable as-is; phases 1–2 carry zero Volvelle content (SolarOS facilities only), phase 3 is the uxn-module `sys/plumb` synthesis. Lead candidate; see Open items for the communicate-first step.
+  * **rrcp (`volvelle-spool`)** — split the job into custody machinery and codec: the drop-directory drain pattern (single-writer routes, `.seq` counters, staged atomic swaps, power-window cadence, metadata-only inbox publishes, the degradation vocabulary) is the SolarOS-general pattern; the RRCP envelopes are one CC0 payload codec behind it. Designed so a future proposal could offer a generic `spool` job for SolarOS with RRCP as the reference format — protocol-level adoption is upstream's call, and the optional-module route (install-to-get) never requires it.
+  * **factotum** — the upstreamable unit is the keyring-as-filesystem contract, not Volvelle's identity model: the flash-pinned keystore layout, load-or-mint semantics (`factotum-like.md` §4.5), and the VFS serving shape, presentable Plan-9-factotum-style (SolarOS already carries Plan 9 lineage via plumb, and its own Credentials model stays theirs). Scope and whether to propose it at all are user decisions when the time comes.
+  * The same shape covers the smaller candidates — the `.snarf` clipboard bridge (gesture-gated access to SolarOS's existing clipboard service) and the uxn HAL polish — when those are drafted.
+
+Full standalone design docs per unit get drafted when each piece's work approaches; the constraint above binds from the first line of implementation code.
+
 ## Open items
 
 Upstream-facing and hardware decisions — recorded here, decided by the user, never acted on unilaterally:
