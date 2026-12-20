@@ -3,19 +3,19 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementations)
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (`contacts`, `cal`, `tasks`), FBP sidecar graphs (runtime per platform), JSON Schemas
-* **Target Systems:** LilyGO T-Deck Max (ESP32-S3, `320×240` e-ink, pure hardware keyboard — no trackball, HIG), desktop/mobile hosts (PWAs, `platform_*.md`), POSIX host nodes (boat/laptop/phone running the sidecar graphs)
+* **Target Systems:** LilyGO T-Deck Max (ESP32-S3, `320×240` e-ink, pure hardware keyboard with no trackball, HIG), desktop/mobile hosts (PWAs, `platform_*.md`), and POSIX host nodes (boat/laptop/phone running the sidecar graphs)
 
 ## 1. Overview & Design Principles
 
-Volvelle manages the classic PDA triad — Contacts, Calendars, and Tasks — as plain-text, human-inspectable files in directory hierarchies synchronized across nodes via RRCP and governed by Factotum identities and Dacar capability tokens.
+Volvelle manages the classic PDA triad of Contacts, Calendars, and Tasks as plain-text, human-inspectable files in directory hierarchies synchronized across nodes via RRCP and governed by Factotum identities and Dacar capability tokens.
 
 ### Architectural tenets
 
-* **Volvelle canonical formats at rest** (`file_formats.md`): contacts and calendar events are stored natively as Volvelle Recfiles (`.rec`, `file_formats.md` §4.2) — self-describing `Key: Value` records that parse in a single linear pass inside a 64 KB Uxn VM. [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard and [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) iCalendar are the **boundary interchange** formats, projected by host graphs only at external sync boundaries (CardDAV/CardDAV clients, email attachments, Winlink — §3.4, §4.6). Tasks use frontmatter Markdown (`file_formats.md` §4.1), directly editable in `edit.rom` and Obsidian.
+* **Volvelle canonical formats at rest** (`file_formats.md`): contacts and calendar events are stored natively as Volvelle Recfiles (`.rec`, `file_formats.md` §4.2), self-describing `Key: Value` records that parse in a single linear pass inside a 64 KB Uxn VM. [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard and [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) iCalendar are the **boundary interchange** formats, projected by host graphs only at external sync boundaries (CardDAV/CardDAV clients, email attachments, Winlink, §3.4 and §4.6). Tasks use frontmatter Markdown (`file_formats.md` §4.1), directly editable in `edit.rom` and Obsidian.
 * **Directory-as-trust-boundary:** access control and replication scopes operate at the directory level, never via per-line ACLs inside monolithic files. Private records never share a folder with shared records.
 * **One-file-per-entity + derived fast indices:** each contact, calendar event (or recurring series), and active task lives in its own file (`<uid>.rec` for contacts and events, `<id>.md` for tasks) to prevent offline merge collisions over delay-tolerant LoRa/HF links. Host nodes maintain flat `index.tsv` caches inside each folder so constrained Uxn ROMs render list views in a single sequential file read.
-* **Edge normalization & projection:** resource-intensive tasks — VTIMEZONE resolution, complex RRULE expansion, free/busy redaction, Obsidian Tasks extraction, CalDAV/CardDAV HTTP serving — run as deterministic FBP sidecar graphs on capable host nodes (phone, laptop, boat server), keeping the Uxn ROMs small, fast, and deterministic.
-* **Delay-tolerant sync** (`utility.md` §7.6): replication happens on RRCP schedules — right away, tonight's internet hour, or the next HF window — and deliveries are graded, not atomic. All flows stay correct under partial delivery and `.sync-conflict-*` pairs (§7).
+* **Edge normalization & projection:** resource-intensive tasks run as deterministic FBP sidecar graphs on capable host nodes (phone, laptop, boat server), keeping the Uxn ROMs small, fast, and deterministic. These tasks include VTIMEZONE resolution, complex RRULE expansion, free/busy redaction, Obsidian Tasks extraction, and CalDAV/CardDAV HTTP serving.
+* **Delay-tolerant sync** (`utility.md` §7.6): replication happens on RRCP schedules (right away, tonight's internet hour, or the next HF window), and deliveries are graded, not atomic. All flows stay correct under partial delivery and `.sync-conflict-*` pairs (§7).
 
 ## 2. Filesystem Layout & Trust Scopes
 
@@ -26,7 +26,7 @@ contacts/
   personal/                 # Private address book (own fleet only)
     index.tsv               # Host-maintained fast lookup index
     <uid>.rec               # Canonical contact record (file_formats.md §4.2)
-  shared/<group>/           # Shared address book (e.g., boat, crew, family)
+  shared/<group>/           # Shared address book (for example boat, crew, family)
     index.tsv
     <uid>.rec
 
@@ -34,7 +34,7 @@ cal/
   personal/                 # Private events (own fleet only)
     index.tsv
     <uid>.rec               # Canonical event record (file_formats.md §4.2)
-  shared/<group>/           # Shared read/write calendar (e.g., boat, passage)
+  shared/<group>/           # Shared read/write calendar (for example boat, passage)
     index.tsv
     <uid>.rec
   freebusy/                 # Derived, redacted availability (read-only to external peers)
@@ -47,7 +47,7 @@ tasks/
     index.tsv
     <id>.md                 # Materialized Markdown task file
     archive/YYYY-MM.tsv     # Archived completed tasks (> 7 days old)
-  shared/<group>/           # Shared read/write task lists (e.g., boat-refit)
+  shared/<group>/           # Shared read/write task lists (for example boat-refit)
     index.tsv
     <id>.md
     archive/YYYY-MM.tsv
@@ -71,17 +71,17 @@ Each directory corresponds to an independent RRCP folder manifest signed by its 
 
 ### Daily-note convention (`notes/journal/`)
 
-`notes/journal/YYYY-MM-DD.md` — one Markdown file per day under the user tree, created on first note of the day, optional frontmatter, ordinary CommonMark renderable by `read.rom` and external editors (Obsidian vault-compatible, `file_formats.md` §4.1). Status: accepted (P21, partial — the review stroll remains proposed).
+`notes/journal/YYYY-MM-DD.md` holds one Markdown file per day under the user tree, created on the first note of the day, with optional frontmatter, as ordinary CommonMark renderable by `read.rom` and external editors (Obsidian vault-compatible, `file_formats.md` §4.1). Status: accepted (P21, partial, with the review stroll remaining proposed).
 
-* **Capture plumb (normative):** the daily-note shortcut is routing, not a feature — it writes the ordinary plumb (`launcher.md` §2.8) `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, and the ROM-declared `return:` key. A not-yet-existing day file opens as an empty editor buffer and is created on first save; an existing one opens at its append position, ready to continue. The notes ROM's `daily` verb, the pinnable `volvelle://edit/open?path=…` deep link, and the reader's `d` key (`reader.md` §5.4) all produce this identical plumb — the verb is simply the canonical path.
-* **Date source:** `<today>` comes from the Varvara `Datetime` device (`0xb0`, host-local year/month/day), the same date the launcher status strip shows; the convention itself introduces no clock or network dependency.
-* **Scope guard:** no capture mode, no template system, no dates inferred from content — a note participates in the convention only by its filename. The stroll over past days stays with P21's proposed review view.
+* **Capture plumb (normative):** the daily-note shortcut is routing, not a feature. It writes the ordinary plumb (`launcher.md` §2.8) `to: edit` with `path: notes/journal/<today>.md`, `cursor: end`, and the ROM-declared `return:` key. A not-yet-existing day file opens as an empty editor buffer and is created on first save, and an existing one opens at its append position, ready to continue. The notes ROM's `daily` verb, the pinnable `volvelle://edit/open?path=…` deep link, and the reader's `d` key (`reader.md` §5.4) all produce this identical plumb. The verb is simply the canonical path.
+* **Date source:** `<today>` comes from the Varvara `Datetime` device (`0xb0`, host-local year/month/day), the same date the launcher status strip shows. The convention itself introduces no clock or network dependency.
+* **Scope guard:** no capture mode, no template system, and no dates inferred from content. A note participates in the convention only by its filename. The stroll over past days stays with P21's proposed review view.
 
 ## 3. Contacts Specification (`contacts/<scope>/`)
 
 ### 3.1 Canonical recfile format (`<uid>.rec`)
 
-Files are Volvelle Recfiles (`file_formats.md` §4.2): UTF-8 without BOM, Unix `LF` endings only, one field per line, no line folding, records separated by blank lines — one contact record per file. Values extend to end of line, so commas, colons, and `@` need no escaping.
+Files are Volvelle Recfiles (`file_formats.md` §4.2): UTF-8 without BOM, Unix `LF` endings only, one field per line, no line folding, and records separated by blank lines, with one contact record per file. Values extend to end of line, so commas, colons, and `@` need no escaping.
 
 Volvelle's routing fields unify classical telephony/email with mesh and off-grid transports (`comms.md` §2):
 
@@ -111,10 +111,10 @@ Rev: 2026-12-01T08:00:00Z
 * **Required:** `Type: contact`, `Uid`, `Fn`.
 * **Identity & routing:**
   * `RnsIdentity:<32-hex>`: primary Reticulum destination/identity hash (used for Factotum/Dacar resolution, RRCP peer lookup, and free/busy ACLs).
-  * `Route:<proto> <address> [<label>]` (repeatable): multi-protocol messaging and contact handles — `lxmf <hash>`, `meshtastic !id`, `matrix @user:server`, `xmpp user@domain`, `ap @user@instance`, `irc nick@server`, `sms <number>`, `email <addr>`, `tel <number>`, `winlink <callsign>`. File order is preference order (the first `Route` is the first choice); the optional trailing `label` names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling, which the comms routing projection reads (`comms.md` §2.1–§2.2). Winlink rides its own `winlink` proto — distinct from `Email` — so `mail.rom` routes it via Vara HF / Winlink telnet only (`comms.md` §3).
-  * `Alert:vip|trigger|mute` (default `trigger`): per-contact attention policy, consumed by the comms stack and the notifications urgency normalization (`comms.md` §2.1, `notifications.md` §4–§5).
+  * `Route:<proto> <address> [<label>]` (repeatable): multi-protocol messaging and contact handles (`lxmf <hash>`, `meshtastic !id`, `matrix @user:server`, `xmpp user@domain`, `ap @user@instance`, `irc nick@server`, `sms <number>`, `email <addr>`, `tel <number>`, `winlink <callsign>`). File order is preference order (the first `Route` is the first choice). The optional trailing `label` names the endpoint (`handheld`, `boat-node`, `nz-sim`, `fediverse`) for display and manual route cycling, which the comms routing projection reads (`comms.md` §2.1-§2.2). Winlink rides its own `winlink` proto, distinct from `Email`, so `mail.rom` routes it via Vara HF / Winlink telnet only (`comms.md` §3).
+  * `Alert:vip|trigger|mute` (default `trigger`): per-contact attention policy, consumed by the comms stack and the notifications urgency normalization (`comms.md` §2.1, `notifications.md` §4-§5).
 * **Standard PIM fields:** `N`, `Nickname`, `Org`, `Title`, `Tel`, `Email`, `Adr`, `Tz`, `Geo`, `Bday`, `Categories`, `Note`, `Rev` (ISO-8601 UTC timestamp, `file_formats.md` §4.3).
-* **Unknown fields:** preserved verbatim when edited by external tools; projected to `X-` vCard properties at the boundary (§3.4) and ignored by `contacts.rom`.
+* **Unknown fields:** preserved verbatim when edited by external tools. They project to `X-` vCard properties at the boundary (§3.4) and are ignored by `contacts.rom`.
 
 ### 3.3 Derived index (`contacts/<scope>/index.tsv`)
 
@@ -127,7 +127,7 @@ uid	fn	primary_handle	rns_hash	categories
 
 ### 3.4 Boundary projection: vCard 4.0
 
-vCard is not a storage format (`file_formats.md` §4.2): projection graphs emit and accept [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard 4.0 only at external sync boundaries — CardDAV PUT/GET (§6), received `.vcf` attachments (§8.3), and import/export with external address books:
+vCard is not a storage format (`file_formats.md` §4.2). Projection graphs emit and accept [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350) vCard 4.0 only at external sync boundaries: CardDAV PUT/GET (§6), received `.vcf` attachments (§8.3), and import/export with external address books:
 
 ```text
 BEGIN:VCARD
@@ -150,17 +150,17 @@ REV:20261201T080000Z
 END:VCARD
 ```
 
-Field mapping: `Route` ↔ `IMPP`/`TEL`/`EMAIL`/`X-WINLINK` (route order becomes `PREF`, the label becomes `X-LABEL`), `RnsIdentity` ↔ `X-RNS-IDENTITY`, `Alert` ↔ `X-VOLVELLE-ALERT`, `Rev` ↔ `REV` (basic-format timestamp), unknown rec fields ↔ `X-` properties. Folding, escaping, and line unfolding never appear on disk — the projection graphs own them.
+Field mapping: `Route` maps to `IMPP`/`TEL`/`EMAIL`/`X-WINLINK` (route order becomes `PREF`, and the label becomes `X-LABEL`), `RnsIdentity` to `X-RNS-IDENTITY`, `Alert` to `X-VOLVELLE-ALERT`, `Rev` to `REV` (basic-format timestamp), and unknown rec fields to `X-` properties. Folding, escaping, and line unfolding never appear on disk. The projection graphs own them.
 
 ## 4. Calendars Specification (`cal/<scope>/`)
 
 ### 4.1 Canonical event record (`<uid>.rec`)
 
-Each file in `cal/personal/` and `cal/shared/<group>/` is one Volvelle Recfile event record (`file_formats.md` §4.2) — one VEVENT-equivalent per file, which may define a recurring series via `Rrule`.
+Each file in `cal/personal/` and `cal/shared/<group>/` is one Volvelle Recfile event record (`file_formats.md` §4.2), one VEVENT-equivalent per file, which may define a recurring series via `Rrule`.
 
 To allow deterministic parsing on a 64 KB Uxn VM without an embedded Olson timezone database:
 
-* Timestamps are normalized to UTC extended ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`, `file_formats.md` §4.3); a date-only value (`YYYY-MM-DD`) marks a floating all-day event.
+* Timestamps are normalized to UTC extended ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`, `file_formats.md` §4.3), and a date-only value (`YYYY-MM-DD`) marks a floating all-day event.
 * No embedded timezone definitions: the original Olson zone name is preserved in `Tzid` for UI display on host devices.
 * Explicit `Dtend` (or an ISO-8601 `Duration`): all timed events include an explicit UTC end.
 
@@ -193,7 +193,7 @@ LastModified: 2026-12-01T09:00:00Z
 * `BYDAY=MO,TU,WE,TH,FR,SA,SU` (for `FREQ=WEEKLY`)
 * `Exdate: <YYYY-MM-DDTHH:MM:SSZ>[,...]` (comma-separated exception timestamps)
 
-If an external calendar invite arrives with complex rules (e.g. `BYSETPOS=-1`, `BYYEARDAY`, `FREQ=SECONDLY`), the host intake graph expands occurrences within a 2-year rolling window into explicit `Rdate` entries (or individual linked event records carrying `RecurrenceId`) so `cal.rom` renders them accurately without complex rule logic.
+If an external calendar invite arrives with complex rules (for example `BYSETPOS=-1`, `BYYEARDAY`, `FREQ=SECONDLY`), the host intake graph expands occurrences within a 2-year rolling window into explicit `Rdate` entries (or individual linked event records carrying `RecurrenceId`), so `cal.rom` renders them accurately without complex rule logic.
 
 ### 4.3 Derived index (`cal/<scope>/index.tsv`)
 
@@ -208,9 +208,9 @@ uid	dtstart_utc	dtend_utc	transp	status	rrule	summary
 
 A host-side projection graph watches `cal/personal/` and any configured `cal/shared/<group>/` folders and emits a single compact, sanitized `cal/freebusy/freebusy.ics` whenever a source event changes. `freebusy.ics` is a published boundary artifact, not canonical storage (`file_formats.md` §4.2): iCalendar is the interchange shape external peers expect, and the projection graph is its only writer.
 
-* **Filter:** include only events where `Status` is `confirmed` (or unset) and `Transp` is `opaque` (or unset); exclude `Transp: transparent` and `Status: cancelled`.
+* **Filter:** include only events where `Status` is `confirmed` (or unset) and `Transp` is `opaque` (or unset). Exclude `Transp: transparent` and `Status: cancelled`.
 * **Horizon expansion:** expand all matching single and recurring (RRULE/RDATE minus EXDATE) events over the rolling window `[now − 24h, now + 90d]` in UTC.
-* **Interval coalescing:** sort all `[start, end)` intervals by start and merge overlapping or immediately adjacent intervals — merging adjacent intervals prevents observers from inferring the number or duration of individual meetings.
+* **Interval coalescing:** sort all `[start, end)` intervals by start and merge overlapping or immediately adjacent intervals. Merging adjacent intervals prevents observers from inferring the number or duration of individual meetings.
 * **Redaction & serialization:** emit a single VCALENDAR containing a VFREEBUSY component (RFC 5545 §3.6.4) with zero titles, locations, descriptions, or attendee lists:
 
 ```text
@@ -229,19 +229,19 @@ END:VFREEBUSY
 END:VCALENDAR
 ```
 
-Because `freebusy.ics` is typically under 2 KB, it replicates effortlessly over low-bandwidth LoRa/Reticulum links to external peers holding a Dacar read token on `cal/freebusy/` — subject to the usual spool delivery semantics (immediate to days later, `utility.md` §7.6).
+Because `freebusy.ics` is typically under 2 KB, it replicates effortlessly over low-bandwidth LoRa/Reticulum links to external peers holding a Dacar read token on `cal/freebusy/`, subject to the usual spool delivery semantics (immediate to days later, `utility.md` §7.6).
 
 ### 4.5 External scheduling & [iTIP](https://www.rfc-editor.org/rfc/rfc5546) intake (`cal/inbox/`)
 
 * **Inbound:** when an `.ics` attachment arrives via IMAP, Winlink (`comms.md` §3), or an RRCP/LXMF message with `METHOD:REQUEST`, the host intake graph normalizes timestamps to UTC, strips VTIMEZONE, and writes `cal/inbox/<uid>.ics`.
 * **Triage in `cal.rom`:** `cal.rom` badges pending items in `cal/inbox/`. Pressing Accept, Tentative, or Decline:
   * Records the user's `partstat` (`accepted|tentative|declined`) on the corresponding `Attendee` field (§4.1).
-  * Converts the invite into a canonical `<uid>.rec` (UTC-normalized, VTIMEZONE stripped) and writes it into `cal/personal/` (or the chosen `cal/shared/<group>/`) if accepted/tentative; deletes it if declined.
-  * Queues an outbound `cal/itip` spool job (`spool/out/cal/itip/<seq>.msg`) carrying the iCalendar `METHOD:REPLY` response (the boundary format, §4.6), addressed per the organizer URI (`urn:rns:…` → LXMF over the mesh, `mailto:…` → the originating email/Winlink account). Delivery follows the standard spool semantics — it reaches the organizer whenever a link and schedule allow (`utility.md` §7.6).
+  * Converts the invite into a canonical `<uid>.rec` (UTC-normalized, VTIMEZONE stripped) and writes it into `cal/personal/` (or the chosen `cal/shared/<group>/`) if accepted/tentative, or deletes it if declined.
+  * Queues an outbound `cal/itip` spool job (`spool/out/cal/itip/<seq>.msg`) carrying the iCalendar `METHOD:REPLY` response (the boundary format, §4.6), addressed per the organizer URI (`urn:rns:…` goes over LXMF on the mesh, and `mailto:…` goes to the originating email/Winlink account). Delivery follows the standard spool semantics: it reaches the organizer whenever a link and schedule allow (`utility.md` §7.6).
 
 ### 4.6 Boundary projection: iCalendar
 
-As with contacts (§3.4), iCalendar is not a storage format (`file_formats.md` §4.2): projection graphs emit and accept [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) VCALENDAR/VEVENT only at external sync boundaries — CalDAV (§6), iTIP invites and replies (§4.5), and import/export with external calendars. Outbound projection renders the §4.1 record fields back to iCalendar (`Dtstart` → `DTSTART`, `Rrule` → `RRULE`, `Attendee` → `ATTENDEE;CN=…;PARTSTAT=…`, …); inbound projection applies the §4.1 normalizers. `cal/freebusy/freebusy.ics` (§4.4) is the one iCalendar file served as-is, because it exists only for external consumption.
+As with contacts (§3.4), iCalendar is not a storage format (`file_formats.md` §4.2). Projection graphs emit and accept [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) VCALENDAR/VEVENT only at external sync boundaries: CalDAV (§6), iTIP invites and replies (§4.5), and import/export with external calendars. Outbound projection renders the §4.1 record fields back to iCalendar (`Dtstart` to `DTSTART`, `Rrule` to `RRULE`, `Attendee` to `ATTENDEE;CN=…;PARTSTAT=…`, and so on), and inbound projection applies the §4.1 normalizers. `cal/freebusy/freebusy.ics` (§4.4) is the one iCalendar file served as-is, because it exists only for external consumption.
 
 ## 5. Tasks Specification (`tasks/<scope>/`)
 
@@ -289,9 +289,9 @@ On host nodes that hold the user's `notes/` tree, two event-driven FBP pipelines
 
 **Scope precedence (notes → `tasks/<scope>/`)**
 
-* Explicit scope tag on the task line matching `.pim/scopes.conf` (e.g. `#boat-refit` → `tasks/boat-refit/`).
+* Explicit scope tag on the task line matching `.pim/scopes.conf` (for example `#boat-refit` into `tasks/boat-refit/`).
 * `task_scope: <scope>` in the containing note's frontmatter.
-* Path prefix rule in `.pim/scopes.conf` (e.g. `notes/boat-refit/**` → `tasks/boat-refit/`).
+* Path prefix rule in `.pim/scopes.conf` (for example `notes/boat-refit/**` into `tasks/boat-refit/`).
 * Ignore lines tagged `#no-sync` or inside fenced code blocks.
 * Default fallback: `tasks/personal/`.
 
@@ -313,15 +313,15 @@ On host nodes that hold the user's `notes/` tree, two event-driven FBP pipelines
 
 **Pipeline B: reverse sync (`tasks/` → `notes/`)**
 
-* **Trigger:** RRCP commit or local write to `tasks/<scope>/<id>.md` (e.g. toggled in `tasks.rom` on the T-Deck Max, edited by a shared peer, or updated via CalDAV).
+* **Trigger:** RRCP commit or local write to `tasks/<scope>/<id>.md` (toggled in `tasks.rom` on the T-Deck Max, edited by a shared peer, or updated via CalDAV).
 * **Lookup:** check `.pim/backlinks.tsv` for `<id>`:
-  * **Case 1 — backlink exists (Obsidian-originated task):**
+  * **Case 1, backlink exists (Obsidian-originated task):**
     * Acquire the transient 2-second echo-suppression guard on `note_relpath`.
     * Locate the target line (checking `line_num` first, scanning ±20 lines by title/hash if lines shifted).
     * Patch the checkbox (`[ ]` ↔ `[x]` / `[-]`), append/remove `✅ YYYY-MM-DD`, and update title or `📅 YYYY-MM-DD` if changed.
     * **Recurrence:** if status transitioned `open → done` and `recurrence` is non-empty, compute the next due date and insert a new open `- [ ] <title> 🔁 <recurrence> 📅 <next_due>` line immediately above the completed line in the note (which Pipeline A then projects as a new `<id>.md`).
-  * **Case 2 — no backlink (peer- or `tasks.rom`-created task):**
-    * Format `- [ ] <title> 📅 <due> #<scope>` and append it to the scope's designated inbox note (configured in `.pim/scopes.conf`, e.g. `notes/boat-refit/inbox.md` or `notes/inbox.md`), then record the new entry in `backlinks.tsv`.
+  * **Case 2, no backlink (peer- or `tasks.rom`-created task):**
+    * Format `- [ ] <title> 📅 <due> #<scope>` and append it to the scope's designated inbox note (configured in `.pim/scopes.conf`, for example `notes/boat-refit/inbox.md` or `notes/inbox.md`), then record the new entry in `backlinks.tsv`.
 
 ### 5.4 Archival hygiene
 
@@ -332,7 +332,7 @@ Once per day, a host janitor scans `tasks/<scope>/` for files with `status: done
 
 ## 6. [CalDAV](https://www.rfc-editor.org/rfc/rfc4791) & [CardDAV](https://www.rfc-editor.org/rfc/rfc6352) Bridge (`volvelle-dav`)
 
-Any POSIX host node (e.g. boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/phone) can run `volvelle-dav`, a stateless WebDAV/CalDAV/CardDAV HTTP adapter backed directly by `contacts/`, `cal/`, and `tasks/`.
+Any POSIX host node (for example a boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/phone) can run `volvelle-dav`, a stateless WebDAV/CalDAV/CardDAV HTTP adapter backed directly by `contacts/`, `cal/`, and `tasks/`.
 
 ### 6.1 Collection mapping
 
@@ -351,48 +351,48 @@ Any POSIX host node (e.g. boat Raspberry Pi on LAN, or `127.0.0.1` on a laptop/p
 * **Resource ETag:** SHA-256 hex digest of the underlying file (matching the RRCP manifest entry digest).
 * **Collection getctag / sync-token ([RFC 6578](https://www.rfc-editor.org/rfc/rfc6578)):** derived directly from the RRCP directory version vector / manifest hash (`urn:rrcp:vv:<base64url>`). REPORT sync-collection compares the client's previous manifest snapshot against the current directory manifest to return exact `200 OK` (added/modified) and `404 Not Found` (deleted) hrefs without maintaining an external SQL database.
 * **Translation rules:**
-  * **Contacts & calendars:** translated on the fly between `.rec` and the boundary formats — vCard 4.0 (§3.4) and iCalendar (§4.6), per `file_formats.md` §4.2; inbound PUT runs the §4.1 UTC/VTIMEZONE normalizer before writing the record.
+  * **Contacts & calendars:** translated on the fly between `.rec` and the boundary formats (vCard 4.0 (§3.4) and iCalendar (§4.6), per `file_formats.md` §4.2). Inbound PUT runs the §4.1 UTC/VTIMEZONE normalizer before writing the record.
   * **Tasks:** translated on-the-fly between `<id>.md` frontmatter and RFC 5545 VTODO (`UID`, `SUMMARY`, `STATUS:NEEDS-ACTION|COMPLETED|CANCELLED`, `DUE;VALUE=DATE`, `PRIORITY:1|3|5|9`, `RRULE`, `DESCRIPTION`).
 
 ## 7. Offline Conflict Resolution & RRCP Integration
 
-When two disconnected nodes mutate the same file concurrently, RRCP materializes the Syncthing-compatible conflict name `<stem>.sync-conflict-<YYYYMMDD>-<HHMMSS>-<node><ext>` (RRCP `SPEC.md` §6.2) alongside `<stem>.<ext>`. Host nodes resolve conflicts automatically on RRCP commit — without user prompts — whenever deterministic rules apply:
+When two disconnected nodes mutate the same file concurrently, RRCP materializes the Syncthing-compatible conflict name `<stem>.sync-conflict-<YYYYMMDD>-<HHMMSS>-<node><ext>` (RRCP `SPEC.md` §6.2) alongside `<stem>.<ext>`. Host nodes resolve conflicts automatically on RRCP commit, without user prompts, whenever deterministic rules apply:
 
-* **Contacts (`<uid>.rec`):** field-level union merge. Multi-valued fields (`Route`, `Email`, `Tel`, `Categories`) are unioned by value; single-valued fields (`Fn`, `N`, `Org`, `Note`) take the version with the newer `Rev` timestamp.
+* **Contacts (`<uid>.rec`):** field-level union merge. Multi-valued fields (`Route`, `Email`, `Tel`, `Categories`) are unioned by value, and single-valued fields (`Fn`, `N`, `Org`, `Note`) take the version with the newer `Rev` timestamp.
 * **Calendars (`<uid>.rec`):** higher `LastModified` (or `Dtstamp`) wins for `Dtstart`, `Dtend`, `Summary`, `Location`, and `Status`, while `Attendee` partstat updates merge per attendee URI so two invitees replying offline never overwrite each other's RSVP.
-* **Tasks (`<id>.md`):** completion is monotonic (`done > cancelled > open` unless explicitly reopened with a newer `updated` timestamp); title, due, and priority take the newer `updated` timestamp.
+* **Tasks (`<id>.md`):** completion is monotonic (`done > cancelled > open` unless explicitly reopened with a newer `updated` timestamp). Title, due, and priority take the newer `updated` timestamp.
 * **Index rebuild:** after any conflict resolution or RRCP directory commit, the host node atomically regenerates `index.tsv` (folding in any ROM overlay, §8.4) and re-triggers the `cal/freebusy/freebusy.ics` projection if a source calendar changed.
 
 ## 8. Uxn ROM Contracts (`contacts.rom`, `cal.rom`, `tasks.rom`)
 
-All three ROMs target the Volvelle Varvara profile (`app.md`): `320×240` e-ink with the HIG §3 palette, pure hardware keyboard, no trackball, standard devices only, working-directory file access, and the §7.5 capability ladder (standalone: full local browsing and editing; sidecar features — free/busy projection, Obsidian sync, DAV — appear when a host graph runs).
+All three ROMs target the Volvelle Varvara profile (`app.md`): `320×240` e-ink with the HIG §3 palette, pure hardware keyboard, no trackball, standard devices only, working-directory file access, and the §7.5 capability ladder. Standalone means full local browsing and editing, and sidecar features (free/busy projection, Obsidian sync, DAV) appear when a host graph runs.
 
 ### 8.1 Shared parser library (`lib/dirtext.tal`)
 
 A shared Uxntal module (< 1 KB assembled) provides streaming, zero-heap parsing over Varvara's File device:
 
 * **Record reader:** streams `Key: Value` lines per the recfile grammar (`file_formats.md` §4.2), skipping `#` comments and `%rec:` descriptors and splitting records on blank lines into caller-provided fixed buffers.
-* **Field tokenizer:** splits a line into field-name and value slices on the first `: ` — no heap, no lookahead, bounded line length.
+* **Field tokenizer:** splits a line into field-name and value slices on the first `: `, with no heap, no lookahead, and bounded line length.
 * Line unfolding and vCard/iCalendar escaping never occur in ROM: they are boundary concerns owned by host projection graphs (§3.4, §4.6).
 
 ### 8.2 ROM responsibilities & flash/RAM budgets
 
 | ROM | Primary view | Files read | Local write actions |
 |---|---|---|---|
-| `contacts.rom` | Incremental search list (`index.tsv`) + detail card (`<uid>.rec`) | `contacts/*/index.tsv`, `contacts/*/<uid>.rec` | Create/edit `<uid>.rec` (updates `Rev`); plumb handle to a comms ROM |
-| `cal.rom` | Month grid + day agenda + event detail + `cal/inbox/` badge | `cal/*/index.tsv`, `cal/*/<uid>.rec`, `cal/inbox/*.ics` | Create/edit `<uid>.rec` (UTC); RSVP to `cal/inbox/<uid>.ics` (§4.5); write overlay rows (§8.4) |
+| `contacts.rom` | Incremental search list (`index.tsv`) + detail card (`<uid>.rec`) | `contacts/*/index.tsv`, `contacts/*/<uid>.rec` | Create/edit `<uid>.rec` (updates `Rev`), plumb handle to a comms ROM |
+| `cal.rom` | Month grid + day agenda + event detail + `cal/inbox/` badge | `cal/*/index.tsv`, `cal/*/<uid>.rec`, `cal/inbox/*.ics` | Create/edit `<uid>.rec` (UTC), RSVP to `cal/inbox/<uid>.ics` (§4.5), write overlay rows (§8.4) |
 | `tasks.rom` | Scope tabs + filtered open/done list (`index.tsv`) + detail view | `tasks/*/index.tsv`, `tasks/*/<id>.md` | Toggle `status: open/done`, quick-add new `<id>.md` (updates `updated` & `updated_by`) |
 
 ### 8.3 Inter-ROM deep links (`sys/plumb`, `open`, argv)
 
-PIM ROMs integrate with the rest of Volvelle via the platform deep-link contract (`app.md` §7.6, `launcher.md` §2.8) — `sys/plumb` messages, host-written `open` files, or argv:
+PIM ROMs integrate with the rest of Volvelle via the platform deep-link contract (`app.md` §7.6, `launcher.md` §2.8): `sys/plumb` messages, host-written `open` files, or argv:
 
 * **Contact → comms:** selecting an IMPP, EMAIL, X-WINLINK, or TEL row in `contacts.rom` plumbs `to: chat` (or `to: mail` for EMAIL/X-WINLINK per `comms.md` §6.1) with the handle as body, to compose immediately.
-* **Event / task → editor:** pressing `E` on an event or task plumbs `to: edit` with `path: <file>` and `return: <pim-slug>` — the editor returns to the PIM list via its exit plumb.
+* **Event / task → editor:** pressing `E` on an event or task plumbs `to: edit` with `path: <file>` and `return: <pim-slug>`. The editor returns to the PIM list via its exit plumb.
 * **Comms / reader → PIM:** a received `.vcf` or `.ics` attachment is normalized by the host intake graph into a contact or inbox record (§3.4, §4.5), then plumbs `to: contacts` (or `to: cal`) with the record path for immediate import or RSVP. Equivalently from a console: `uxnemu cal.rom cal/inbox/20261215-haulout.ics`.
-* **Reminders:** due/scheduled timestamps are producer material for the platform notification contract (`notifications.md` §2) — the sidecar graph writes `notify/` entries as dates approach.
+* **Reminders:** due/scheduled timestamps are producer material for the platform notification contract (`notifications.md` §2). The sidecar graph writes `notify/` entries as dates approach.
 
 ### 8.4 E-ink & navigation discipline
 
-* **Partial refresh:** list cursor movement and task checkbox toggles use fast partial e-ink updates; a full waveform clear occurs only on view transitions (e.g. Month Grid ↔ Agenda) or at the host's partial-refresh limit (HIG §2.2, default `32` per `launcher.md` §1.2 — platform detail). Views follow the pagination grammar (`app.md` §4.4): `Space`/`b`/`PageUp`/`PageDown` page the agenda and task lists; the month grid is a fixed-grid page.
+* **Partial refresh:** list cursor movement and task checkbox toggles use fast partial e-ink updates. A full waveform clear occurs only on view transitions (for example Month Grid ↔ Agenda) or at the host's partial-refresh limit (HIG §2.2, default `32` per `launcher.md` §1.2, platform detail). Views follow the pagination grammar (`app.md` §4.4): `Space`/`b`/`PageUp`/`PageDown` page the agenda and task lists, and the month grid is a fixed-grid page.
 * **Stale index overlay (single-writer compliant):** if a ROM modifies or creates a `.rec`/`.md` locally before a host node regenerates `index.tsv`, the ROM **must not write `index.tsv`** (it is host-materialized, `utility.md` §7.6 rule 2). Instead it appends/patches the row in its own overlay file `<scope>/index.local.tsv` (ROM-owned) and merges overlay + index at render time, so the UI reflects the change immediately without a directory scan. The host folds the overlay into its next atomic rebuild and removes the file.
