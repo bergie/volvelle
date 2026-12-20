@@ -1,46 +1,43 @@
 Volvelle
 ========
 
-Volvelle is a planned personal application platform. It aims to bring [Uxn](https://100r.co/site/uxn.html), [MicroFlo](https://github.com/microflo/microflo), and [Reticulum](https://reticulum.network) together to produce a sort of a "uxn smartphone" with the [LILYGO T-Deck Max](https://lilygo.cc/products/t-deck-max).
+Volvelle is a planned personal application platform. It brings [Uxn](https://100r.co/site/uxn.html), [MicroFlo](https://github.com/microflo/microflo), and [Reticulum](https://reticulum.network) together. The goal is a "Uxn smartphone" with the [LILYGO T-Deck Max](https://lilygo.cc/products/t-deck-max).
 
 ![Volvelle logo](volvelle.svg)
 
 ## Permacomputing principles
 
-Volvelle is a [permacomputing](https://permacomputing.net/) project, in the spirit of Ville-Matias Heikkilä's [Permacomputing](https://viznut.fi/texts-en/permacomputing.html) essay: the goal is a personal computing platform where applications and utilities are written once and keep working — the design horizon is decades of use, not release cycles.
+Volvelle is a [permacomputing](https://permacomputing.net/) project. It follows the spirit of Ville-Matias Heikkilä's [Permacomputing](https://viznut.fi/texts-en/permacomputing.html) essay. The goal is a personal computing platform where applications and utilities are written once and keep working. The design horizon is decades of use, not release cycles.
 
-* **Portable software.** Applications are [Uxn](https://100r.co/site/uxn.html) ROMs for the [Varvara](https://wiki.xxiivv.com/site/varvara.html) computer: a small virtual machine, defined by a short specification, with ports to many architectures — microcontrollers, e-ink handhelds, desktops, browsers. A ROM is a few kilobytes of plain data and runs wherever a Varvara VM exists, with no build step. A static, unambiguously defined compatibility platform is permacomputing's answer to platform rot: Varvara is frozen, and the Volvelle layer above it stays at a hot Kelvin degree until battle-tested ([utility.md](docs/utility.md)).
-* **Distribution without gatekeepers.** Apps run on-device, on the desktop, and as installable [progressive web apps](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps); the PWA route needs no store approval. Apps are ordinary files, however they arrived: there is no store, no mandatory signing, and no sideloading concept ([HIG §1](docs/hig.md)). Authorship can be verified when wanted: an [rngit release signature](https://reticulum.network/manual/git.html#verified-releases) attaches an author-signed manifest to a release, and the host's [Factotum provenance](docs/factotum-like.md) model uses that as input for trust decisions, never as a requirement to run software. The PWA depends on browser infrastructure outside this project's control; the durable form is a native Varvara VM, and the ROM is plain data in both cases.
-* **Plain-text data.** User data is plain text in established formats (Markdown, Maildir, TSV, vCard, iCalendar), readable without the original software — greppable, diffable, and independent of any vendor. If an application disappears, its files remain usable in other tools; the [utility specification](docs/utility.md) requires this.
-* **Any network, including none.** [Reticulum](https://reticulum.network) carries end-to-end encrypted traffic over whatever transports are available — LAN, Wi-Fi, cellular, LoRa, satellite uplinks, and sneakernet: a USB stick carried by hand is a supported [RRCP](https://github.com/bergie/rrcp) bearer. The spool treats delivery as custody hand-off rather than a live connection, and applications are written to remain correct when delivery takes seconds, days, or never happens. The network layer follows the [Zen of Reticulum](https://reticulum.network/manual/zen.html): no center, portable cryptographic identities, store-and-forward as the primary mode.
-* **Energy-sensitive.** The primary target has a small battery and a bistable e-ink panel. The display holds its image at zero power draw, VMs execute only on events, radios run on duty cycles, and bulk work is scheduled for when power is surplus and deferred when it is scarce ([power.rom](docs/system-apps.md)).
-* **Flow-based host logic.** Host-side logic is [flow-based programming](https://en.wikipedia.org/wiki/Flow-based_programming): graphs of components, stored as inspectable data rather than compiled artifacts. [FBP](http://www.jpaulmorrison.com/fbp/) dates to the early 1970s, and flow-based systems have run in production for decades. It is the least frozen part of the stack.
-* **Observable states.** Queue depth and age, custody trails, link state, and battery state are rendered in the interface. Absent capabilities and deferred payloads appear as visible states with reasons (`[ QUEUED: NO SPOOLER ]`, `[ DEFERRED ]`, tombstones), not silence.
+* **Portable software.** Applications are [Uxn](https://100r.co/site/uxn.html) ROMs for the [Varvara](https://wiki.xxiivv.com/site/varvara.html) computer. Varvara is a small virtual machine, defined by a short specification. Ports exist for many architectures: microcontrollers, e-ink handhelds, desktops, and browsers. A ROM is a few kilobytes of plain data and runs wherever a Varvara VM exists, with no build step. A static, unambiguously defined compatibility platform is permacomputing's answer to platform rot. Varvara is frozen, and the Volvelle layer above it stays at a hot Kelvin degree until tested in use ([utility.md](docs/utility.md)).
+* **Distribution without gatekeepers.** Apps run on-device, on the desktop, and as installable [progressive web apps](https://developer.mozilla.org/en-US/docs/Web/Progressive_Web_Apps) (PWA). The PWA route needs no store approval. Apps are ordinary files, however they arrived. There is no store, no mandatory signing, and no sideloading concept ([HIG §1](docs/hig.md)). Authorship can be verified when wanted. An [rngit release signature](https://reticulum.network/manual/git.html#verified-releases) attaches an author-signed manifest to a release. The host's [Factotum provenance](docs/factotum-like.md) model uses that signature as input for trust decisions, never as a requirement to run software. The PWA depends on browser infrastructure outside this project's control. The durable form is a native Varvara VM, and the ROM is plain data in both cases.
+* **Plain-text data.** User data is plain text in established formats: Markdown, Maildir, TSV, vCard, and iCalendar. The text stays readable without the original software. You can search it with grep and compare versions with diff, independent of any vendor. If an application disappears, its files remain usable in other tools. The [utility specification](docs/utility.md) requires this.
+* **Any network, including none.** [Reticulum](https://reticulum.network) carries end-to-end encrypted traffic over whatever transports are available: LAN, Wi-Fi, cellular, LoRa, satellite uplinks, and sneakernet. A USB stick carried by hand is a supported [RRCP](https://github.com/bergie/rrcp) bearer. The spool treats delivery as custody hand-off, not as a live connection. Applications stay correct when delivery takes seconds, days, or never happens. The network layer follows the [Zen of Reticulum](https://reticulum.network/manual/zen.html): no center, portable cryptographic identities, and store-and-forward as the primary mode.
+* **Energy-sensitive.** The primary target has a small battery and a bistable e-ink panel. The display holds its image at zero power draw. VMs execute only on events. Radios run on duty cycles. The host schedules bulk work for times of power surplus and defers it when power is scarce ([power.rom](docs/system-apps.md)).
+* **Flow-based host logic.** The host implements its logic as [flow-based programming](https://en.wikipedia.org/wiki/Flow-based_programming) (FBP). Graphs of components are stored as inspectable data, not as compiled artifacts. [FBP](http://www.jpaulmorrison.com/fbp/) dates to the early 1970s. Flow-based systems have run in production for decades. The host graph is the least frozen part of the stack.
+* **Observable states.** The interface renders queue depth and age, custody trails, link state, and battery state. Absent capabilities and deferred payloads appear as visible states with reasons (`[ QUEUED: NO SPOOLER ]`, `[ DEFERRED ]`, tombstones), not as silence.
 * **Small and readable.** The specifications, ROM sources, and graphs are small enough to read. An application remains usable standalone when every network and host service is absent.
 
-The architectural contract is in [docs/](docs/) — [utility.md](docs/utility.md) and [app.md](docs/app.md) are the entry points.
+The architectural contract is in [docs/](docs/). [utility.md](docs/utility.md) and [app.md](docs/app.md) are the entry points.
 
 ## Basics
 
-* Applications are written in [uxntal](https://wiki.xxiivv.com/site/uxntal.html) targeting the [varvara computer system](https://wiki.xxiivv.com/site/varvara.html)
-* Networking and other backend logic is implemented in MicroFlo/NoFlo graphs
-* Interaction between the applications and the backend logic is through file system
-* Access control is handled with [Dacar](https://github.com/bergie/dacar) and applications can perform cryptographic operations using a [Factotum-like interface](docs/factotum-like.md)
-* Network operations are handled using [UUCP](https://en.wikipedia.org/wiki/UUCP) inspired [RRCP](https://github.com/bergie/rrcp) spool directories
+* Applications are written in [uxntal](https://wiki.xxiivv.com/site/uxntal.html) for the [Varvara computer system](https://wiki.xxiivv.com/site/varvara.html)
+* MicroFlo and NoFlo graphs implement networking and other backend logic
+* Applications and backend logic interact through the file system
+* Access control uses [Dacar](https://github.com/bergie/dacar). Applications perform cryptographic operations through a [Factotum-like interface](docs/factotum-like.md)
+* [RRCP](https://github.com/bergie/rrcp) spool directories, inspired by [UUCP](https://en.wikipedia.org/wiki/UUCP), handle network operations
 
 ## Target devices
 
 ### T-Deck Max
 
-e-ink "smartphone" powered by ESP32-S3. Has a hardware keyboard and provides multiple networking options from LoRa and WiFi to cellular.
-This is the primary target platform for volvelle.
+The T-Deck Max is an e-ink smartphone powered by an ESP32-S3. It has a hardware keyboard. It provides multiple networking options, from LoRa and Wi-Fi to cellular. This is the primary target platform for Volvelle. The primary difference from a normal Varvara computer is the 320x240 e-ink screen.
 
-Primary difference to normal varvara is the 320x240 e-ink screen.
+### Desktop and mobile
 
-### Desktop/mobile
-
-Supported via PWA-wrapped Uxn WASM runtime. Same backend logic is possible thanks to [NoFlo](https://noflojs.org), and Reticulum operations are possible using [reticulum-js](https://reticulum.js.org).
+The desktop and mobile platforms run a PWA-wrapped Uxn WASM runtime. The [NoFlo](https://noflojs.org) runtime supplies the same backend logic. Reticulum operations use [reticulum-js](https://reticulum.js.org).
 
 ## Development
 
-This system is being built with AI assistance, mostly GLM and Gemini families.
+We build this system with AI assistance, mostly with models from the GLM and Gemini families.
