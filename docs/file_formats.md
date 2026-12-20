@@ -160,7 +160,7 @@ P2
 0 0 0 1 1 0 0 0
 ```
 
-* **Runtime Compilation:** `P1` compiles to 8-byte `.icn` tiles; `P2` (`maxval=3`) compiles to 16-byte `.chr` tiles (8 bytes low bitplane `px & 1`, followed by 8 bytes high bitplane `(px >> 1) & 1`).
+* **Runtime Compilation:** `P1` compiles to 8-byte `.icn` tiles. `P2` (`maxval=3`) compiles to 16-byte `.chr` tiles (8 bytes low bitplane `px & 1`, followed by 8 bytes high bitplane `(px >> 1) & 1`).
 * **Ecosystem formats, fonts vs images:** bitmap fonts stay **UFX** (`.uf1`/`.uf2`/`.uf3`, `fonts.md`), the Uxn ecosystem format, used directly rather than through a Netpbm source. For images the direction is deliberate: author in ASCII Netpbm, never in `.chr`/`.icn` directly. Those appear only as compiled runtime tiles and the tag-`83` metadata icon (`app.md` §7.1, `hig.md` §8, `reader.md` §8.2).
 
 ### 4.8 Extended M3U (`.m3u`)
@@ -214,7 +214,7 @@ To prevent build-toolchain decay and ensure Volvelle remains compilable and insp
 The zero-transpiler rule extends to how everything is built:
 
 * **POSIX `make` is the single entry point.** Compiling the C core (§6.1), assembling ROMs, compiling graphs, running tests, and packaging bundles are all targets of a plain `Makefile`. It is one tool, present on every POSIX system, immune to build-system churn.
-* **Glue is POSIX shell + coreutils** (`sh`, `sed`, `awk`, `tar`, `sha256sum`). Node.js/npm, task runners, and build-time package installs are **FORBIDDEN** in build paths; nothing is fetched from the network during a build.
+* **Glue is POSIX shell + coreutils** (`sh`, `sed`, `awk`, `tar`, `sha256sum`). Node.js/npm, task runners, and build-time package installs are **FORBIDDEN** in build paths, and nothing is fetched from the network during a build.
 * **Custom transforms are Uxn ROM tools.** Where stock tools cannot do the job (metadata extraction, `.fbp` compilation (P10), icon rendering, format conversion), write a headless `uxncli`-class ROM that reads stdin and argv, writes stdout, reports errors on stderr, and exits via the `System/state` halt (`app.md` §7.8). The same tool binary then runs on every host and on-device with nothing but a VM (`proposals.md` P5). This is preferred over per-platform scripts in any language.
 * **Language exceptions are minimal and system-installed.** Where a domain genuinely needs one (for example font rasterization via FreeType, `fonts.md`), a single system-installed interpreter with zero package installs, invoked from the same Makefile, is the ceiling.
 
