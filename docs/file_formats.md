@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementations)
-* **Scope:** The canonical on-disk plain-text file formats for every user-authored artifact (notes, records, telemetry, graphs, ledgers, graphics, sprites, playlists), the transient binary counterparts, and the native implementation language rules for host runtimes across Web/PWA, Linux, macOS, and Android. File-format *choice* guidance lives in `utility.md` §7.15; per-domain formats are specified where they are consumed (`pim.md` vCard/iCalendar, `comms.md` Maildir, `components.md` FBP graphs and MsgPack, `fonts.md` UFX atlases).
+* **Scope:** The canonical on-disk plain-text file formats for every user-authored artifact (notes, records, telemetry, graphs, ledgers, graphics, sprites, playlists), the transient binary counterparts, and the native implementation language rules for host runtimes across Web/PWA, Linux, macOS, and Android. File-format *choice* guidance lives in `utility.md` §7.15. Per-domain formats are specified where they are consumed (`pim.md` vCard/iCalendar, `comms.md` Maildir, `components.md` FBP graphs and MsgPack, `fonts.md` UFX atlases).
 
 ---
 
@@ -17,7 +17,7 @@ Every canonical storage format and host runtime in Volvelle must satisfy four in
 1. **Direct Human Legibility:** A human equipped with a basic monospace text editor (`edit.rom`, `vi`, `ed`, `cat`) must be able to read, author, diff, and repair any on-disk file without specialized viewers or visual editors.
 2. **State-Free Line Parsing:** Formats must avoid multi-line quote-escaping state machines, indentation-sensitive hierarchy traps, and arbitrary nesting depth so parsers run in bounded stack/RAM inside a 64 KB Uxn virtual machine.
 3. **Self-Describing Longevity:** Files must embed units, column headers, field names, and ISO-8601 timestamps directly in plain text rather than relying on external schema registries or opaque numeric epochs.
-4. **Zero-Transpiler Platform Fidelity:** Host implementations must target each platform's foundational, directly executable or minimally compiled language—eliminating intermediate transpilers and build-toolchain churn.
+4. **Zero-Transpiler Platform Fidelity:** Host implementations must target each platform's foundational, directly executable or minimally compiled language. This eliminates intermediate transpilers and build-toolchain churn.
 
 ---
 
@@ -28,7 +28,7 @@ All plain-text files conforming to this specification **MUST** adhere to the fol
 * **Character Encoding:** Strict UTF-8 **without** a Byte Order Mark (`0xEF 0xBB 0xBF` is forbidden).
 * **Line Endings:** Unix Line Feed (`LF`, `0x0A`) only. Carriage Return (`CR`, `0x0D`) **MUST NOT** appear in native Volvelle files.
 * **Trailing Newline:** Every non-empty file **MUST** end with a single `0x0A` byte so concatenation (`cat a b`) and line-oriented `diff` tools behave deterministically.
-* **Filenames:** Lowercase ASCII alphanumeric characters, hyphens (`-`), underscores (`_`), and dots (`.`). Date-prefixed filenames **MUST** use `YYYY-MM-DD` (e.g., `2026-12-06-passage-log.md`). Opaque UUIDs or content hashes **MUST NOT** be used as primary user-facing filenames.
+* **Filenames:** Lowercase ASCII alphanumeric characters, hyphens (`-`), underscores (`_`), and dots (`.`). Date-prefixed filenames **MUST** use `YYYY-MM-DD` (for example `2026-12-06-passage-log.md`). Opaque UUIDs or content hashes **MUST NOT** be used as primary user-facing filenames.
 * **Separation of View State:** Visual layout metadata (window geometry, scroll offsets, graph node X/Y coordinates) **MUST NOT** be embedded inside canonical content files.
 
 ---
@@ -52,7 +52,7 @@ All plain-text files conforming to this specification **MUST** adhere to the fol
 
 ### 4.1 Volvelle Markdown (`.md`)
 
-A strict, line-oriented subset of CommonMark + GitHub Flavored Markdown (GFM) task lists designed to parse in a single linear pass on 64 KB VMs while remaining 100% valid CommonMark in external editors. Volvelle notes, books, and reader articles use it (`reader.md`); tasks and drafts use frontmatter Markdown as specified by their bundles (`pim.md`).
+A strict, line-oriented subset of CommonMark + GitHub Flavored Markdown (GFM) task lists designed to parse in a single linear pass on 64 KB VMs while remaining 100% valid CommonMark in external editors. Volvelle notes, books, and reader articles use it (`reader.md`). Tasks and drafts use frontmatter Markdown as specified by their bundles (`pim.md`).
 
 * **Supported Block Constructs:**
   * **ATX Headings:** `#` through `######` followed by a single space (`0x20`). Setext underline headings are **NOT** supported.
@@ -62,10 +62,10 @@ A strict, line-oriented subset of CommonMark + GitHub Flavored Markdown (GFM) ta
   * **Unordered & Task Lists:** Lines prefixed with `- ` (or ` -` for single-level nesting), plus GFM checkboxes `- [ ] ` (open) and `- [x] ` (completed).
   * **Horizontal Rule:** A standalone line containing `---`.
 * **Supported Inline Constructs:**
-  * **Emphasis:** `*italic*` and `**bold**` (single-line only; cannot span paragraph breaks).
+  * **Emphasis:** `*italic*` and `**bold**` (single-line only, and they cannot span paragraph breaks).
   * **Inline Code:** ``code`` (single backtick delimiters, single-line only).
   * **Links:** `[label](target)` using relative paths (`2026-10-engine.md`, `/sys/status.rec`) or standard URIs. Reference-style links (`[label][1]`) and raw inline HTML are **NOT** supported.
-* **Rejected Alternatives:** Gemtext (`.gmi`) is **NOT** a native storage format; external Gemini capsules may be converted to `.md` at network ingress gateways.
+* **Rejected Alternatives:** Gemtext (`.gmi`) is **NOT** a native storage format. External Gemini capsules may be converted to `.md` at network ingress gateways.
 
 ### 4.2 Volvelle Recfiles (`.rec`)
 
@@ -79,14 +79,14 @@ A minimal subset of GNU Recutils representing sequences of self-describing key-v
 * **Constraints (Uxn Simplifications):**
   * Multi-line `+ ` continuations and backslash (`\`) line wrapping from full GNU Recutils are **FORBIDDEN**. Each field **MUST** fit on a single physical line.
   * Field names **MUST** be descriptive words (`DeparturePort: Opua`, `ReticulumHash: 8f3a...`) rather than opaque abbreviations.
-* **Boundary Interoperability:** Configuration, manifests, spools, and logbooks are `.rec` natively (`utility.md`); contact and calendar records convert to vCard 4.0 (`.vcf`) or iCalendar (`.ics`) only at external sync boundaries (`pim.md`).
+* **Boundary Interoperability:** Configuration, manifests, spools, and logbooks are `.rec` natively (`utility.md`). Contact and calendar records convert to vCard 4.0 (`.vcf`) or iCalendar (`.ics`) only at external sync boundaries (`pim.md`).
 
 ### 4.3 Headered TSV (`.tsv`)
 
 Used for dense, uniform time-series telemetry and tabular records where repeating field names per row is wasteful.
 
 * **Structure:**
-  * **Row 1 (Mandatory Header):** Tab-separated column names encoding physical units explicitly (e.g., `ts_utc\tlat_deg\tlon_deg\tsog_kn\tbatt_v`).
+  * **Row 1 (Mandatory Header):** Tab-separated column names encoding physical units explicitly (for example `ts_utc\tlat_deg\tlon_deg\tsog_kn\tbatt_v`).
   * **Rows 2..N (Data):** Tab-separated values matching the header column count.
 * **Invariants:**
   * **No Escaping:** Literal tab (`0x09`) and newline (`0x0A`) characters **MUST NOT** appear inside cell values. RFC 4180 quote-wrapping (`"..."`) is **FORBIDDEN**.
@@ -96,16 +96,16 @@ Used for dense, uniform time-series telemetry and tabular records where repeatin
 
 ### 4.4 FBP DSL (`.fbp`)
 
-Canonical human-readable representation for directed Flow-Based Programming graphs targeting NoFlo 2.x and MicroFlo, built from the audited platform component set (`components.md`). **Recommended** as the canonical graph source; the ahead-of-time compiler tooling (`fbpc.rom`, `proposals.md` P10) is still landing, so bundles execute from compiled artifacts once it ships.
+Canonical human-readable representation for directed Flow-Based Programming graphs targeting NoFlo 2.x and MicroFlo, built from the audited platform component set (`components.md`). It is the **recommended** canonical graph source. The ahead-of-time compiler tooling (`fbpc.rom`, `proposals.md` P10) is still landing, so bundles execute from compiled artifacts once it ships.
 
 * **Syntax Grammar:**
   * **Comments:** Lines beginning with `#` are ignored.
   * **Connections:** `UpstreamNode OUTPORT -> INPORT DownstreamNode`
-  * **Component Instantiation:** Inline on first reference via `NodeName(ComponentName)` (e.g., `TempSensor(ReadTemp) OUT -> IN LowPass(MovingAvg)`).
+  * **Component Instantiation:** Inline on first reference via `NodeName(ComponentName)` (for example `TempSensor(ReadTemp) OUT -> IN LowPass(MovingAvg)`).
   * **Initial Information Packets (IIPs):** Single-quoted string or numeric literals sent to an input port: `'5000' -> INTERVAL Timer(Ticker)`.
   * **Exported Ports:** `INPORT=NodeName.PORT:EXTERNAL_NAME` and `OUTPORT=NodeName.PORT:EXTERNAL_NAME`.
 * **Invariants & Binary Compilation:**
-  * Visual coordinates (`x`, `y` positions for `noflo-ui`) **MUST NOT** be stored inside `.fbp` files; UI shells store layout hints in a separate `.rec` or `.tsv` sidecar if needed.
+  * Visual coordinates (`x`, `y` positions for `noflo-ui`) **MUST NOT** be stored inside `.fbp` files. UI shells store layout hints in a separate `.rec` or `.tsv` sidecar if needed.
   * Because 64 KB Uxn ROMs and MicroFlo microcontrollers avoid runtime string symbol tables, `.fbp` files are compiled ahead-of-time (or via an on-device transient compiler ROM `fbpc.rom`) into flat binary topologies (`.fbp.bin` / MicroFlo command streams) for execution.
 
 ### 4.5 Volvelle Ledger (`.journal`)
@@ -137,7 +137,7 @@ Constrained vector graphics format for resolution-independent icons, schematics,
 
 ### 4.7 ASCII Netpbm (`.pbm`, `.pgm`)
 
-Human-editable raster bitmap format aligned directly with Varvara's 1-bit (`.icn`) and 2-bit / 4-color (`.chr`) graphics architecture. Sprites, masks, and widget rasters compile from these sources into the runtime tiles the platform consumes (app icons per `hig.md` §8.1; launcher widget rows per `launcher.md`).
+Human-editable raster bitmap format aligned directly with Varvara's 1-bit (`.icn`) and 2-bit / 4-color (`.chr`) graphics architecture. Sprites, masks, and widget rasters compile from these sources into the runtime tiles the platform consumes (app icons per `hig.md` §8.1, launcher widget rows per `launcher.md`).
 
 * **Supported Variants:**
   * **`P1` (`.pbm`):** 1-bit monochrome bitmaps (`0` = background/transparent, `1` = foreground).
@@ -161,7 +161,7 @@ P2
 ```
 
 * **Runtime Compilation:** `P1` compiles to 8-byte `.icn` tiles; `P2` (`maxval=3`) compiles to 16-byte `.chr` tiles (8 bytes low bitplane `px & 1`, followed by 8 bytes high bitplane `(px >> 1) & 1`).
-* **Ecosystem formats — fonts vs images:** bitmap fonts stay **UFX** (`.uf1`/`.uf2`/`.uf3`, `fonts.md`) — the Uxn ecosystem format, used directly rather than through a Netpbm source. For images the direction is deliberate: author in ASCII Netpbm, never in `.chr`/`.icn` directly — those appear only as compiled runtime tiles and the tag-`83` metadata icon (`app.md` §7.1, `hig.md` §8, `reader.md` §8.2).
+* **Ecosystem formats, fonts vs images:** bitmap fonts stay **UFX** (`.uf1`/`.uf2`/`.uf3`, `fonts.md`), the Uxn ecosystem format, used directly rather than through a Netpbm source. For images the direction is deliberate: author in ASCII Netpbm, never in `.chr`/`.icn` directly. Those appear only as compiled runtime tiles and the tag-`83` metadata icon (`app.md` §7.1, `hig.md` §8, `reader.md` §8.2).
 
 ### 4.8 Extended M3U (`.m3u`)
 
@@ -213,10 +213,10 @@ To prevent build-toolchain decay and ensure Volvelle remains compilable and insp
 
 The zero-transpiler rule extends to how everything is built:
 
-* **POSIX `make` is the single entry point.** Compiling the C core (§6.1), assembling ROMs, compiling graphs, running tests, and packaging bundles are all targets of a plain `Makefile` — one tool, present on every POSIX system, immune to build-system churn.
+* **POSIX `make` is the single entry point.** Compiling the C core (§6.1), assembling ROMs, compiling graphs, running tests, and packaging bundles are all targets of a plain `Makefile`. It is one tool, present on every POSIX system, immune to build-system churn.
 * **Glue is POSIX shell + coreutils** (`sh`, `sed`, `awk`, `tar`, `sha256sum`). Node.js/npm, task runners, and build-time package installs are **FORBIDDEN** in build paths; nothing is fetched from the network during a build.
-* **Custom transforms are Uxn ROM tools.** Where stock tools cannot do the job — metadata extraction, `.fbp` compilation (P10), icon rendering, format conversion — write a headless `uxncli`-class ROM that reads stdin and argv, writes stdout, reports errors on stderr, and exits via the `System/state` halt (`app.md` §7.8). The same tool binary then runs on every host and on-device with nothing but a VM (`proposals.md` P5); this is preferred over per-platform scripts in any language.
-* **Language exceptions are minimal and system-installed.** Where a domain genuinely needs one (e.g. font rasterization via FreeType, `fonts.md`), a single system-installed interpreter with zero package installs, invoked from the same Makefile, is the ceiling.
+* **Custom transforms are Uxn ROM tools.** Where stock tools cannot do the job (metadata extraction, `.fbp` compilation (P10), icon rendering, format conversion), write a headless `uxncli`-class ROM that reads stdin and argv, writes stdout, reports errors on stderr, and exits via the `System/state` halt (`app.md` §7.8). The same tool binary then runs on every host and on-device with nothing but a VM (`proposals.md` P5). This is preferred over per-platform scripts in any language.
+* **Language exceptions are minimal and system-installed.** Where a domain genuinely needs one (for example font rasterization via FreeType, `fonts.md`), a single system-installed interpreter with zero package installs, invoked from the same Makefile, is the ceiling.
 
 ---
 
@@ -227,4 +227,4 @@ An application or host shell is **Volvelle-Conformant** if:
 1. All user-authored documents, configurations, logs, and graphs are persisted on disk in the Section 4 plain-text formats using UTF-8 (no BOM) and Unix `LF` (`0x0A`) endings.
 2. Any binary cache (`.rom`, `.fbp.bin`, `.chr`) can be deterministically regenerated from its plain-text source without network access.
 3. No proprietary SaaS cloud, external schema registry, or non-EUPL-1.2-compatible runtime dependency is required to read, edit, or execute local files.
-4. All build, test, and packaging steps run offline from a clean checkout via POSIX `make` (§6.3) — no Node.js toolchain, no network fetches — with custom transforms provided by Uxn ROM tools or, at most, a system-installed interpreter.
+4. All build, test, and packaging steps run offline from a clean checkout via POSIX `make` (§6.3), with no Node.js toolchain and no network fetches. Custom transforms come from Uxn ROM tools or, at most, a system-installed interpreter.
