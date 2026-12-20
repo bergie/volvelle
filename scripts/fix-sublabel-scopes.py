@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
 """Rename colliding uxntal sublabels for drifblim's sublabel scoping.
 
 drifblim scopes `&sub` labels under the parent label's first path segment,

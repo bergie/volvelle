@@ -1,3 +1,4 @@
+( SPDX-License-Identifier: EUPL-1.2 )
 ( Volvelle Widget Gallery - 100K )
 ( Assemble: drifblim gallery.tal gallery.rom )
 ( Run: uxnemu gallery.rom )

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: EUPL-1.2
 """Convert a TTF/OTF into an 8x16 1bpp glyph atlas for lib/ui.tal.
 
 Format expected by lib/ui.tal @draw/text-clip:
@@ -23,7 +24,8 @@ SOLID_TILE = bytes([0xff] * 16)
 def write_tal(data: bytes, out_path: str, comment: str) -> None:
     """Emit raw bytes as a .tal hex-data include (for assemblers like
     drifblim that cannot include binary files via ~)."""
-    lines = [f"( {comment} - do not edit; regenerate with scripts/ttf-to-atlas8x16.py )", ""]
+    lines = ["( SPDX-License-Identifier: EUPL-1.2 )",
+             f"( {comment} - do not edit; regenerate with scripts/ttf-to-atlas8x16.py )", ""]
     for i in range(0, len(data), 16):
         lines.append(" " + " ".join(f"{b:02x}" for b in data[i:i+16]))
     open(out_path, "w").write("\n".join(lines) + "\n")

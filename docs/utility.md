@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: EUPL-1.2 -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
 # Utility Spec, Uxn profile (consolidated, `100K`)
 
 Context document for LLMs writing personal utilities whose UI is a Uxn/Varvara ROM and whose logic, networking, and storage are FBP host graphs built from the platform component set. This file is the complete spec for this profile; load it, together with the Uxn/Varvara App Guidelines (`app.md`, `100K`), before writing any code for a utility, so the conversation with the person is about the *problem* the utility solves, not about how to build it.

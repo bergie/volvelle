@@ -1,3 +1,4 @@
+( SPDX-License-Identifier: EUPL-1.2 )
 ( Atkinson Hyperlegible 8x8 1bpp glyph atlas (hand-tuned cut, centered mono layout) - do not edit; regenerate with scripts/atkinson-8x8.py )
 
  00 00 00 00 00 00 00 00 08 08 08 08 08 00 08 00

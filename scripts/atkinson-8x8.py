@@ -304,7 +304,8 @@ def atlas_bytes(uf1: bytes) -> bytes:
 
 
 def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
-    lines = [f"( {comment} - do not edit; regenerate with scripts/atkinson-8x8.py )", ""]
+    lines = ["( SPDX-License-Identifier: EUPL-1.2 )",
+             f"( {comment} - do not edit; regenerate with scripts/atkinson-8x8.py )", ""]
     for i in range(0, len(data), 16):
         lines.append(" " + " ".join(f"{b:02x}" for b in data[i : i + 16]))
     out_path.write_text("\n".join(lines) + "\n")
