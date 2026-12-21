@@ -1,3 +1,4 @@
 sysroots/sdk-b288/
 build/
 .DS_Store
+test/roms/*.rom.tmp*

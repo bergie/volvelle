@@ -13,6 +13,7 @@
 # defaults out of the tree: PB_BUILD=~/volvelle-build/pocketbook make
 # or export PB_BUILD. CC is the SDK's clang driver wrapper.
 ROOT := ../..
+HOSTCC ?= cc
 BUILD ?= $(PB_BUILD)
 ifeq ($(strip $(BUILD)),)
 BUILD := $(error no build dir: the repo mount is read-only in the VM; run with PB_BUILD=$$HOME/volvelle-build/pocketbook)
@@ -62,6 +63,48 @@ sdk-check:
 
 PROBE_DIR := $(BUILD)/probe
 
+# --- The phase-0 .app: bare Uxn over InkView -------------------------------
+# Sources: the InkView shell + the portable core (libuxn only at this phase;
+# the host services arrive in phase 1).
+CORE_DIR := ../macos/src/core
+APP_SRCS := src/main.c src/renderer_inkview.c \
+	$(CORE_DIR)/uxn2_core.c
+APP_INCS := -Isrc -I../macos/src -I$(CORE_DIR)
+APP_OBJS := $(patsubst %.c,$(PROBE_DIR)/%.o,$(notdir $(APP_SRCS)))
+
+$(PROBE_DIR)/%.o: src/%.c | $(PROBE_DIR)
+	$(CC) $(CFLAGS) $(APP_INCS) -c -o $@ $<
+
+$(PROBE_DIR)/uxn2_core.o: $(CORE_DIR)/uxn2_core.c | $(PROBE_DIR)
+	$(CC) $(CFLAGS) -DVOLVELLE_NO_AUDIO -I$(CORE_DIR) -c -o $@ $<
+
+# The ROM ships beside the .app: volvelle.rom next to the binary on the
+# applications path is the single-ROM default (SPEC.md §6.4). The VM-native
+# assembler builds in the Lima guest; the macOS-built one is not executable
+# there. HOSTCC builds it once into PB_BUILD/tools.
+PB_TOOLS ?= $(BUILD)/tools
+UXNASM := $(PB_TOOLS)/uxnasm
+
+$(UXNASM): $(ROOT)/vendor/uxnasm/uxnasm.c | $(PB_TOOLS)
+	$(HOSTCC) -O1 -o $@ $<
+
+$(PB_TOOLS):
+	mkdir -p $@
+
+ROM := $(BUILD)/volvelle.rom
+
+$(ROM): test/roms/phase0.tal | $(BUILD) $(UXNASM)
+	$(UXNASM) $< $@
+
+$(BUILD):
+	mkdir -p $@
+
+$(BUILD)/volvelle-pb.app: $(APP_OBJS) $(BINCHECK_STUB) | $(PROBE_DIR)
+	$(CC) $(CFLAGS) -o $@ $(APP_OBJS) $(INKVIEW_LIBS)
+
+app: $(BUILD)/volvelle-pb.app $(ROM)
+	@echo ".app and volvelle.rom ready in $(BUILD)/ (PB_BUILD)"; echo "deploy: make deploy (DEPLOY_TARGET=usb copies by hand, or ssh target)"
+
 probe: $(PROBE_DIR)/probe $(PROBE_DIR)/probe-cpp $(PROBE_DIR)/probe-inkview
 	@file $(PROBE_DIR)/probe | grep -q 'ELF 32-bit LSB executable, ARM' \
 		&& echo "probe: ARM ELF OK"
@@ -98,7 +141,7 @@ $(BINCHECK_DIR) $(BIN):
 DEPLOY_TARGET ?= usb
 APP := $(BUILD)/volvelle-probe.app
 
-app: $(PROBE_DIR)/probe-inkview
+app-old: $(PROBE_DIR)/probe-inkview
 	cp $(PROBE_DIR)/probe-inkview $(APP)
 
 deploy: app

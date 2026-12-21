@@ -29,5 +29,6 @@ typedef struct volvelle_renderer {
 
 extern const volvelle_renderer volvelle_renderer_sdl2;
 extern const volvelle_renderer volvelle_renderer_dummy;
+extern const volvelle_renderer volvelle_renderer_inkview;
 
 #endif

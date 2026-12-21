@@ -1,0 +1,116 @@
+( phase0.tal — the PocketBook phase-0 validation ROM. Draws a 4-gray
+  band pattern plus a 1-bit dither band, tracks touch, echoes buttons,
+  and marks frames. The on-device validation questions read off this
+  one screen: refresh quality, touch coordinates, button events,
+  latency. Stack discipline: short-mode ops throughout, no per-pixel
+  color math. )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &metadata $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|20 @Screen &vector $2 &width $2 &height $2 &auto $1 &x $2 &y $2 &addr $2 &pixel $1 &sprite $1
+|80 @Controller &vector $2 &button $1 &key $1
+|90 @Mouse &vector $2 &x $2 &y $2 &state $1 &wheel $1
+
+|0000
+
+@mx $2
+@my $2
+@frames $2
+@cx $2
+@cy $2
+
+|0100 ( -> )
+
+	( theme: 4 gray levels — black, dark, light, white )
+	#0f0f .System/r DEO2
+	#0f0f .System/g DEO2
+	#0f0f .System/b DEO2
+	;on-key .Controller/vector DEO2
+	;on-mouse .Mouse/vector DEO2
+	( read the true panel size and print it via pattern geometry )
+	;draw-all JSR2
+	( install the frame vector last: draw-all's pixel writes must not
+	  re-enter on-frame mid-pattern )
+	;on-frame .Screen/vector DEO2
+	BRK
+
+@on-frame ( -> )
+	.frames LDZ2 INC2 .frames STZ2
+	( frame counter glyph in the top strip: a moving 8x8 square )
+	.frames LDZ2 #0007 AND2 #30 SFT2 #0020 ADD2 .Screen/x DEO2
+	#0010 .Screen/y DEO2
+	;dot-icn .Screen/addr DEO2
+	#01 .Screen/sprite DEO
+	BRK
+
+@on-key ( -> )
+	.Controller/key DEI ?&key-hit
+	BRK
+	&key-hit
+	( button echo: a filled square at bottom-right on any key )
+	.Screen/width DEI2 #0018 SUB2 .Screen/x DEO2
+	.Screen/height DEI2 #0018 SUB2 .Screen/y DEO2
+	;mark-icn .Screen/addr DEO2
+	#01 .Screen/sprite DEO
+	BRK
+
+@on-mouse ( -> )
+	.Mouse/x DEI2 .mx STZ2
+	.Mouse/y DEI2 .my STZ2
+	( touch tracker: 4x4 marker at the pointer )
+	.mx LDZ2 .Screen/x DEO2
+	.my LDZ2 .Screen/y DEO2
+	;mark-icn .Screen/addr DEO2
+	#01 .Screen/sprite DEO
+	BRK
+
+@fill-row ( color -- )
+	( fills one row: color DEO per pixel, x from 0 to width )
+	#0000 .Screen/x DEO2
+	&loop
+		DUP .Screen/pixel DEO
+		.Screen/x DEI2 INC2 .Screen/x DEO2
+		.Screen/x DEI2 .Screen/width DEI2 LTH2 ?&loop
+	POP
+	JMP2r
+
+@draw-all ( -- )
+	( top half: 4 horizontal bands, 64 px each, one gray level per band.
+	  Band loop: cx = band counter. Row loop: cy = rows within band.
+	  fill-row takes the color byte and consumes it. )
+	#0000 .cx STZ2
+	&bands
+		( band color: 0x41 + band index )
+		.cx LDZ2 NIP #41 ADD
+		#0000 .cy STZ2
+		&band-rows
+			( keep color across rows: DUP before the call )
+			DUP ;fill-row JSR2
+			.cy LDZ2 INC2 DUP2 .cy STZ2 .Screen/y DEO2
+			.cy LDZ2 #0040 LTH2 ?&band-rows
+		POP
+		( advance .Screen/y past this band: cy already 64 )
+		.cy LDZ2 .Screen/y DEO2
+		.cx LDZ2 INC2 DUP2 .cx STZ2
+		.cx LDZ2 #0004 LTH2 ?&bands
+	( middle: 1-bit checkerboard dither band )
+	.Screen/height DEI2 #0002 DIV2 .cy STZ2
+	&drow
+		#0000 .cx STZ2
+		&dcol
+			.cx LDZ2 .cy LDZ2 ADD2 #0001 AND2 NIP ?&dskip
+			#01 .Screen/pixel DEO
+			&dskip
+			.cx LDZ2 INC2 DUP2 .cx STZ2 .Screen/x DEO2
+			.cx LDZ2 .Screen/width DEI2 LTH2 ?&dcol
+		.cy LDZ2 #00c0 ADD2 DUP2 .cy STZ2 .Screen/y DEO2
+		.cy LDZ2 .Screen/height DEI2 #00c0 SUB2 LTH2 ?&drow
+	( bottom-left: static ring legend )
+	#0010 .Screen/x DEO2
+	.Screen/height DEI2 #0020 SUB2 .Screen/y DEO2
+	;ring-icn .Screen/addr DEO2
+	#01 .Screen/sprite DEO
+	BRK
+
+@dot-icn [ 0000 0000 0000 0000 0000 0000 0000 0000 ]
+@mark-icn [ 183c 7eff ff7e 3c18 0000 0000 0000 0000 ]
+@ring-icn [ 3c42 81a5 81a5 81a5 81a5 8142 3c00 0000 ]
