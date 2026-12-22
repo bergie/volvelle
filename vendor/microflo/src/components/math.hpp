@@ -109,7 +109,16 @@ public:
             && in.strLength() == expected.strLength()
             && memcmp(in.asStr(), expected.asStr(), in.strLength()) == 0;
         send(Packet::makeBool(equal), outPortIndex("match"));
-        send(Packet::makeBool(equal), outPortIndex(equal ? "yes" : "no"));
+        // The yes/no routing booleans carry their branch predicate: each
+        // emits true when its branch fires (the NoFlo variant's contract,
+        // platform/web/noflo/components/math/StrEqual.js). Upstream's C++
+        // variant re-emits the equality result — flagged as an
+        // upstreamable divergence; the shared suites pin this form.
+        if (equal) {
+            send(Packet::makeBool(true), outPortIndex("yes"));
+        } else {
+            send(Packet::makeBool(true), outPortIndex("no"));
+        }
     }
 };
 

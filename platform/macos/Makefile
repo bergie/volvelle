@@ -89,7 +89,8 @@ MF_OBJS := \
 	$(BUILD)/mf_microflo.o \
 	$(BUILD)/mf_components.o \
 	$(BUILD)/mf_register.o \
-	$(BUILD)/mf_env.o
+	$(BUILD)/mf_env.o \
+	$(BUILD)/mf_graphloader.o
 RNS := ../../vendor/microReticulum
 RNS_INC := ../../vendor/MsgPack ../../vendor/ArxContainer ../../vendor/ArxTypeTraits ../../vendor/DebugLog ../../vendor/microStore/include
 RNS_CPP := $(shell find $(RNS) -name '*.cpp')
@@ -109,7 +110,7 @@ RRCP_LIB := $(BUILD)/librrcp.a
 DACAR_LIB := $(BUILD)/libdacar.a
 RRCP_CFLAGS := $(RNS_CFLAGS) -I$(RRCP)/src -I$(DACAR)/src
 CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -I../../vendor/rrcp/src -I../../vendor/dacar/src -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -I../../vendor/rrcp/src -I../../vendor/dacar/src -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS -DMICROFLO_MAX_COMPONENTS=96
 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
@@ -256,8 +257,8 @@ $(BUILD)/deeplink.o: src/deeplink.c src/deeplink.h | $(BUILD)
 $(BUILD)/host_core.o: src/host_core.c src/host_core.h src/sys_tree.h src/context.h src/notify.h src/factotum.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/host_core.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -397,13 +398,18 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) ../../assets/volvelle-24x24.chr | $(BIN)
 # (platform/web/noflo/spec, components.md §10). A component contract
 # change must keep both runners green.
 FBPSPEC := $(BIN)/fbpspec-cross
-$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
-	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+# the fbpspec runner embeds the compiler graph (upstream graphs/recparse2.fbp.json
+# generated to a translation unit by tools/recparse_graph_cpp.py)
+$(MF)/test_fbpspec/recparse_graph.cpp: $(MF)/tools/recparse2.fbp.json $(MF)/tools/recparse_graph_cpp.py
+	python3 $(MF)/tools/recparse_graph_cpp.py $(MF)/tools/recparse2.fbp.json $(MF)/test_fbpspec/recparse_graph.cpp
+
+$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF)/test_fbpspec/RecCompiler.hpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -I$(MF)/tools -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
 # The volvelle-owned component groups: same suite dialect, volvelle suites
 FBPSPEC_VOLVELLE := $(BIN)/fbpspec-volvelle
-$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
-	$(CXX) $(CXXFLAGS) -o $@ test/fbpspec-volvelle.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -I$(MF)/tools -o $@ test/fbpspec-volvelle.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
 # Runner-specific storage/* conformance over a real POSIX working root
 # (the C++ mirror of platform/web/test/storage.test.mjs; the shared

@@ -210,6 +210,26 @@ private:
     bool hasLast_ = false;
 };
 
+// flow/Pipe: forwards any arriving packet unchanged. A pure pass-through
+// relay: it never inspects the payload, so its outport declares Any — the
+// payload it emits is exactly the payload it received.
+const PortMeta PipePorts[] = {
+    { "in",  WireType::Any, PortDisposition::Trigger },
+    { "out", WireType::Any, PortDisposition::Trigger },
+};
+const ComponentMeta PipeMeta = {
+    "flow/Pipe", "Forwards any arriving packet unchanged",
+    1, 1, PipePorts
+};
+class Pipe : public TriggeredComponent<1> {
+public:
+    Pipe() : TriggeredComponent<1>(PipeMeta) {}
+    virtual void onTrigger(Packet in, MicroFlo::PortId port) {
+        (void)port;
+        send(in, outPortIndex("out"));
+    }
+};
+
 // flow/Const: emits the latched value whenever trigger fires
 const PortMeta ConstPorts[] = {
     { "value",   WireType::Any,  PortDisposition::Latch },

@@ -138,11 +138,14 @@ public:
 };
 
 // io/Timer: emits a Bang each time the latched interval has elapsed.
-// The main loop fires poll to keep the check cooperative.
+// Polled by an explicit poll trigger, and automatically by the engine
+// tick: standalone graphs (no host or driver) get a wall of polls from
+// the per-tick broadcast, which is what makes blink-and-timer graphs
+// work on any board without wiring a poll loop by hand.
 const PortMeta TimerPorts[] = {
     { "interval", WireType::Int,  PortDisposition::Latch },
     { "poll",     WireType::Bang, PortDisposition::Trigger },
-    { "out",      WireType::Bang, PortDisposition::Trigger },
+    { "out",      WireType::Bool, PortDisposition::Trigger },
 };
 const ComponentMeta TimerMeta = {
     "io/Timer", "Emits a Bang every time the latched interval elapses",
@@ -151,9 +154,22 @@ const ComponentMeta TimerMeta = {
 class Timer : public TriggeredComponent<2> {
 public:
     Timer() : TriggeredComponent<2>(TimerMeta) {}
+    // Tick packets are not data, so the TriggeredComponent base filters
+    // them out before onTrigger(); override process() to catch them here
+    virtual void process(Packet in, MicroFlo::PortId port) {
+        if (in.isTick()) {
+            poll();
+            return;
+        }
+        TriggeredComponent<2>::process(in, port);
+    }
     virtual void onTrigger(Packet in, MicroFlo::PortId port) {
         (void)in;
         (void)port;
+        poll();
+    }
+private:
+    void poll() {
         const long now = io->TimerCurrentMs();
         if (!started_) {
             started_ = true;
@@ -167,10 +183,9 @@ public:
             if (lastEmitMs_ + intervalMs < now) {
                 lastEmitMs_ = now; // fell far behind: resync
             }
-            send(Packet::bang(), outPortIndex("out"));
+            send(Packet::makeBool(true), outPortIndex("out"));
         }
     }
-private:
     long lastEmitMs_ = 0;
     bool started_ = false;
 };
