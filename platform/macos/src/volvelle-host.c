@@ -502,9 +502,11 @@ compose(void)
 {
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
 	int pulse = host_core_attention() > 0;
-	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
+	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && screen_pixels
+	    && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
 		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
-			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100], svm_pixels()[0], screen_reqdraw, screen_vector);
+			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100],
+			svm_pixels() ? svm_pixels()[0] : 0, screen_reqdraw, screen_vector);
 	if(aw > shell_w) shell_w = aw;
 	if(ah + (status_visible ? STATUS_H : 0) > shell_h) shell_h = ah + (status_visible ? STATUS_H : 0);
 	comp = realloc(comp, (size_t)shell_w * shell_h * sizeof(uint32_t));
@@ -1305,9 +1307,29 @@ main(int argc, char **argv)
 				snprintf(last_ctx, sizeof last_ctx, "%s", ctx);
 			}
 		}
+		/* the test hook (runtime env VOLVELLE_TEST_RESIZE=WxH): a
+		   synthetic window resize 120 loops in — the same event path a
+		   user drag takes */
+		{
+			const char *tr = getenv("VOLVELLE_TEST_RESIZE");
+			if(tr && ren == &volvelle_renderer_sdl2) {
+				static int resized, loops2;
+				if(!resized && ++loops2 > 120) {
+					int rw = 0, rh = 0;
+					resized = 1;
+					if(sscanf(tr, "%dx%d", &rw, &rh) == 2) {
+						extern SDL_Window *volvelle_sdl_window(void);
+						SDL_Window *win = volvelle_sdl_window();
+						if(win) SDL_SetWindowSize(win, rw, rh);
+						fprintf(stderr, "[test] resized window to %dx%d\n", rw, rh);
+					}
+				}
+			}
+		}
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
 		}
+
 		if(sig_quit) quit_host(0);
 		pump_menu();
 		if(host_core_tick()) continue; /* a ctl/plumb dispatch booted a ROM */

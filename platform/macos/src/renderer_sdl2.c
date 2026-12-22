@@ -13,6 +13,12 @@
 #include "core/uxn2_core.h"
 
 static SDL_Window *window;
+
+SDL_Window *
+volvelle_sdl_window(void)
+{
+	return window;
+}
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static int zoom, cur_w, cur_h;
@@ -45,9 +51,14 @@ r_init(int w, int h, int z, int hidden)
 	SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
 	SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 	SDL_RaiseWindow(window);
-	if(getenv("VOLVELLE_DEBUG"))
-		fprintf(stderr, "[sdl] window flags=%08x volvelle=%d\n",
-		    (unsigned)SDL_GetWindowFlags(window), core_is_volvelle());
+	if(getenv("VOLVELLE_DEBUG")) {
+		int wx = 0, wy = 0, ww = 0, wh = 0;
+		SDL_GetWindowPosition(window, &wx, &wy);
+		SDL_GetWindowSize(window, &ww, &wh);
+		fprintf(stderr, "[sdl] window flags=%08x volvelle=%d id=%u at %d,%d %dx%d\n",
+		    (unsigned)SDL_GetWindowFlags(window), core_is_volvelle(),
+		    (unsigned)SDL_GetWindowID(window), wx, wy, ww, wh);
+	}
 	/* the ROM may have resized its Screen during the boot eval, before the
 	   window existed: size the texture from the VM's CURRENT dimensions or
 	   the first resize (and every present after it) lands on a NULL texture */
@@ -71,7 +82,15 @@ r_resize(int w, int h, int z)
 		fprintf(stderr, "sdl_texture: %s\n", SDL_GetError());
 		return;
 	}
-	SDL_SetWindowSize(window, w * z, h * z);
+	/* the window grows for a ROM-driven surface change but never
+	   shrinks or snaps: the user and the restored frame own its size
+	   (a smaller surface letterboxes) */
+	{
+		int ww = 0, wh = 0;
+		SDL_GetWindowSize(window, &ww, &wh);
+		if(w * z > ww || h * z > wh)
+			SDL_SetWindowSize(window, w * z, h * z);
+	}
 	cur_w = w, cur_h = h, zoom = z;
 }
 
