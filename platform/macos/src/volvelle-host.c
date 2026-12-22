@@ -578,6 +578,15 @@ st_resize(int width, int height)
 static void
 present(void)
 {
+	/* the composited surface (strip + app pane) changed size: a user
+	   resize re-derived the Screen device, or a zoom step landed. The
+	   texture must track the surface or the blit garbles (the texture
+	   was only ever sized at init). */
+	static int last_w, last_h, last_zoom;
+	if(shell_w != last_w || shell_h != last_h || zoom != last_zoom) {
+		if(ren->resize) ren->resize(shell_w, shell_h, zoom);
+		last_w = shell_w, last_h = shell_h, last_zoom = zoom;
+	}
 	ren->present(comp, shell_w, shell_h, zoom);
 	if(dump_file) {
 		dbglog("present shell=%dx%d screen=%dx%d", shell_w, shell_h, screen_width, screen_height);
