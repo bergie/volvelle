@@ -504,7 +504,9 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_
 	rm -rf $(BUILD)/t/sd22root && mkdir -p $(BUILD)/t/sd22root
 	$(SD22_NATIVE)
 	$(SD33_NATIVE)
-	( $(RNS_LOOPBACK) recv 2>/dev/null & p=$$!; sleep 1; $(RNS_LOOPBACK) send 2>/dev/null; wait $$p )
+	rm -rf $(BUILD)/t/heard && mkdir -p $(BUILD)/t/heard
+	( cd $(BUILD)/t/heard && (VOLVELLE_RNS_ROOT=$(CURDIR)/$(BUILD)/t/heard/state $(CURDIR)/$(RNS_LOOPBACK) recv >/dev/null 2>&1 & p=$$!; sleep 1; $(CURDIR)/$(RNS_LOOPBACK) send 2>/dev/null; wait $$p ); \
+	  [ -f state/rns/heard.tsv ] && grep -q "volvelle-test-node" state/rns/heard.tsv && echo "announce intake: heard row landed" )
 	$(RRCP_SMOKE)
 	rm -rf $(BUILD)/t/rrcproot && mkdir -p $(BUILD)/t/rrcproot
 	$(RRCP_NATIVE) $(BUILD)/t/rrcproot

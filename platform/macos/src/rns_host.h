@@ -49,6 +49,10 @@ int volvelle_rns_host_add_peer(int localPort, int remotePort);
  * peer zone). NUL-terminates; returns 0 on success. */
 int volvelle_rns_host_identity_hash(char *out, size_t cap);
 
+/* The node identity's public key, hex-encoded, as announced (§2.3
+ * sys/rns/state pubkey:). Empty output when no RNS is running. */
+int volvelle_rns_host_pubkey(char *out, size_t cap);
+
 /* Pumps the Reticulum instance (interface I/O, transport jobs). */
 void volvelle_rns_host_loop(void);
 

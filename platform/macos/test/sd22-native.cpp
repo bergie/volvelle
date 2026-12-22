@@ -28,6 +28,11 @@ extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)
 	if(cap > 0) out[0] = '\0';
 	return -1;
 }
+extern "C" int volvelle_rns_host_pubkey(char *out, size_t cap)
+{
+	if(cap > 0) out[0] = '\0';
+	return -1;
+}
 extern "C" int rrcp_node_spool_stat(char *out, size_t cap)
 {
 	if(cap > 0) out[0] = '\0';

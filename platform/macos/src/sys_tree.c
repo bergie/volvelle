@@ -130,27 +130,37 @@ sys_clock_now(char *out, size_t cap)
 	const char *watch;
 	int hour = l.tm_hour;
 	watch = hour < 6 ? "NIGHT" : hour < 12 ? "FORENOON" : hour < 18 ? "AFTERNOON" : "EVENING";
+	/* the OS clock is the established source on the desktop (§2.3 clock
+	   honesty); mesh-time adoption awaits the RNS stack's time sync */
 	snprintf(out, cap,
-	    "iso:%s\nutc:%s\nepoch:%lld\ndate:%s\ntime:%s\nwatch:%s\n",
+	    "source:device\niso:%s\nutc:%s\nepoch:%lld\ndate:%s\ntime:%s\nwatch:%s\n",
 	    local, utc, (long long)secs, date, tim, watch);
 }
 
 /* sys/rns/state from the transport's identity + interface table (§2.2). */
 extern int volvelle_rns_host_identity_hash(char *out, size_t cap);
+extern int volvelle_rns_host_pubkey(char *out, size_t cap);
 
 static void
 sys_rns_state(char *out, size_t cap)
 {
-	char identity[80] = "";
+	char identity[80] = "", pubkey[300] = "";
 	if(volvelle_rns_host_identity_hash(identity, sizeof identity) != 0) {
 		snprintf(out, cap, "identity:\nifaces:0\n");
 		return;
 	}
-	/* the UDP test interface today; the interface table grows with the
-	   transport configuration (system-apps.md §3.1) */
-	snprintf(out, cap,
-	    "identity:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
-	    identity);
+	/* pubkey: the node's public key, as announced (§2.3). lxmf_addr is
+	   absent: the desktop host runs no LXMF router yet. The UDP test
+	   interface is the interface table today (system-apps.md §3.1). */
+	volvelle_rns_host_pubkey(pubkey, sizeof pubkey);
+	if(pubkey[0])
+		snprintf(out, cap,
+		    "identity:%s\npubkey:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
+		    identity, pubkey);
+	else
+		snprintf(out, cap,
+		    "identity:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
+		    identity);
 }
 
 int
