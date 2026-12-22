@@ -45,6 +45,9 @@ r_init(int w, int h, int z, int hidden)
 	SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 0xff);
 	SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 	SDL_RaiseWindow(window);
+	if(getenv("VOLVELLE_DEBUG"))
+		fprintf(stderr, "[sdl] window flags=%08x volvelle=%d\n",
+		    (unsigned)SDL_GetWindowFlags(window), core_is_volvelle());
 	/* the ROM may have resized its Screen during the boot eval, before the
 	   window existed: size the texture from the VM's CURRENT dimensions or
 	   the first resize (and every present after it) lands on a NULL texture */

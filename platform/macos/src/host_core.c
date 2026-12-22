@@ -691,14 +691,13 @@ boot_vm2(const char *rom_path, const char *ctx)
 		plat->load_menu(rom_path);
 		context_mount_for(ctx, approot);
 	}
-	/* the metadata of the ROM that is actually booting decides window
-	   behavior (resizability follows the Volvelle platform declaration;
-	   the shell previously never parsed it, so the app window was
-	   fixed-size) */
-	system_meta_parse();
-	plat->set_resizable(core_is_volvelle());
 	plat->viewport_reset_resize();
 	uxn_eval(0x100);
+	/* the metadata parse must follow the boot eval: the ROM registers
+	   its meta block via System/expansion during on-reset, and window
+	   behavior (resizability) follows the Volvelle platform declaration */
+	system_meta_parse();
+	plat->set_resizable(core_is_volvelle());
 	if(dev[0x0f]) {
 		fprintf(stderr, "volvelle-host: %s halted at boot\n", rom_path);
 		return;
@@ -769,14 +768,13 @@ static void
 restart_rom(unsigned int soft)
 {
 	system_reboot(soft);
-	/* the metadata of the ROM that is actually booting decides window
-	   behavior (resizability follows the Volvelle platform declaration;
-	   the shell previously never parsed it, so the app window was
-	   fixed-size) */
-	system_meta_parse();
-	plat->set_resizable(core_is_volvelle());
 	plat->viewport_reset_resize();
 	uxn_eval(0x100);
+	/* parse after the boot eval (the ROM registers its meta block via
+	   System/expansion during on-reset); resizability follows the
+	   Volvelle platform declaration on the live window */
+	system_meta_parse();
+	plat->set_resizable(core_is_volvelle());
 	stdin_done = 0;
 	stdin_seen = 0;
 	deliver_args(argstart, g_argc, g_argv);
