@@ -15,12 +15,14 @@
 #include <time.h>
 #include <unistd.h>
 #include <netdb.h>
+#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <fcntl.h>
 
 #include "core/uxn2_core.h"
 #include "sys_tree.h"
+#include "policy.h"
 #include "context.h"
 #include "notify.h"
 #include "factotum.h"
@@ -125,11 +127,26 @@ static int transport_dbg(void)
 	return dbg;
 }
 
+/* The policy layer (§2.7): the current VM #2 ROM's grants. Set per boot
+   in boot_vm2; the transport consults it at exec time — the caller of
+   the console transport is the foreground ROM by construction. */
+static struct PolicyGrants hc_grants;
+static char hc_rom_sha[POLICY_SHA_HEX];
+static int hc_grants_set;
+
 static int
 transport_connect(void *ud, const char *request, Uint8 *code)
 {
 	(void)ud;
 	*code = 0xff; /* malformed or unallowlisted unless proven otherwise */
+	/* the policy gate (§1.4.6, §2.7, SD33): the caller's grants decide
+	   whether the dial exists at all — denial is 0x15 = 0x00, 0x16 =
+	   0xfe so a ROM can distinguish it from a malformed request */
+	if(!hc_grants_set || hc_grants.transport == POLICY_DENY) {
+		if(transport_dbg()) fprintf(stderr, "[transport] denied by policy (rom %.16s)\n", hc_rom_sha);
+		*code = 0xfe;
+		return -1;
+	}
 	if(transport_dbg()) fprintf(stderr, "[transport] connect '%s'\n", request);
 	char verb[16], host[64], port[8];
 	/* bounded parse: verb host port — nothing else is allowlisted */
@@ -139,6 +156,14 @@ transport_connect(void *ud, const char *request, Uint8 *code)
 	}
 	if(strcmp(verb, "nc") != 0) {
 		if(transport_dbg()) fprintf(stderr, "[transport] verb '%s' rejected\n", verb);
+		return -1;
+	}
+	/* the destination gate (§2.7, SD33): public destinations only by
+	   DEFAULT; loopback, private LAN ranges, and link-local metadata
+	   require an explicit transport-local grant */
+	if(policy_dest_local(host) != 0 && hc_grants.transport != POLICY_GRANT) {
+		if(transport_dbg()) fprintf(stderr, "[transport] local destination '%s' denied\n", host);
+		*code = 0xfe;
 		return -1;
 	}
 	{
@@ -159,6 +184,28 @@ transport_connect(void *ud, const char *request, Uint8 *code)
 				fprintf(stderr, "[transport] resolution fail for '%s' port '%s'\n", host, port);
 			*code = 0x01; /* §1.4: DNS resolution failure */
 			return -1;
+		}
+		/* the dial-time destination re-check (§2.7, SD33): a DNS name
+		   resolving into a loopback, private-LAN, or link-local range is
+		   still a local destination — classified on the resolved address */
+		if(hc_grants.transport != POLICY_GRANT) {
+			struct addrinfo *a;
+			for(a = res; a; a = a->ai_next) {
+				char nb[64];
+				void *addr = NULL;
+				if(a->ai_family == AF_INET)
+					addr = &((struct sockaddr_in *)a->ai_addr)->sin_addr;
+				else if(a->ai_family == AF_INET6)
+					addr = &((struct sockaddr_in6 *)a->ai_addr)->sin6_addr;
+				if(addr && inet_ntop(a->ai_family, addr, nb, sizeof nb)
+				   && policy_dest_local(nb) == 1) {
+					if(transport_dbg())
+						fprintf(stderr, "[transport] resolved %s is local: denied\n", nb);
+					freeaddrinfo(res);
+					*code = 0xfe;
+					return -1;
+				}
+			}
 		}
 		fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
 		if(fd < 0) { freeaddrinfo(res); *code = 0x02; return -1; }
@@ -609,6 +656,15 @@ boot_vm2(const char *rom_path, const char *ctx)
 	/* per-app working root (app.md §5.1): the launcher stays at the data
 	   root (it holds the M1 index contract); installed apps get their own
 	   apps/<id>/ root so their state never collides */
+	/* the policy layer (§2.7, SD21): provenance for the loaded ROM, and
+	   grants per the user policy — untrusted ROMs (outside the install
+	   flow) run isolated (SD15): no sys/ services, no transport */
+	{
+		size_t alen = strlen(hc_apps_dir);
+		int installed = strncmp(rom_path, hc_apps_dir, alen) == 0
+		    && (rom_path[alen] == '/' || rom_path[alen] == '\0');
+		host_core_policy_for(rom_path, ctx, installed);
+	}
 	if(!strcmp(ctx, "launcher")) {
 		core_set_file_root(NULL);
 		sys_tree_set_writer_root(".");
@@ -622,8 +678,16 @@ boot_vm2(const char *rom_path, const char *ctx)
 		core_set_file_root(approot);
 		sys_tree_set_writer_root(approot);
 		host_graph_boot(approot); /* the app's FBP sidecar, when shipped */
-		sys_tree_mount(".", approot, SYS_MOUNT_APP); /* policy-gated sys/ */
-		core_add_grant_root("sys"); /* the mount is a sandbox grant (§2.1) */
+		if(hc_grants.sys_view != POLICY_DENY) {
+			/* the policy-gated sys/ view (§2.2): the granted control files
+			   and service subtrees; factotum only on an explicit grant */
+			unsigned mnt = SYS_MOUNT_APP;
+			if(hc_grants.factotum == POLICY_GRANT) mnt |= SYS_MOUNT_FACTOTUM;
+			sys_tree_mount(".", approot, mnt);
+			core_add_grant_root("sys"); /* the mount is a sandbox grant (§2.1) */
+		} else {
+			fprintf(stderr, "volvelle-host: policy: %s is untrusted, no sys/ services (grant via state/policy.conf)\n", ctx);
+		}
 		plat->load_menu(rom_path);
 		context_mount_for(ctx, approot);
 	}
@@ -830,6 +894,8 @@ host_core_init(void)
 	cx_load_ignore(&g_context, "sys");
 	cx_restore(&g_context, &g_aead, ".");
 	core_set_capture(capture_cb, NULL);
+	/* the policy layer (§2.7): user grants load before any VM boots */
+	policy_load(".");
 }
 
 void
@@ -843,11 +909,33 @@ host_core_menu_invoke(void *ctx, unsigned int routine) { menu_invoke(ctx, routin
 
 /* The standalone-ROM path: ctx naming, session views, and the §3.4
    lifecycle event — everything the shell's boot branch would repeat. */
+/* The policy layer (§2.7, SD21): provenance for a loaded ROM and grants
+ * per the user policy. Called before the ROM boots — the boot vector and
+ * argv delivery may exec the transport (SD33's gate must already hold). */
+void
+host_core_policy_for(const char *rom_path, const char *ctx, int installed)
+{
+	struct PolicyProvenance prov;
+	char device[33];
+	const char *user = getenv("USER");
+	policy_device_id(".", device, sizeof device);
+	if(policy_provenance(rom_path, user, device, &prov) == 0)
+		snprintf(hc_rom_sha, sizeof hc_rom_sha, "%s", prov.rom_sha256);
+	else hc_rom_sha[0] = 0;
+	policy_resolve(&prov, ctx, installed, &hc_grants);
+	hc_grants_set = 1;
+}
+
 void
 host_core_standalone_ctx(const char *rom_path, const char *workdir)
 {
 	hc_standalone_rom = rom_path;
 	set_ctx_from_rom(rom_path);
+	/* single-ROM runs are outside the install flow: isolated by DEFAULT
+	   (SD15) until state/policy.conf grants the hash */
+	host_core_policy_for(rom_path, ctx_id, 0);
+	if(hc_grants.sys_view == POLICY_DENY)
+		fprintf(stderr, "volvelle-host: policy: %s is untrusted, no sys/ services (grant via state/policy.conf)\n", ctx_id);
 	context_mount_for(ctx_id, workdir);
 	{
 		char subj[CX_SUBJECT_CAP];

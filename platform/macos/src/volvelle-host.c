@@ -1113,6 +1113,9 @@ main(int argc, char **argv)
 			core_set_file_root(romdir);
 			host_graph_boot(romdir);
 		}
+		/* the policy gate must hold before the ROM boots: the boot vector
+		   and argv delivery may exec the transport (§2.7, SD33) */
+		host_core_policy_for(boot_rom, NULL, 0);
 		if(!system_boot(boot_rom, single_rom ? 0 : argc > argstart + 1)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", boot_rom);
 			return 2;

@@ -256,8 +256,8 @@ $(BUILD)/deeplink.o: src/deeplink.c src/deeplink.h | $(BUILD)
 $(BUILD)/host_core.o: src/host_core.c src/host_core.h src/sys_tree.h src/context.h src/notify.h src/factotum.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/host_core.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -298,7 +298,9 @@ test: all
 	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac; \
 	./build/bin/uxnasm test/roms/transport.test.tal $(BUILD)/transport.rom >/dev/null; \
 	python3 test/transport-echo.py > $(BUILD)/t/transport-port & tp=$$!; sleep 1; tpport=`head -1 $(BUILD)/t/transport-port`; \
-	tr=`timeout 20 ./build/bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 $(BUILD)/transport.rom "nc 127.0.0.1 $$tpport"`; \
+	mkdir -p $(BUILD)/t/transport/state; \
+	printf 'grant rom=%s cap=transport,transport-local\n' `shasum -a 256 $(BUILD)/transport.rom | awk '{print $$1}'` > $(BUILD)/t/transport/state/policy.conf; \
+	tr=`cd $(BUILD)/t/transport && timeout 60 ../../bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 ../../transport.rom "nc 127.0.0.1 $$tpport"`; \
 	case "$$tr" in *"ok 1 - roundtrip"*"ok 7 - resolve"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
 	kill $$tp 2>/dev/null; wait 2>/dev/null; \
 	mkdir -p $(BUILD)/t/rebooter; \
@@ -460,8 +462,11 @@ $(MOUSE_MAP_NATIVE): test/mouse-map-native.cpp src/mouse_map.c src/mouse_map.h |
 
 DEEPLINK_NATIVE := $(BIN)/deeplink-native
 SD22_NATIVE := $(BIN)/sd22-native
+SD33_NATIVE := $(BIN)/sd33-native
 $(SD22_NATIVE): test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c src/sys_tree.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c
+$(SD33_NATIVE): test/sd33-native.cpp src/policy.c src/policy.h | $(BIN)
+	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd33-native.cpp src/policy.c
 $(DEEPLINK_NATIVE): test/deeplink-native.cpp src/deeplink.c src/deeplink.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -o $@ test/deeplink-native.cpp src/deeplink.c
 
@@ -469,7 +474,7 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(SD33_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
@@ -486,6 +491,7 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_
 	$(DEEPLINK_NATIVE)
 	rm -rf $(BUILD)/t/sd22root && mkdir -p $(BUILD)/t/sd22root
 	$(SD22_NATIVE)
+	$(SD33_NATIVE)
 	( $(RNS_LOOPBACK) recv 2>/dev/null & p=$$!; sleep 1; $(RNS_LOOPBACK) send 2>/dev/null; wait $$p )
 	$(RRCP_SMOKE)
 	rm -rf $(BUILD)/t/rrcproot && mkdir -p $(BUILD)/t/rrcproot
