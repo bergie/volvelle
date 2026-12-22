@@ -1,0 +1,31 @@
+( SPDX-License-Identifier: EUPL-1.2 )
+( Console transport denial fixture (SPEC.md §1.4.6, §2.7, SD4/SD33):  )
+( a ROM the policy layer does not grant transport to execs a dial;    )
+( the denial is 0x15 = 0x00 and 0x16 = 0xfe — distinguishable from a  )
+( malformed request's 0xff. Run WITHOUT a state/policy.conf grant:    )
+(   volvelle-host --renderer dummy --no-rns --status none denial.rom  )
+
+|00 @System &vector $2 &expansion $2 &wst $1 &rst $1 &meta $2 &r $2 &g $2 &b $2 &debug $1 &state $1
+|10 @Console &vector $2 &read $1 &pad $2 &live $1 &code $1 &type $1 &write $1 &error $1 &pad2 $2 &addr $2 &mode $1 &exec $1
+
+|0100
+@on-reset ( -> )
+	;tap-init JSR2
+	#0002 ;tap-plan JSR2
+	( the dial request sits at Console/addr; mode 0 execs it )
+	;request .Console/addr DEO2
+	#00 .Console/mode DEO
+	#01 .Console/exec DEO
+	( the denial is terminal: 0x15 dead, 0x16 denied-by-policy. tap-ok
+	   takes flag^ under msg* — flag deeper, message on top )
+	.Console/live DEI #00 EQU ;s-dead tap-ok
+	.Console/code DEI #fe EQU ;s-code tap-ok
+	;tap-done JSR2
+	#80 .System/state DEO
+	BRK
+
+@request "nc 20 "127.0.0.1 20 "1 00
+@s-dead "denied 20 "dial 20 "reads 20 "dead 00
+@s-code "denied 20 "code 20 "is 20 "0xfe 00
+
+~../../../../lib/tap.tal

@@ -304,6 +304,13 @@ test: all
 	tr=`cd $(BUILD)/t/transport && timeout 60 ../../bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 ../../transport.rom "nc 127.0.0.1 $$tpport"`; \
 	case "$$tr" in *"ok 1 - roundtrip"*"ok 7 - resolve"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
 	kill $$tp 2>/dev/null; wait 2>/dev/null; \
+	./build/bin/uxnasm test/roms/denial.test.tal $(BUILD)/denial.rom >/dev/null; \
+	mkdir -p $(BUILD)/t/denial; \
+	if (cd $(BUILD)/t/denial && ../../bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 ../../denial.rom); then \
+		echo "PASS denial"; \
+	else \
+		echo "FAIL denial"; exit 1; \
+	fi; \
 	mkdir -p $(BUILD)/t/rebooter; \
 	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
 		echo "PASS host-restarts"; \
