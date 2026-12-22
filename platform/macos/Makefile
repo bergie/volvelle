@@ -169,7 +169,7 @@ $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS) $(BUILD)/volvelle.chr
+all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS) $(BUILD)/volvelle.chr $(BUILD)/volvelle-app.stamp
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -368,13 +368,15 @@ test: all
 APP := build/Volvelle.app
 ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
 
-app: all $(APP)
+app: all $(BUILD)/volvelle-app.stamp
 
 # stamp the bundle version with the build time so Launch Services sees a
 # changed bundle on every build (icon caches key on it)
 VERSION_STAMP := $(shell date +%Y%m%d%H%M%S)
 
-$(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
+# the bundle rebuilds off a stamp: $(APP) is a directory, and make
+# does not notice content changes inside it (the stale-binary trap)
+$(BUILD)/volvelle-app.stamp: Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
@@ -386,6 +388,7 @@ $(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	cp ../../assets/volvelle-24x24.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
+	@touch $@
 	@echo "built $(APP)"
 
 # Apple-guideline icon: the HIG squircle with the volvelle glyph, colored
