@@ -1016,6 +1016,11 @@ static void hc_viewport_reset(void) { screen_width = screen_height = 0; screen_r
 static void hc_save(void) { save_frame(); }
 static void hc_restore(void) { restore_frame(); }
 static void hc_load_menu(const char *rom_path) { load_menu(rom_path); }
+static void hc_set_resizable(int resizable)
+{
+	if(ren->set_resizable) ren->set_resizable(resizable);
+}
+
 static void hc_boot_chrome(const char *ctx)
 {
 	{
@@ -1033,7 +1038,7 @@ static void hc_boot_chrome(const char *ctx)
 
 static const struct HostCorePlatform hc_platform = {
 	hc_viewport_height, hc_viewport_reset, hc_save, hc_restore,
-	hc_load_menu, hc_boot_chrome
+	hc_load_menu, hc_boot_chrome, hc_set_resizable
 };
 
 int

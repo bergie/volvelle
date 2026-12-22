@@ -691,6 +691,12 @@ boot_vm2(const char *rom_path, const char *ctx)
 		plat->load_menu(rom_path);
 		context_mount_for(ctx, approot);
 	}
+	/* the metadata of the ROM that is actually booting decides window
+	   behavior (resizability follows the Volvelle platform declaration;
+	   the shell previously never parsed it, so the app window was
+	   fixed-size) */
+	system_meta_parse();
+	plat->set_resizable(core_is_volvelle());
 	plat->viewport_reset_resize();
 	uxn_eval(0x100);
 	if(dev[0x0f]) {
@@ -763,6 +769,12 @@ static void
 restart_rom(unsigned int soft)
 {
 	system_reboot(soft);
+	/* the metadata of the ROM that is actually booting decides window
+	   behavior (resizability follows the Volvelle platform declaration;
+	   the shell previously never parsed it, so the app window was
+	   fixed-size) */
+	system_meta_parse();
+	plat->set_resizable(core_is_volvelle());
 	plat->viewport_reset_resize();
 	uxn_eval(0x100);
 	stdin_done = 0;

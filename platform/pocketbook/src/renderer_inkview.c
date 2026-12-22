@@ -146,4 +146,10 @@ r_destroy(void)
 	fb = NULL;
 }
 
-const volvelle_renderer volvelle_renderer_inkview = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_set_icon, r_destroy};
+static void
+r_set_resizable(int resizable)
+{
+	(void)resizable; /* the e-ink window is device-fixed */
+}
+
+const volvelle_renderer volvelle_renderer_inkview = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_set_icon, r_set_resizable, r_destroy};

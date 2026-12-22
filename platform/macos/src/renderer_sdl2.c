@@ -117,4 +117,10 @@ r_destroy(void)
 	SDL_Quit();
 }
 
-const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_set_icon, r_destroy};
+static void
+r_set_resizable(int resizable)
+{
+	if(window) SDL_SetWindowResizable(window, resizable ? SDL_TRUE : SDL_FALSE);
+}
+
+const volvelle_renderer volvelle_renderer_sdl2 = {r_init, r_resize, r_present, r_get_frame, r_set_frame, r_set_icon, r_set_resizable, r_destroy};

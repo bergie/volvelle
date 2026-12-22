@@ -48,4 +48,10 @@ d_destroy(void)
 {
 }
 
-const volvelle_renderer volvelle_renderer_dummy = {d_init, d_resize, d_present, d_get_frame, d_set_frame, d_set_icon, d_destroy};
+static void
+d_set_resizable(int resizable)
+{
+	(void)resizable;
+}
+
+const volvelle_renderer volvelle_renderer_dummy = {d_init, d_resize, d_present, d_get_frame, d_set_frame, d_set_icon, d_set_resizable, d_destroy};

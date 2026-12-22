@@ -24,6 +24,9 @@ typedef struct volvelle_renderer {
 	void (*set_frame)(int x, int y, int w, int h);
 	/* App icon: size*size ARGB, re-renderable on theme change. */
 	void (*set_icon)(const uint32_t *pixels, int size);
+	/* The user may resize: only Volvelle ROMs (§7.4 "request, then trust
+	   what we read back" — bare Varvara ROMs keep a fixed window). */
+	void (*set_resizable)(int resizable);
 	void (*destroy)(void);
 } volvelle_renderer;
 
