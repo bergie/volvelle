@@ -34,6 +34,7 @@
 #define core_hide_prefix VOLVELLE_P(core_hide_prefix)
 #define core_ro_prefix VOLVELLE_P(core_ro_prefix)
 #define core_set_synthetic_fs VOLVELLE_P(core_set_synthetic_fs)
+#define core_set_snarf_bridge VOLVELLE_P(core_set_snarf_bridge)
 #define core_icon_bytes VOLVELLE_P(core_icon_bytes)
 #define console_input VOLVELLE_P(console_input)
 #define console_stream_byte VOLVELLE_P(console_stream_byte)

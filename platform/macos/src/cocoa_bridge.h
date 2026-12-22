@@ -56,12 +56,18 @@ void cocoa_appearance(char *out, size_t cap);
    1 after the bridge wrote one, so later appearance changes rewrite it. */
 void cocoa_write_theme(const char *cwd, int *owns);
 
-/* .snarf bridge. push: .snarf content -> pasteboard when the file
-   changed (returns 1 pushed). pull: pasteboard -> .snarf on changeCount
-   change (returns 1 pulled). VOLVELLE_PASTEBOARD_NAME selects a custom
-   pasteboard for tests. */
+/* .snarf bridge (SPEC.md §8.4, gesture-gated): the host never writes
+   clipboard content into ROM-visible files and never pushes on file
+   change alone — the clipboard module's chord grants decide, and the
+   core bridge callbacks carry the content. cocoa_clipboard_get/set are
+   the pasteboard surface the callbacks use; cocoa_snarf_pull only
+   samples the changeCount (the bridge's own awareness), writing
+   nothing. cocoa_snarf_push remains for the CLI's OSC 52 flow.
+   VOLVELLE_PASTEBOARD_NAME selects a custom pasteboard for tests. */
 int cocoa_snarf_push(const char *path);
 int cocoa_snarf_pull(const char *path);
+size_t cocoa_clipboard_get(char *out, size_t cap);
+void cocoa_clipboard_set(const char *buf, size_t len);
 
 /* Volvelle data root: $VOLVELLE_ROOT, else
    ~/Library/Application Support/Volvelle. */

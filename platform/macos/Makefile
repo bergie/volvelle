@@ -169,7 +169,7 @@ $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS)
+all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS) $(BUILD)/volvelle.chr
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -257,8 +257,8 @@ $(BUILD)/deeplink.o: src/deeplink.c src/deeplink.h | $(BUILD)
 $(BUILD)/host_core.o: src/host_core.c src/host_core.h src/sys_tree.h src/context.h src/notify.h src/factotum.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/host_core.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/clipboard.h src/clipboard.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/clipboard.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -384,6 +384,9 @@ $(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 # Apple-guideline icon: the HIG squircle with the volvelle glyph, colored
 # from ~/.theme when the user has one, else the HIG built-ins for the
 # current system appearance (icongen resolves the theme itself)
+$(BUILD)/volvelle.chr: ../../assets/volvelle-24x24.chr | $(BUILD)
+	cp $< $@
+
 $(BUILD)/Volvelle.icns: $(ICONGEN) ../../assets/volvelle-24x24.chr | $(BIN)
 	$(ICONGEN) --glyph ../../assets/volvelle-24x24.chr --icns $@
 
@@ -473,6 +476,9 @@ $(SD22_NATIVE): test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c src/sys_tr
 	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c
 $(SD33_NATIVE): test/sd33-native.cpp src/policy.c src/policy.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd33-native.cpp src/policy.c
+CLIPBOARD_NATIVE := $(BIN)/clipboard-native
+$(CLIPBOARD_NATIVE): test/clipboard-native.cpp src/clipboard.c src/clipboard.h | $(BIN)
+	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/clipboard-native.cpp src/clipboard.c
 $(DEEPLINK_NATIVE): test/deeplink-native.cpp src/deeplink.c src/deeplink.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -o $@ test/deeplink-native.cpp src/deeplink.c
 
@@ -480,7 +486,7 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(SD33_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(SD33_NATIVE) $(CLIPBOARD_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot

@@ -63,7 +63,7 @@ check('bundle carries the Apple-guideline icns', existsSync(join(app, 'Contents/
 	mkdirSync(iconDir, { recursive: true })
 	writeFileSync(join(iconDir, 'theme'), Buffer.from([0xf0, 0xa4, 0xf0, 0xa4, 0xf0, 0xa4]))
 	const g = spawnSync(join(platformDir, 'build/bin/icongen'),
-		['--glyph', join(platformDir, 'volvelle.chr'), '--theme', join(iconDir, 'theme'), '--out-dir', join(iconDir, 'set')],
+		['--glyph', join(platformDir, 'build/volvelle.chr'), '--theme', join(iconDir, 'theme'), '--out-dir', join(iconDir, 'set')],
 		{ encoding: 'utf8' })
 	check('icongen generates the iconset', g.status === 0)
 	check('iconset has all Apple sizes', [16, 32, 128, 256, 512].every(s =>
@@ -103,20 +103,37 @@ mkdirSync(scratch, { recursive: true })
 const prevPbFile = join(platformDir, 'build/t/.pb-prev')
 writeFileSync(prevPbFile, execSync('pbpaste', { encoding: 'utf8' }))
 try {
+	// push is gesture-gated (SPEC.md §8.4, SD27): a copy chord (granted
+	// here via the test hook — a headless host cannot receive real Cmd
+	// chords) lets the next .snarf write reach the pasteboard
 	writeFileSync(join(scratch, '.pb'), '')
 	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
-	const push = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
+	const unpushed = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
 		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+	check('ungated snarf write host exits cleanly', unpushed.status === 0)
+	check('.snarf write without a chord stays local', execSync('pbpaste', { encoding: 'utf8' }) === '')
+	const push = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-write.rom')],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, VOLVELLE_TEST_CLIPBOARD: 'copy' } })
 	check('snarf push host exits cleanly', push.status === 0)
-	check('.snarf bridged to the pasteboard', execSync('pbpaste', { encoding: 'utf8' }) === 'pb push test\n')
+	check('.snarf bridged to the pasteboard after the copy chord', execSync('pbpaste', { encoding: 'utf8' }) === 'pb push test\n')
 
+	// pull-on-paste (SD35): the host serves clipboard content only for a
+	// session opened after a paste chord, and never materializes it
 	writeFileSync(join(scratch, '.pb'), 'pb pull test')
 	spawnSync('pbcopy', [], { input: readFileSync(join(scratch, '.pb')) })
 	const pull = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-read.rom')],
-		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000, env: { ...process.env, VOLVELLE_TEST_CLIPBOARD: 'paste' } })
 	check('snarf pull host exits cleanly', pull.status === 0)
-	check('pasteboard bridged into .snarf for the ROM', existsSync(join(scratch, 'snarf-echo.txt')) &&
+	check('pasteboard served into the ROM read session', existsSync(join(scratch, 'snarf-echo.txt')) &&
 		readFileSync(join(scratch, 'snarf-echo.txt'), 'utf8') === 'pb pull test')
+	// without the chord the ROM reads its own (empty) .snarf
+	rmSync(join(scratch, 'snarf-echo.txt'), { force: true })
+	rmSync(join(scratch, '.snarf'), { force: true })
+	const unpulled = spawnSync(host, ['--renderer', 'sdl', '--hidden', '--no-rns', '--restarts', '0', join(platformDir, 'build/snarf-read.rom')],
+		{ encoding: 'utf8', cwd: scratch, timeout: 30000 })
+	check('ungated snarf read host exits cleanly', unpulled.status === 0)
+	check('no paste chord: no clipboard served', !existsSync(join(scratch, 'snarf-echo.txt')) ||
+		readFileSync(join(scratch, 'snarf-echo.txt'), 'utf8') === '')
 } finally {
 	spawnSync('pbcopy', [], { input: readFileSync(prevPbFile) })
 	rmSync(prevPbFile, { force: true })
