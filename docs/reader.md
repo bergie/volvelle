@@ -12,7 +12,7 @@ Volvelle separates document presentation, collection triage, format adaptation, 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ 1. COLLECTION INDEX ROMs (notes, read-later, feeds, books)           │
-│    Fast filterable lists (~3–6 KB each) · triage & plumb launchers   │
+│    Fast filterable lists (~3-6 KB each) · triage & plumb launchers   │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ sys/plumb → open request
                                 │ (to: read · path: · cursor: · …)

@@ -45,7 +45,7 @@ The host binds an attenuated @reticulum/dacar capability token to the ROM's fact
  * A ROM may optionally pass a narrower Dacar token via cap=<token> during session setup to attenuate its own privileges further (for example scoping a commit signature to a single repository), but it can never escalate beyond its launcher-bound intersection.
  * When minting or signing tokens destined for remote smart-hosts (such as UUCP/RNCP batch jobs), factotum embeds the three-party provenance chain (user, device, author, rom_sha256) into the Dacar caveats so remote nodes can enforce provenance-aware authorization.
 ## 3. Virtual Filesystem Namespace (factotum/)
-All paths under factotum/ (relative to the ROM's working directory) are synthetic files served by the host runtime via Varvara's File device (0xa0). The mount is optional: hosts without Factotum simply omit the directory, and ROMs MUST treat a failed factotum/ctl read as an empty capability set and degrade accordingly (app.md §7.5).
+All paths under factotum/ (relative to the ROM's working directory) are synthetic files served by the host runtime via Varvara's File device (0xa0). The mount is optional: hosts without Factotum omit the directory, and ROMs MUST treat a failed factotum/ctl read as an empty capability set and degrade accordingly (app.md §7.5).
 factotum/
 ├── ctl              # Read-only ndb listing of public keys & capabilities visible to this ROM
 ├── clone            # Read-only session allocator. Returns a 2-hex-digit session ID (for example "00\n")
@@ -173,7 +173,7 @@ Role: decrypt
 
 ### 4.5 The Host Keyring
 
-The keyring is the set of key files Factotum owns under the host data root, all mode `0600` and never mounted into any ROM's view. Load-or-mint applies to each: a file that is absent is minted with fresh random material on first use, so every host boots to a working keyring with no interactive setup, and hosts minted from backup restores simply reuse the restored material.
+The keyring is the set of key files Factotum owns under the host data root, all mode `0600` and never mounted into any ROM's view. Load-or-mint applies to each: a file that is absent is minted with fresh random material on first use, so every host boots to a working keyring with no interactive setup, and hosts minted from backup restores reuse the restored material.
 
 | File | Size | Content |
 |---|---|---|

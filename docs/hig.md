@@ -217,7 +217,7 @@ Host runtimes normalize hardware-specific keyboards (such as the T-Deck Max TCA8
 
 ### 5.2 Tier A: Host-Intercepted Global Chords (Never Reach ROMs)
 
-The chord modifier is each platform's idiomatic shortcut modifier (SPEC.md §1.3, SD41): `Cmd` on macOS, `Ctrl` on Windows and Linux desktops, `Alt` on T-Deck Max. The table below spells the modifier-flexible form; the concrete per-platform forms are pinned in `platform_*.md` (macOS: `Cmd+Esc`, `Cmd+Space`, `Cmd+T`, `Cmd+I` — platform_macos.md), and a host MAY honor the table's spelling as an additional synonym.
+The chord modifier is each platform's idiomatic shortcut modifier (SPEC.md §1.3, SD41): `Cmd` on macOS, `Ctrl` on Windows and Linux desktops, `Alt` on T-Deck Max. The table below spells the modifier-flexible form. The concrete per-platform forms are pinned in `platform_*.md` (macOS: `Cmd+Esc`, `Cmd+Space`, `Cmd+T`, `Cmd+I`, per `platform_macos.md`), and a host MAY honor the table's spelling as an additional synonym.
 
 Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as `Controller/key` `#1b`, meaning *back / cancel* in every ROM (close modal overlay, exit edit mode, and pop view stack. In modal editors, `Esc` exits `INSERT` to `NORMAL` mode first). This is a deliberate Palm deviation, stated as such: PalmOS ended each form with an explicit `Done` button. Volvelle instead keeps back/cancel on one always-available key.
 

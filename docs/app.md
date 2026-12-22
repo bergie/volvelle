@@ -192,7 +192,7 @@ The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https
 
 ### 7.2 Plain-text storage & single-writer Maildir rules
 
-- Store user data as plain-text files or Maildir collections inside the ROM's working directory (`<root>/<account-id>/` for multi-account utilities). Use the canonical format stack (`file_formats.md`: Markdown, recfiles, TSV, and so on, per `utility.md` §7.15). Reserve ICS/vCard for external sync boundaries (`pim.md` §3.4, §4.6). Binary stays at the edges.
+- Store user data as plain-text files or Maildir collections inside the ROM's working directory (`<root>/<account-id>/` for multi-account utilities). Use the canonical format stack (`file_formats.md`: Markdown, recfiles, TSV, per `utility.md` §7.15). Reserve ICS/vCard for external sync boundaries (`pim.md` §3.4, §4.6). Binary stays at the edges.
 - Terminate variable-length records with `--end--`. Skip incomplete files on read.
 - Never rewrite a shared mutable index concurrently with the host: use append/create-only message files (`spool/out/`, `spool/in/`, `new/`, `cur/`), copy-then-delete moves, and host-owned atomic `.tsv` tables.
 
@@ -222,7 +222,7 @@ The metadata structure is canonical in **HIG §8.1** (upstream: [metadata](https
 
 ### 7.5 Capability discovery and graceful degradation
 
-Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usable in a bare `uxnemu` or `uxn11` where nobody processes spools, `factotum/` does not exist, the `sys/` tree is absent, and the Console transport extension (§7.3) is missing. Host services are a **feature ladder** the ROM discovers at runtime, never a requirement it assumes. Design for descent: as energy, links, and host services fall away, the app scales down cleanly toward the standalone core instead of failing. It uses only the resources actually available (§6):
+Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usable in a bare `uxnemu` or `uxn11` where nobody processes spools, `factotum/` does not exist, the `sys/` tree is absent, and the Console transport extension (§7.3) is missing. Host services are a **feature ladder** the ROM discovers at runtime, never a requirement it assumes. Design for descent: as energy, links, and host services fall away, the app scales down cleanly toward the standalone core instead of failing. It uses only the resources available to it (§6):
 
 | Capability present | Unlocks |
 |---|---|
@@ -234,7 +234,7 @@ Every Volvelle app is a Varvara app: the same ROM must boot and be genuinely usa
 | Console exec extension | Direct byte-stream transports (§7.3) |
 
 - **Discover once, cache, re-check on failure.** At reset, probe each capability (read `spool/ctl`, read `factotum/ctl`, attempt a `sys/` read) and cache the verdict in zero-page. While active, re-check at the §6 polling budget or immediately when an operation fails. A dropped link or vanished service then transitions the UI to `[ OFFLINE ]` or `[ STANDALONE ]` instead of erroring.
-- **Absent capability means the feature is unavailable, visibly.** Hide or disable the verbs that need it, with a one-tap explanation (`[ QUEUED: NO SPOOLER ]`, `[ LOCKED: NO FACTOTUM ]`). Never crash, hang, render a blank view, or fake success. Features queue where semantics allow: spool jobs written to `spool/out/` simply wait for a spooler (`utility.md` §7.6). Sealed content stays listed but unopenable.
+- **Absent capability means the feature is unavailable, visibly.** Hide or disable the verbs that need it, with a one-tap explanation (`[ QUEUED: NO SPOOLER ]`, `[ LOCKED: NO FACTOTUM ]`). Never crash, hang, render a blank view, or fake success. Features queue where semantics allow: spool jobs written to `spool/out/` wait for a spooler (`utility.md` §7.6). Sealed content stays listed but unopenable.
 - **Standalone is the product, not a fallback.** The core loop must be worth using with zero host services. Anything that cannot degrade (a feature with no standalone story) needs explicit justification in the bundle README (`utility.md` §8 capability profiles), and usually belongs in the host graph rather than the ROM.
 
 ### 7.6 Deep links: argv and the open request

@@ -48,7 +48,7 @@ Follow this order. Keep the person's attention on the problem.
    - the Factotum capabilities needed (protocols, roles, scopes), as the `needs` line of the bundle's signed manifest (§7.14).
 6. **Build in this order**: schemas, host components (pure logic first, and only if the platform set cannot express them), graphs, adapters, spool/directory fixtures and conformance tests, ROM file/spool library, ROM screens, wiring, tests.
 7. **Run the acceptance checklist** (§15) and report any item you could not satisfy.
-8. **Report briefly**: what was built, standalone versus host capabilities, assumptions relied on, deviations, platform requests, and anything the person must do by hand (vendoring, claim code, creating the data directory, and so on).
+8. **Report briefly**: what was built, standalone versus host capabilities, assumptions relied on, deviations, platform requests, and anything the person must do by hand (vendoring, claim code, creating the data directory).
 
 ## 4 Glossary
 
@@ -131,7 +131,7 @@ Both `.tal` source and assembled `.rom` are committed (A21), verified by a build
 
 ```
 my-utility/
-├── README.md              # problem, capability profile, standalone vs hosted behaviour,
+├── README.md              # problem, capability profile, standalone vs hosted behavior,
 │                          # directory layout, spool table, Acme tag defaults & key map
 ├── CHANGELOG.md           # Keep a Changelog: `## [Unreleased]` and `## [<degree>K] - <date>` sections
 ├── AGENTS.md              # tells LLM agents to follow pinned specs (100K)
@@ -182,7 +182,7 @@ my-utility/
 
 ### 6.7 Licensing (A8)
 
-- DEFAULT licence is EUPL-1.2 (`SPDX-License-Identifier: EUPL-1.2` in every source file).
+- DEFAULT license is EUPL-1.2 (`SPDX-License-Identifier: EUPL-1.2` in every source file).
 
 ### 6.8 README and AGENTS requirements
 
@@ -228,7 +228,7 @@ MUST follow `app.md` (`100K`):
 ### 7.3 Host graph layer
 
 - **Platform component set (`100K`):** Graphs use only audited components implemented in at least two FBP runtimes (runtime parity, `components.md` §1). Utility-specific JS components are a recorded Deviation (`src/components/`) and restrict the bundle to platforms whose FBP runtime is JS (for example the web platform).
-- **No mode flags:** Configuration ports carry values, never behaviour switches.
+- **No mode flags:** Configuration ports carry values, never behavior switches.
 - **Errors:** Every fallible component wires its `error` outport to the standard MsgPack error envelope (`[uint8 code, str source, str message]`, `components.md` §1) or uses assembly-style error accumulation. Port types come from the platform component set. Graphs never depend on JSON Schema validation at runtime (§6.4).
 - **Capability-based assembly:** Provide `graphs/host.json` (capable hosts run all adapters locally) and, where constrained devices are supported, `graphs/device.json` + `graphs/companion.json` to farm out heavy adapters over RRCP.
 
@@ -413,4 +413,4 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
 - [ ] Suspend and relaunch restores the exact prior view from state. Corrupt state falls back to defaults. The escape hatch resets UI state without touching user data.
 - [ ] User-facing data uses plain text in standardized or pseudo-standard formats where they exist (§7.15). Bespoke formats are flat, self-describing, documented, and binary stays at the edges.
-- [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.rec` (exact pins, EUPL-1.2-compatible licences) are complete.
+- [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.rec` (exact pins, EUPL-1.2-compatible licenses) are complete.

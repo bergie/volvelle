@@ -241,7 +241,7 @@ Because `freebusy.ics` is typically under 2 KB, it replicates effortlessly over 
 
 ### 4.6 Boundary projection: iCalendar
 
-As with contacts (§3.4), iCalendar is not a storage format (`file_formats.md` §4.2). Projection graphs emit and accept [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) VCALENDAR/VEVENT only at external sync boundaries: CalDAV (§6), iTIP invites and replies (§4.5), and import/export with external calendars. Outbound projection renders the §4.1 record fields back to iCalendar (`Dtstart` to `DTSTART`, `Rrule` to `RRULE`, `Attendee` to `ATTENDEE;CN=…;PARTSTAT=…`, and so on), and inbound projection applies the §4.1 normalizers. `cal/freebusy/freebusy.ics` (§4.4) is the one iCalendar file served as-is, because it exists only for external consumption.
+As with contacts (§3.4), iCalendar is not a storage format (`file_formats.md` §4.2). Projection graphs emit and accept [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) VCALENDAR/VEVENT only at external sync boundaries: CalDAV (§6), iTIP invites and replies (§4.5), and import/export with external calendars. Outbound projection renders the §4.1 record fields back to iCalendar (`Dtstart` to `DTSTART`, `Rrule` to `RRULE`, `Attendee` to `ATTENDEE;CN=…;PARTSTAT=…`), and inbound projection applies the §4.1 normalizers. `cal/freebusy/freebusy.ics` (§4.4) is the one iCalendar file served as-is, because it exists only for external consumption.
 
 ## 5. Tasks Specification (`tasks/<scope>/`)
 

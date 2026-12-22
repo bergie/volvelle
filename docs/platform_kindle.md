@@ -85,7 +85,7 @@ The build is a cross-compile from the vendored tree against a per-generation sys
 ```
 platform/kindle/
   src/                    host core: display/eink backends, input, storage, powerd integration
-  Makefile                per-generation sysroot targets; same plain-make discipline as platform/android
+  Makefile                per-generation sysroot targets, same plain-make discipline as platform/android
   sysroots/<gen>/         recorded sysroot recipes (never committed blobs)
   apps/<id>/              single-ROM KFMon bundles
   test/                   device-driver conformance (SD31 harness contract)

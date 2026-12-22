@@ -127,7 +127,7 @@ Plain-text / Markdown body...
 
 ### 3.3 Transport Bridges & Custody Topology
 
-#### A. Two IMAP/SMTP accounts (shore gateway ⇄ RRCP ⇄ handheld)
+**A. Two IMAP/SMTP accounts (shore gateway ⇄ RRCP ⇄ handheld)**
 * **Ingress (shore → handheld):**
   * A shore FBP worker watches both IMAP accounts (`IDLE` / `CONDSTORE`) as **periodic proactive work** per the Mail profile's gateway role ([`profiles/mail.md`](https://github.com/bergie/rrcp) §1.1, `comms.md` §1.5). Upstream mail is fetched on the gateway's schedule and held in its mailboxes, so the handheld's sync never waits on an IMAP session. The worker strips HTML bloat into clean Markdown (preserving links and `alt` text), and enqueues RFC 5322 bundles into the `mail/personal` and `mail/work` RRCP queues (graph-side `rrcp/Enqueue`, with payloads riding as RRCP items/Resources, not ROM-facing spool files).
   * **Link-tier staging:** headers and the first 4 KB of plain-text body ship at `A` (priority) grade across all links. Attachments exceeding 16 KB (and raw HTML parts) are split into separate `W` (bulk) RRCP bundles held in shore custody until unmetered broadband is active.
@@ -136,7 +136,7 @@ Plain-text / Markdown body...
   * `mail.rom` writes composed messages to `mail/outbox/` and hands them to RRCP addressed to the shore node. Once the shore node ACKs RRCP custody, the local copy moves to `<account>/sent/`, and the shore bridge submits via SMTP MSA (`msmtp`/Postfix) and appends to IMAP `Sent`.
 * **Bidirectional flag sync:** moving a message from `new/` to `cur/` or `archive/` emits a lightweight RRCP flag-sync op (`\Seen`, `Archive`) so upstream IMAP state stays consistent across the T-Deck Max, phone, and laptop.
 
-#### B. Winlink account (boat `pat` router ⇄ RRCP ⇄ handheld)
+**B. Winlink account (boat `pat` router ⇄ RRCP ⇄ handheld)**
 * **Ingress & egress custody:** Winlink traffic routes between the handheld and the boat's Linux host running [pat](https://getpat.io/) (which interfaces with the HF transceiver and onboard network).
 * **Network-end transport state machine (FBP host graph + `pat`):** the boat host monitors `@meri-imperiumi/signalk-internet` connectivity state:
   1. **Internet available (Starlink / shore Wi-Fi / LTE):** triggers `pat connect telnet` immediately when outbound mail arrives in the boat's `mail/winlink` spool route, plus a periodic background poll (default: every 30 minutes).
