@@ -73,7 +73,7 @@ The clause→test map for `SPEC.md` §10. SPEC.md is the normative owner of the 
 | Clause | Test |
 | --- | --- |
 | §8.1 notifications (Maildir, levels) | `notify-native` (levels, gating, rate limit); remote-origin signature verification: **gap** |
-| §8.2 context engine | `context-native` (blacklist-before-ring, ciphertext at rest, teardown), `context.test` (ROM-facing views) |
+| §8.2 context engine (capture semantics, CE4/CE6/CE10, at-rest ciphertext) | `context-native` (78 assertions: capture event semantics, exclusion-before-ring, ring bounds, grants/views/teardown, ignore list, `VLT1` ciphertext, foreign-keystore silent empty restore, settings reset); `context.test` (ROM side: view loading, line indexing, absent-file fallback, the plumb nudge); stale views are cleaned at next boot (`cx_mount_views` unmounts first) — capture conformance across hosts is the same fixture set the web host runs (`context.test.mjs`, `context-views.test.mjs`, `context-tal.test.mjs`) |
 | §8.3 theme | `theme.test` (ROM-facing ladder), `bridge.test.mjs` (appearance → `.theme` seeding) |
 | §8.4 clipboard (SD27, SD35, SD41) | `clipboard-native` (grant lifecycle, expiry by input event and interval, VM scoping, focus change); `bridge.test.mjs` snarf section (ungated write stays local, gated write reaches the pasteboard, gated read serves one session, ungated read serves the ROM's own file) |
 

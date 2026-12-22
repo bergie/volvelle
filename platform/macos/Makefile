@@ -55,7 +55,7 @@ $(TRAMP_O): src/trampoline.c src/trampoline.h src/icongen.h src/rom_meta.h | $(B
 $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
 	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O) $(MANIFEST_O) src/rom_meta.c -lz
 
-LIB_TESTS := manifest menubar theme
+LIB_TESTS := manifest menubar theme context
 # platform-local conformance fixtures (parity-checked against uxn_test)
 LOCAL_TESTS := opcode file factotum resize
 # runner-only fixture (argv delivery); runs last with console args
