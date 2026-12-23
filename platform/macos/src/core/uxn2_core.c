@@ -495,6 +495,35 @@ system_deo_colorize(void)
 	screen_reqdraw = 1;
 }
 
+/* The host-authoritative resize (§1.2 E3): the host owns the pane and
+   pre-sizes the Screen so the ROM reads its true viewport. Unlike
+   screen_resize (the ROM's own request, which the host may clamp via
+   the resize callback), this MUST NOT re-enter the host's callback —
+   a host resize routed back through the clamp reverts the pane and
+   leaves the ROM on the old canvas while the window grows. */
+/* The render buffer grows with the Screen; capacity tracked so the
+   realloc is a no-op when nothing changed. screen_update's ROM path
+   and the host-authoritative resize both use it. */
+static int screen_pixel_capacity;
+
+static void
+screen_grow_pixels(void)
+{
+	int need = screen_width * screen_height * screen_zoom * screen_zoom;
+	if(need > screen_pixel_capacity) {
+		screen_pixel_capacity = need;
+		screen_pixels = realloc(screen_pixels, need * sizeof(unsigned int));
+	}
+}
+
+void
+core_host_resize(int width, int height)
+{
+	screen_resize(width, height);
+	screen_reqsize = 0; /* the host already applied it; no clamp round-trip */
+	screen_grow_pixels(); /* the buffer must track now: the ROM path was skipped */
+}
+
 void
 screen_resize(int width, int height)
 {
@@ -548,12 +577,7 @@ screen_update(void)
 	if(screen_vector)
 		uxn_eval(screen_vector);
 	if(screen_reqsize) {
-		static int pixel_capacity;
-		int need = screen_width * screen_height * screen_zoom * screen_zoom;
-		if(need > pixel_capacity) {
-			pixel_capacity = need;
-			screen_pixels = realloc(screen_pixels, need * sizeof(unsigned int));
-		}
+		screen_grow_pixels();
 		screen_reqsize = 0;
 		emu_resize();
 	}

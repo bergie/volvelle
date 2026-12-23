@@ -87,6 +87,8 @@ static const char *apps_dir = "build/apps";
 static const char *app_rom;
 static int bundle_mode, owns_theme;
 static char cur_appearance[8];
+extern Uint8 *ram; /* the foreground VM's zero page (debug) */
+
 static char snarf_path[1024] = ".snarf";
 
 /* The host clock in ms (the clipboard interval rule's cadence; §8.4). */
@@ -592,6 +594,8 @@ present(void)
 	ren->present(comp, shell_w, shell_h, zoom);
 	if(dump_file) {
 		dbglog("present shell=%dx%d screen=%dx%d", shell_w, shell_h, screen_width, screen_height);
+		/* rewrite in place: the dump is the LATEST composite, not a log */
+		rewind(dump_file);
 		fwrite(comp, sizeof(uint32_t), (size_t)shell_w * shell_h, dump_file);
 		fflush(dump_file);
 	}
@@ -723,7 +727,7 @@ layout_vm(int width, int height)
 	int st_h = status_visible ? STATUS_H : 0;
 	if(screen_width != width || screen_height != height - st_h) {
 		screen_width = screen_height = 0;
-		screen_resize(width, height - st_h);
+		core_host_resize(width, height - st_h);
 	}
 	if(status_alive && (svm_width() != width || svm_height() != STATUS_H)) {
 		svm_resize(width, STATUS_H);
@@ -1023,7 +1027,7 @@ rename_for_rom(int argc, char **argv)
 /* --- host_core platform hooks (pixel/OS seams) ------------------------- */
 
 static int hc_viewport_height(void) { return app_viewport_height(); }
-static void hc_viewport_reset(void) { screen_width = screen_height = 0; screen_resize(APP_W, app_viewport_height()); }
+static void hc_viewport_reset(void) { screen_width = screen_height = 0; core_host_resize(APP_W, app_viewport_height()); }
 static void hc_save(void) { save_frame(); }
 static void hc_restore(void) { restore_frame(); }
 static void hc_load_menu(const char *rom_path) { load_menu(rom_path); }
@@ -1313,15 +1317,27 @@ main(int argc, char **argv)
 		{
 			const char *tr = getenv("VOLVELLE_TEST_RESIZE");
 			if(tr && ren == &volvelle_renderer_sdl2) {
-				static int resized, loops2;
-				if(!resized && ++loops2 > 120) {
-					int rw = 0, rh = 0;
-					resized = 1;
-					if(sscanf(tr, "%dx%d", &rw, &rh) == 2) {
+				static int loops2;
+				++loops2; if(loops2 > 120 && loops2 % 12 == 0) {
+					/* stepwise: 320x240 -> the target over 8 steps,
+					   the same event cadence a user drag produces */
+					int rw = 0, rh = 0, tw = 0, th = 0;
+					sscanf(tr, "%dx%d", &tw, &th);
+					{
+						int step = (loops2 - 120) / 12;
+						int denom = 8;
+						int done = 0;
+						(void)denom; (void)done;
+						if(step >= 8) { rw = tw; rh = th; }
+						else {
+							rw = 320 + (tw - 320) * step / 8;
+							rh = 240 + (th - 240) * step / 8;
+						}
 						extern SDL_Window *volvelle_sdl_window(void);
 						SDL_Window *win = volvelle_sdl_window();
 						if(win) SDL_SetWindowSize(win, rw, rh);
-						fprintf(stderr, "[test] resized window to %dx%d\n", rw, rh);
+						fprintf(stderr, "[test] resized to %dx%d screen=%dx%d count=%d cap=%d\n",
+						    rw, rh, screen_width, screen_height, ram[0x03], ram[0x24]);
 					}
 				}
 			}

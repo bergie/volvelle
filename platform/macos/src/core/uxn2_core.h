@@ -166,6 +166,9 @@ void mouse_scroll(Uint16 x, Uint16 y);
 
 /* Screen: hosts resize before boot and drive frames at their own cadence. */
 void screen_resize(int width, int height);
+/* the host-authoritative pane resize: sets the Screen size without the
+   ROM-request callback round-trip (E3; see core_host_resize in the core) */
+void core_host_resize(int width, int height);
 void screen_update(void);
 
 /* Stack depths (exposed for harness stack-leak checks). */
