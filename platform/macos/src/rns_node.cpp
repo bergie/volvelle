@@ -224,9 +224,11 @@ rrcp_node_spool_stat(char *out, size_t cap)
 				}
 			}
 		}
+		/* the grammar pins all four grades in the summary (0/A/G/W) */
 		snprintf(out, cap,
-		    "queued:%d\nurgent:%d\nactive:%d\nsummary:%c:%d %c:%d %c:%d\n",
+		    "queued:%d\nurgent:%d\nactive:%d\nsummary:%c:%d %c:%d %c:%d %c:%d\n",
 		    queued, urgent, active,
+		    gradeLetters[0][0], counts[0],
 		    gradeLetters[1][0], counts[1],
 		    gradeLetters[2][0], counts[2],
 		    gradeLetters[3][0], counts[3]);

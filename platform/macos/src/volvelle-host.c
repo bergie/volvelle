@@ -90,6 +90,7 @@ static char cur_appearance[8];
 extern Uint8 *ram; /* the foreground VM's zero page (debug) */
 
 static char snarf_path[1024] = ".snarf";
+static char *g_fonts_src; /* the resolved font source dir (captured pre-chdir) */
 
 /* The host clock in ms (the clipboard interval rule's cadence; §8.4). */
 static long long
@@ -1096,6 +1097,26 @@ main(int argc, char **argv)
 		else break;
 	}
 	argstart = i;
+	/* the canonical fonts (§2.3): the source resolved here — BEFORE the
+	   chdir to the data root — the repo checkout runs from platform/macos,
+	   the bundle ships its own Resources/fonts */
+	{
+		static char fonts_src[1100];
+		if(bundle_mode && romdir_buf[0])
+			snprintf(fonts_src, sizeof fonts_src, "%s/../fonts", romdir_buf);
+		else if(access("../../fonts/atkinson.uf1", F_OK) == 0)
+			snprintf(fonts_src, sizeof fonts_src, "../../fonts");
+		else if(access("fonts/atkinson.uf1", F_OK) == 0)
+			snprintf(fonts_src, sizeof fonts_src, "fonts");
+		{
+			char abs[1200];
+			if(fonts_src[0] && realpath(fonts_src, abs))
+				snprintf(fonts_src, sizeof fonts_src, "%s", abs);
+			else
+				fonts_src[0] = 0;
+		}
+		g_fonts_src = fonts_src[0] ? fonts_src : NULL;
+	}
 	/* the data root (§2, SD31): --root wins; a bundle run falls back to
 	   the Application Support default (or VOLVELLE_ROOT); a plain run
 	   keeps the process cwd as before. Every launch mode anchors here
@@ -1288,6 +1309,12 @@ main(int argc, char **argv)
 	sys_tree_set_rom("launcher.rom", launcher_path);
 	if(status_path) sys_tree_set_rom("status.rom", status_path);
 	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
+	/* the canonical fonts (§2.3): the source captured before the chdir */
+	if(g_fonts_src) {
+		int copied = sys_tree_fonts(g_fonts_src);
+		if(getenv("VOLVELLE_DEBUG"))
+			fprintf(stderr, "[fonts] source=%s copied=%d\n", g_fonts_src, copied);
+	}
 	/* SD31: the corpus runner kills with SIGTERM/SIGINT; the flag is
 	   observed by the main loop (never acted on inside the handler), so
 	   the shutdown runs the ordinary flush path — pending File writes

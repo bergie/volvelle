@@ -109,6 +109,87 @@ count_new(const char *dir)
 	return n;
 }
 
+/* sys/state/last_note (SPEC §2.3): the newest notification's title,
+ * for the lock bulletin. Scans every app Maildir (new + cur — a just-
+ * consumed note is still the newest) and picks the newest file by
+ * mtime; writes `title:<text>` in the sys/ no-space form. Absent when
+ * no notification exists (clock honesty: omitted, never faked). */
+static void
+notify_last_note(const char *sysDir, const char *appsDir)
+{
+	char path[1300], newest[1300], line[512], title[512], best_name[128];
+	DIR *d;
+	struct dirent *de;
+	best_name[0] = 0;
+	const char *apps[2] = { appsDir, NULL };
+	(void)apps;
+	newest[0] = 0;
+	d = opendir(appsDir);
+	if(d) {
+		while((de = readdir(d))) {
+			if(de->d_name[0] == '.') continue;
+			for(int pass = 0; pass < 2; pass++) {
+				/* the maildir's own dirent: sharing `de` would clobber the
+				   outer loop's entry (readdir's end-of-stream returns NULL
+				   and the next pass would dereference it) */
+				struct dirent *mde;
+				struct stat st;
+				snprintf(path, sizeof path, "%s/%s/notify/%s", appsDir, de->d_name,
+					pass == 0 ? "new" : "cur");
+				DIR *md = opendir(path);
+				if(!md) continue;
+				while((mde = readdir(md))) {
+					char fp[1400];
+					if(mde->d_name[0] == '.') continue;
+					/* the notification id embeds its timestamp
+					   (YYYYMMDD-HHMMSS.mmm.seq) so the name order IS the
+					   chronology — deterministic where second-resolution
+					   mtimes tie */
+					if(strcmp(mde->d_name, best_name) > 0) {
+						snprintf(best_name, sizeof best_name, "%s", mde->d_name);
+						snprintf(newest, sizeof newest, "%s/%s", path, mde->d_name);
+					}
+				}
+				closedir(md);
+			}
+		}
+		closedir(d);
+	}
+	/* materialize sys/state/ and write or clear the note */
+	snprintf(path, sizeof path, "%s/state", sysDir);
+	mkdirs(path);
+	snprintf(path, sizeof path, "%s/state/last_note", sysDir);
+	if(newest[0] == 0) {
+		remove(path);
+		return;
+	}
+	FILE *f = fopen(newest, "rb");
+	if(!f) return;
+	title[0] = 0;
+	while(fgets(line, sizeof line, f)) {
+		if(strncmp(line, "title:", 6) == 0) {
+			char *p = line + 6;
+			while(*p == ' ') p++;
+			size_t n = strlen(p);
+			while(n && (p[n-1] == '\n' || p[n-1] == '\r')) p[--n] = 0;
+			snprintf(title, sizeof title, "%s", p);
+			break;
+		}
+		if(line[0] == '\n') break; /* headers end */
+	}
+	fclose(f);
+	if(getenv("VOLVELLE_DEBUG"))
+		fprintf(stderr, "[last-note] newest=%s title=[%s]\n", newest, title);
+	if(!title[0]) {
+		remove(path);
+		return;
+	}
+	f = fopen(path, "w");
+	if(!f) return;
+	fprintf(f, "title:%s\n", title);
+	fclose(f);
+}
+
 int
 notify_stat_update(const char *sysDir, const char *appsDir)
 {
@@ -127,6 +208,8 @@ notify_stat_update(const char *sysDir, const char *appsDir)
 	}
 	snprintf(path, sizeof path, "%s/notify", sysDir);
 	mkdirs(path);
+	if(getenv("VOLVELLE_DEBUG"))
+		fprintf(stderr, "[notify-stat] sys=%s apps=%s total=%d\n", sysDir, appsDir, total);
 	snprintf(path, sizeof path, "%s/notify/stat", sysDir);
 	{
 		FILE *f = fopen(path, "w");
@@ -134,6 +217,7 @@ notify_stat_update(const char *sysDir, const char *appsDir)
 		fprintf(f, "unread: %d\n", total);
 		fclose(f);
 	}
+	notify_last_note(sysDir, appsDir);
 	return total;
 }
 

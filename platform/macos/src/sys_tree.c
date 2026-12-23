@@ -137,6 +137,58 @@ sys_clock_now(char *out, size_t cap)
 	    local, utc, (long long)secs, date, tim, watch);
 }
 
+/* sys/fonts/ (§2.3): the canonical UFX companions and the HIG-cell
+   atlases, materialized once into the shared tree (read-only to ROMs).
+   The host copies from its font source (the bundle's Resources/fonts
+   or the repo checkout); a missing source just leaves the directory
+   absent (the standalone degradation: ROMs embed their own fonts). */
+static const char *const sysFontFiles[] = {
+	"atkinson.uf1", "atkinson-mono.uf1",
+	"atkinson.uf2", "atkinson-mono.uf2",
+	"atkinson.uf3", "atkinson-mono.uf3",
+	"ceva.uf2", "ceva.uf3",
+	"atkinson-8x16.tal", "atkinson-mono-8x16.tal",
+	"atkinson-16x24.tal", "atkinson-mono-16x24.tal",
+	"ceva-16x16.tal", "ceva-24x24.tal",
+	NULL
+};
+
+int
+sys_tree_fonts(const char *srcDir)
+{
+	char dir[1200];
+	int copied = 0;
+	if(!srcDir || !srcDir[0]) return -1;
+	snprintf(dir, sizeof dir, "%s/fonts", sysDataRoot);
+	if(sys_mkdirs(dir) != 0) return -1;
+	for(int i = 0; sysFontFiles[i]; i++) {
+		char src[1400], dst[1400];
+		struct stat a, b;
+		snprintf(src, sizeof src, "%s/%s", srcDir, sysFontFiles[i]);
+		snprintf(dst, sizeof dst, "%s/%s", dir, sysFontFiles[i]);
+		if(stat(src, &a) != 0 || !S_ISREG(a.st_mode)) continue;
+		/* refresh only when the source differs (size is enough: these
+		   are versioned artifacts, never edited in place) */
+		if(stat(dst, &b) == 0 && b.st_size == a.st_size) continue;
+		{
+			FILE *in = fopen(src, "rb"), *out;
+			if(!in) continue;
+			out = fopen(dst, "wb");
+			if(!out) {
+				fclose(in);
+				continue;
+			}
+			char buf[4096];
+			size_t n;
+			while((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+			fclose(in);
+			fclose(out);
+			copied++;
+		}
+	}
+	return copied;
+}
+
 /* sys/rns/state from the transport's identity + interface table (§2.2). */
 extern int volvelle_rns_host_identity_hash(char *out, size_t cap);
 extern int volvelle_rns_host_pubkey(char *out, size_t cap);

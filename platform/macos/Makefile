@@ -385,6 +385,11 @@ $(BUILD)/volvelle-app.stamp: Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volv
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(CLI) $(APP)/Contents/MacOS/volvelle-cli
 	cp $(MAC_ROMS) $(ROMDIRS)/
+	mkdir -p $(APP)/Contents/Resources/fonts
+	cp ../../fonts/atkinson*.uf* ../../fonts/ceva*.uf* $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/atkinson-8x16.tal ../../fonts/atkinson-mono-8x16.tal $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/atkinson-16x24.tal ../../fonts/atkinson-mono-16x24.tal $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/ceva-16x16.tal ../../fonts/ceva-24x24.tal $(APP)/Contents/Resources/fonts/
 	cp ../../assets/volvelle-24x24.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
