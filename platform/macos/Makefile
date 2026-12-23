@@ -359,6 +359,18 @@ test: all
 		echo "PASS host-sd31-term"; \
 	else \
 		echo "FAIL host-sd31-term"; exit 1; \
+	fi; \
+	# §2.6 crash safety: a kill -9 mid-run leaves every completed write
+	# durable (each File write DEO2 flushes) and the boot state consistent;
+	# the relaunch appends cleanly with no torn lines
+	mkdir -p $(BUILD)/t/crash; \
+	if (cd $(BUILD)/t/crash && rm -f launched.txt hello.rom && cp ../../hello.rom hello.rom; \
+		$(CURDIR)/build/bin/volvelle-host --headless --no-rns --single-rom hello.rom --restarts -1 >/dev/null 2>&1 & p=$$!; sleep 3; kill -9 $$p 2>/dev/null; wait $$p 2>/dev/null; \
+		$(CURDIR)/build/bin/volvelle-host --headless --no-rns --single-rom hello.rom --restarts 0 >/dev/null 2>&1; \
+		test -s launched.txt && awk '!/^hello!$$/ {bad=1} END {exit bad}' launched.txt); then \
+		echo "PASS host-crash"; \
+	else \
+		echo "FAIL host-crash"; exit 1; \
 	fi
 
 # Volvelle.app bundle: the shell binary plus bundled system ROMs. The
