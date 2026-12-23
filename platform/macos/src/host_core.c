@@ -511,8 +511,13 @@ write_app_index(void)
 	struct stat st;
 	d = opendir(hc_apps_dir);
 	if(!d) return;
-	txt = fopen("apps.txt", "w");
-	meta = fopen("apps.meta", "w");
+	/* staged + renamed (§2.4 rule 2): multiple host instances share the
+	   data root, and the index is host-materialized — never torn */
+	char tmp_txt[1044], tmp_meta[1044];
+	snprintf(tmp_txt, sizeof tmp_txt, "%s.tmp", "apps.txt");
+	snprintf(tmp_meta, sizeof tmp_meta, "%s.tmp", "apps.meta");
+	txt = fopen(tmp_txt, "w");
+	meta = fopen(tmp_meta, "w");
 	if(!txt || !meta) {
 		if(txt) fclose(txt);
 		if(meta) fclose(meta);
@@ -524,6 +529,23 @@ write_app_index(void)
 		RomMeta m;
 		size_t base;
 		if(de->d_name[0] == '.') continue;
+		/* the id must be launchable and addressable: anything outside
+		   the app-id character set is junk from an old host bug (a
+		   pre-hygiene deep-link handler once created such a directory)
+		   and is never listed — it stays on disk as user data */
+		{
+			const char *c;
+			int ok = 1;
+			for(c = de->d_name; *c; c++) {
+				char ch = *c;
+				if(!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+				     || ch == '-' || ch == '.')) {
+					ok = 0;
+					break;
+				}
+			}
+			if(!ok) continue;
+		}
 		snprintf(path, sizeof path, "%s/%s", hc_apps_dir, de->d_name);
 		if(stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
 			/* docs layout: apps/<id>/<id>.rom */
@@ -550,6 +572,8 @@ write_app_index(void)
 		fprintf(txt, "%.*s\n", (int)base, de->d_name);
 	}
 	fclose(txt), fclose(meta), closedir(d);
+	rename(tmp_txt, "apps.txt");
+	rename(tmp_meta, "apps.meta");
 }
 
 static int vm2_ram;
