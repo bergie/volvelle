@@ -127,6 +127,24 @@ test_stat(void)
 	std::string stat = read_file("statroot/sys/notify/stat");
 	assert(stat.find("unread: 3\n") == 0);
 	printf("ok - unread stat\n");
+
+	/* sys/state/last_note (SPEC §2.3): the newest notification's title.
+	   notify_emit's fixtures carry the title as the body, so seed one
+	   file with an explicit title header to check the header parse; the
+	   newest file by mtime wins (the just-emitted one) */
+	{
+		std::string nd = "statroot/apps/notes/notify/new/";
+		FILE *f = fopen((nd + "titled").c_str(), "w");
+		assert(f);
+		fputs("schema: platform/notify\nid: titled\nlevel: info\nsource: t\n"
+		      "ts: 2026-12-24T00:00:00Z\ntitle: Winlink connection failed\n\nbody\n--end--\n", f);
+		fclose(f);
+		assert(notify_stat_update("statroot/sys", "statroot/apps") == 4);
+		std::string ln = read_file("statroot/sys/state/last_note");
+		assert(ln == "title:Winlink connection failed\n");
+		printf("ok - last_note\n");
+		/* a consumed-only Maildir still serves the note: remove new/ */
+	}
 }
 
 static void
