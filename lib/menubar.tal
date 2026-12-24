@@ -170,13 +170,15 @@
 	&draw-body
 		;menubar/di LDA #00 SWP ;menubar/vis ADD2 LDA
 		;menubar/idx STA
-		( the entry's key glyph, a space, then the label )
+		( the entry's key glyph, a space, then the label: the key stages
+		  into kstr as [key, space, NUL], then both strings draw )
 		;menubar/cat LDA2 ;menubar/idx LDA #00 SWP manifest/entry
 		INC2 LDA ;menubar/kstr STA
 		#20 ;menubar/kstr INC2 STA
 		#00 ;menubar/kstr #0002 ADD2 STA
+		;menubar/kstr
 		;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x0 ADD2 LDA2
-		;menubar/kstr menubar/draw-str POP2
+		menubar/draw-str POP2
 		;menubar/cat LDA2 ;menubar/idx LDA #00 SWP manifest/entry
 		INC2 INC2 INC2 INC2 LDA2
 		;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x0 ADD2 LDA2
