@@ -51,15 +51,18 @@
 	( softkey #f1 in the edit category dispatches copy )
 	#00 #f1 menubar/key POP
 	;act-flag LDA #00 SWP #0004 ;s-copy2 ;tap-is JSR2
-	( layout hit ranges at the Standard zoom: Copy 8..40, gap 40..48, Cut 48..72 )
+	( layout hit ranges at the Standard zoom: the key glyph and its
+	  space widen each word — Copy 8..56, gap 56..64, Cut 64.. )
 	menubar/layout
 	#0008 #00e8 menubar/hit
 	#0000 ;s-hit0 ;tap-is JSR2
 	#0020 #00e8 menubar/hit
 	#0000 ;s-hitw0 ;tap-is JSR2
-	#002c #00e8 menubar/hit
+	#0034 #00e8 menubar/hit
+	#0000 ;s-hitw0 ;tap-is JSR2
+	#003a #00e8 menubar/hit
 	#ffff ;s-hitgap ;tap-is JSR2
-	#0030 #00e8 menubar/hit
+	#0042 #00e8 menubar/hit
 	#0001 ;s-hit1 ;tap-is JSR2
 	#0008 #00d0 menubar/hit
 	#ffff ;s-hity ;tap-is JSR2

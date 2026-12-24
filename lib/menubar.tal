@@ -2,8 +2,9 @@
 ( menubar.tal - bottom-bar menu over a manifest table. )
 ( )
 ( Renders the active manifest category (docs/hig.md §7 item 8) on the )
-( last cell row of the viewport: verb words at one cell pitch, following )
-( the HIG §4.2 font zoom steps. Dispatched by Alt+<letter>, by softkey )
+( last cell row of the viewport: each entry's key glyph, a space, then )
+( the verb label, at one cell pitch, following the HIG §4.2 font zoom )
+( steps. Dispatched by Alt+<letter>, by softkey )
 ( taps - Controller/key #f1-#f3, positional - or by tapping a word. )
 ( The ROM provides @manifest/dat and the mono atlases per zoom step: )
 (   @font-atlas-mono-8 8x8, @font-atlas-mono 8x16, and 16x24 half-major )
@@ -36,6 +37,7 @@
 @menubar/dx $2
 @menubar/di $1
 @menubar/idx $1
+@menubar/kstr $3
 @menubar/lp $2
 @menubar/wd $2
 @menubar/ex $2
@@ -131,8 +133,9 @@
 		;menubar/cat LDA2 ;menubar/idx LDA #00 SWP manifest/entry
 		INC2 INC2 INC2 INC2 LDA2
 		;menubar/lp STA2
-		( width = strlen * cell width ; endx = dx + width )
+		( width = ( strlen + the key glyph and its space ) * cell width )
 		;menubar/lp LDA2 menubar/strlen
+		#02 ADD
 		#00 SWP ;menubar/cw LDA #00 SWP MUL2
 		;menubar/wd STA2
 		;menubar/dx LDA2 ;menubar/wd LDA2 ADD2
@@ -167,9 +170,17 @@
 	&draw-body
 		;menubar/di LDA #00 SWP ;menubar/vis ADD2 LDA
 		;menubar/idx STA
+		( the entry's key glyph, a space, then the label )
+		;menubar/cat LDA2 ;menubar/idx LDA #00 SWP manifest/entry
+		INC2 LDA ;menubar/kstr STA
+		#20 ;menubar/kstr INC2 STA
+		#00 ;menubar/kstr #0002 ADD2 STA
+		;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x0 ADD2 LDA2
+		;menubar/kstr menubar/draw-str POP2
 		;menubar/cat LDA2 ;menubar/idx LDA #00 SWP manifest/entry
 		INC2 INC2 INC2 INC2 LDA2
 		;menubar/di LDA #00 SWP #10 SFT2 ;menubar/x0 ADD2 LDA2
+		;menubar/cw LDA #00 SWP #0002 MUL2 ADD2
 		menubar/draw-str POP2
 		;menubar/di LDA INC ;menubar/di STA
 		!&draw-loop
