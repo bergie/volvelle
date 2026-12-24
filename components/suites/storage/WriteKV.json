@@ -1,6 +1,7 @@
 {
   "name": "storage/WriteKV",
   "topic": "component",
+  "license": "EUPL-1.2",
   "component": "storage/WriteKV",
   "cases": [
     {

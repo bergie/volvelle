@@ -1,6 +1,7 @@
 {
   "name": "storage/ReadKV",
   "topic": "component",
+  "license": "EUPL-1.2",
   "component": "storage/ReadKV",
   "cases": [
     {

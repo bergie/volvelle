@@ -130,27 +130,89 @@ sys_clock_now(char *out, size_t cap)
 	const char *watch;
 	int hour = l.tm_hour;
 	watch = hour < 6 ? "NIGHT" : hour < 12 ? "FORENOON" : hour < 18 ? "AFTERNOON" : "EVENING";
+	/* the OS clock is the established source on the desktop (§2.3 clock
+	   honesty); mesh-time adoption awaits the RNS stack's time sync */
 	snprintf(out, cap,
-	    "iso:%s\nutc:%s\nepoch:%lld\ndate:%s\ntime:%s\nwatch:%s\n",
+	    "source:device\niso:%s\nutc:%s\nepoch:%lld\ndate:%s\ntime:%s\nwatch:%s\n",
 	    local, utc, (long long)secs, date, tim, watch);
+}
+
+/* sys/fonts/ (§2.3): the canonical UFX companions and the HIG-cell
+   atlases, materialized once into the shared tree (read-only to ROMs).
+   The host copies from its font source (the bundle's Resources/fonts
+   or the repo checkout); a missing source just leaves the directory
+   absent (the standalone degradation: ROMs embed their own fonts). */
+static const char *const sysFontFiles[] = {
+	"atkinson.uf1", "atkinson-mono.uf1",
+	"atkinson.uf2", "atkinson-mono.uf2",
+	"atkinson.uf3", "atkinson-mono.uf3",
+	"ceva.uf2", "ceva.uf3",
+	"atkinson-8x16.tal", "atkinson-mono-8x16.tal",
+	"atkinson-16x24.tal", "atkinson-mono-16x24.tal",
+	"ceva-16x16.tal", "ceva-24x24.tal",
+	NULL
+};
+
+int
+sys_tree_fonts(const char *srcDir)
+{
+	char dir[1200];
+	int copied = 0;
+	if(!srcDir || !srcDir[0]) return -1;
+	snprintf(dir, sizeof dir, "%s/fonts", sysDataRoot);
+	if(sys_mkdirs(dir) != 0) return -1;
+	for(int i = 0; sysFontFiles[i]; i++) {
+		char src[1400], dst[1400];
+		struct stat a, b;
+		snprintf(src, sizeof src, "%s/%s", srcDir, sysFontFiles[i]);
+		snprintf(dst, sizeof dst, "%s/%s", dir, sysFontFiles[i]);
+		if(stat(src, &a) != 0 || !S_ISREG(a.st_mode)) continue;
+		/* refresh only when the source differs (size is enough: these
+		   are versioned artifacts, never edited in place) */
+		if(stat(dst, &b) == 0 && b.st_size == a.st_size) continue;
+		{
+			FILE *in = fopen(src, "rb"), *out;
+			if(!in) continue;
+			out = fopen(dst, "wb");
+			if(!out) {
+				fclose(in);
+				continue;
+			}
+			char buf[4096];
+			size_t n;
+			while((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+			fclose(in);
+			fclose(out);
+			copied++;
+		}
+	}
+	return copied;
 }
 
 /* sys/rns/state from the transport's identity + interface table (§2.2). */
 extern int volvelle_rns_host_identity_hash(char *out, size_t cap);
+extern int volvelle_rns_host_pubkey(char *out, size_t cap);
 
 static void
 sys_rns_state(char *out, size_t cap)
 {
-	char identity[80] = "";
+	char identity[80] = "", pubkey[300] = "";
 	if(volvelle_rns_host_identity_hash(identity, sizeof identity) != 0) {
 		snprintf(out, cap, "identity:\nifaces:0\n");
 		return;
 	}
-	/* the UDP test interface today; the interface table grows with the
-	   transport configuration (system-apps.md §3.1) */
-	snprintf(out, cap,
-	    "identity:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
-	    identity);
+	/* pubkey: the node's public key, as announced (§2.3). lxmf_addr is
+	   absent: the desktop host runs no LXMF router yet. The UDP test
+	   interface is the interface table today (system-apps.md §3.1). */
+	volvelle_rns_host_pubkey(pubkey, sizeof pubkey);
+	if(pubkey[0])
+		snprintf(out, cap,
+		    "identity:%s\npubkey:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
+		    identity, pubkey);
+	else
+		snprintf(out, cap,
+		    "identity:%s\nifaces:1\niface=udp0 type=UDP state=up\n",
+		    identity);
 }
 
 int
@@ -393,21 +455,36 @@ sys_consume(const char *path, char *out, size_t cap)
 
 /* Consumes one ROM instance's sys/ctl (§2.7): `exec <tree path>` and
  * `home` both load into VM #2 (§6.2 — the host honors sys/ctl on any
- * mounted view). Returns 1 when the foreground ROM changed. */
+ * mounted view). Sensitive verbs (SD33) are granted to the foreground
+ * ROM and system chrome only: a background instance's exec/home is
+ * dropped with a host-side log. Returns 1 when the foreground ROM
+ * changed. */
 static int
-poll_ctl(const char *path)
+poll_ctl(const char *path, const char *writerRoot)
 {
 	char buf[2048];
 	const long n = sys_consume(path, buf, sizeof buf);
+	int sensitive;
 	if(n <= 0 || !sysExecFn) return 0;
+	/* chrome slot (shared tree) is always granted; a per-ROM instance
+	   is granted only while its ROM is the foreground */
+	sensitive = !writerRoot || strcmp(writerRoot, sysWriterRoot) == 0;
 	{
 		char *nl = strchr(buf, '\n');
 		if(nl) *nl = '\0';
 		if(strncmp(buf, "exec ", 5) == 0) {
+			if(!sensitive) {
+				fprintf(stderr, "volvelle-host: policy: background %s ctl exec dropped (SD33)\n", writerRoot);
+				return 0;
+			}
 			sysExecFn(sysDispatchCtx, buf + 5);
 			return 1;
 		}
 		else if(strcmp(buf, "home") == 0) {
+			if(!sensitive) {
+				fprintf(stderr, "volvelle-host: policy: background %s ctl home dropped (SD33)\n", writerRoot);
+				return 0;
+			}
 			/* §2.7: home loads the launcher into VM #2 */
 			sysExecFn(sysDispatchCtx, "sys/roms/launcher.rom");
 			return 1;
@@ -525,7 +602,7 @@ sys_tree_poll(void)
 	   the CLI and volvelle open write here too) — same grammar, consumed
 	   first in mount order (SD28) */
 	snprintf(path, sizeof path, "%s/ctl", sysDataRoot);
-	if(poll_ctl(path)) changed = 1;
+	if(poll_ctl(path, NULL)) changed = 1;
 	snprintf(path, sizeof path, "%s/plumb", sysDataRoot);
 	poll_plumb(path);
 	snprintf(path, sizeof path, "%s/fs/mv", sysDataRoot);
@@ -534,10 +611,11 @@ sys_tree_poll(void)
 	poll_mv(path, sysWriterRoot[0] ? sysWriterRoot : sysDataRoot);
 
 	/* each mounted ROM root's private instances (§2.2, SD22): applied
-	   independently, in mount order */
+	   independently, in mount order; sensitive verbs gated by
+	   foregroundness (SD33) */
 	for(int i = 0; i < sysRootsN; i++) {
 		snprintf(path, sizeof path, "%s/sys/ctl", sysRoots[i].root);
-		if(poll_ctl(path)) changed = 1;
+		if(poll_ctl(path, sysRoots[i].root)) changed = 1;
 		snprintf(path, sizeof path, "%s/sys/plumb", sysRoots[i].root);
 		poll_plumb(path);
 		snprintf(path, sizeof path, "%s/sys/fs/mv", sysRoots[i].root);
@@ -553,10 +631,16 @@ sys_tree_buzz_poll(void)
 	char path[1200];
 	if(!sysDataRoot[0]) return -1;
 	/* per-ROM buzz instances (§2.2, SD22): each mounted root's private
-	   slot, consumed against the global alert mode (§5) */
+	   slot, consumed against the global alert mode (§5). The alarm
+	   cadence is sensitive (SD33): a background instance's alarm is
+	   dropped with a host-side log. */
 	for(int i = 0; i < sysRootsN; i++) {
 		snprintf(path, sizeof path, "%s/sys/buzz", sysRoots[i].root);
 		int cadence = buzz_consume_path(path);
+		if(cadence == BUZZ_ALARM && strcmp(sysRoots[i].root, sysWriterRoot) != 0) {
+			fprintf(stderr, "volvelle-host: policy: background %s alarm cadence dropped (SD33)\n", sysRoots[i].root);
+			cadence = BUZZ_NONE;
+		}
 		if(cadence > best) best = cadence;
 	}
 	return best;

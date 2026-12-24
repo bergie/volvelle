@@ -73,6 +73,37 @@ typedef struct UxnSynthetic {
 } UxnSynthetic;
 void core_set_synthetic_fs(const UxnSynthetic *syn);
 
+/* The .snarf clipboard bridge (§8.4, E10, SD27, SD35). Registered by the
+ * host; the core calls it at the two seams:
+ *
+ *  - A `.snarf` write consumes the ROM's one outstanding push
+ *    opportunity (a host-recognized copy chord); returns the granted
+ *    bytes when there was one. No opportunity: the write is an ordinary
+ *    file write, never the bridge.
+ *  - A `.snarf` READ SESSION (opened by a name write, before the first
+ *    read) consumes the ROM's one outstanding paste grant and serves
+ *    clipboard bytes as one complete session: reads stream the served
+ *    content until the ROM names a new path, switches direction, or
+ *    closes (§8.4: the session, not the first read, is the unit).
+ *
+ * Expiry and chord recognition live host-side (a host-implementation
+ * detail); the core only ever sees grant/consume. Both consume-on-use.
+ * Returns the granted byte count at the session's own cursor for reads
+ * (0 = the ROM's own file); writes carry the whole grant at once. */
+typedef struct UxnSnarfBridge {
+	void *ctx;
+	/* push: checks (and consumes) the ROM's outstanding push
+	   opportunity; 0 = none, the write stays a local file write. */
+	void (*push)(void *ctx, const Uint8 *src, unsigned int len);
+	/* serve_open: consumes a paste grant for the opened read session;
+	   returns the served byte count (0 = no grant: the ROM's own file). */
+	unsigned int (*serve_open)(void *ctx);
+	/* serve_read: copies the next chunk of the served clipboard content
+	   at the session cursor. Called only during a serving session. */
+	unsigned int (*serve_read)(void *ctx, Uint8 *dest, unsigned int len);
+} UxnSnarfBridge;
+void core_set_snarf_bridge(const UxnSnarfBridge *bridge);
+
 /* Console transport fulfillment (launcher.md §1.4, app.md §7.3): the
    host parses the ROM's `nc <host> <port>` request itself — no shell,
    no child process. The stream is a plain 8-bit-clean byte pipe: send
@@ -135,6 +166,9 @@ void mouse_scroll(Uint16 x, Uint16 y);
 
 /* Screen: hosts resize before boot and drive frames at their own cadence. */
 void screen_resize(int width, int height);
+/* the host-authoritative pane resize: sets the Screen size without the
+   ROM-request callback round-trip (E3; see core_host_resize in the core) */
+void core_host_resize(int width, int height);
 void screen_update(void);
 
 /* Stack depths (exposed for harness stack-leak checks). */

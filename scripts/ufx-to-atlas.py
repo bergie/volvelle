@@ -98,7 +98,8 @@ def main() -> int:
     atlas += slot_table + nordic_block
 
     comment = f"{src.stem} {cell_w}x{cell_h} 1bpp glyph atlas (repacked from {src.name}, {args.order} tile order; source TTF not vendored)"
-    lines = [f"( {comment} - do not edit; regenerate with scripts/ufx-to-atlas.py )", ""]
+    lines = ["( SPDX-License-Identifier: EUPL-1.2 )",
+             f"( {comment} - do not edit; regenerate with scripts/ufx-to-atlas.py )", ""]
     for i in range(0, len(atlas), 16):
         lines.append(" " + " ".join(f"{b:02x}" for b in atlas[i : i + 16]))
     dst.write_text("\n".join(lines) + "\n")

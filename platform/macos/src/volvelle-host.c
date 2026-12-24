@@ -54,6 +54,7 @@
 #include "rns_node.h"
 #include "factotum.h"
 #include "cocoa_bridge.h"
+#include "clipboard.h"
 #include "deeplink.h"
 #include "frame_state.h"
 #include "context.h"
@@ -86,7 +87,68 @@ static const char *apps_dir = "build/apps";
 static const char *app_rom;
 static int bundle_mode, owns_theme;
 static char cur_appearance[8];
+extern Uint8 *ram; /* the foreground VM's zero page (debug) */
+
 static char snarf_path[1024] = ".snarf";
+static char *g_fonts_src; /* the resolved font source dir (captured pre-chdir) */
+
+/* The host clock in ms (the clipboard interval rule's cadence; §8.4). */
+static long long
+host_now_ms(void)
+{
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+/* The host's VM slots: VM #2 is the foreground app, VM #1 the status
+   strip (launcher.md §1). */
+#define VM_APP 0
+#define VM_STATUS 1
+
+/* The .snarf clipboard-bridge callbacks (§8.4): the grants live in the
+   clipboard module (host-recognized chords, expiry); the pasteboard
+   access lives in the cocoa bridge. The serving session owns the
+   clipboard snapshot for its whole lifetime — one chord, one session. */
+static char clip_serve_buf[0x8000];
+static size_t clip_serve_len, clip_serve_cursor;
+
+static unsigned int
+clip_bridge_serve_open(void *ctx)
+{
+	(void)ctx;
+	if(!clipboard_paste_granted(VM_APP)) return 0;
+	clipboard_consume_paste(VM_APP);
+	clip_serve_len = cocoa_clipboard_get(clip_serve_buf, sizeof clip_serve_buf);
+	clip_serve_cursor = 0;
+	return (unsigned int)clip_serve_len;
+}
+
+static unsigned int
+clip_bridge_serve_read(void *ctx, Uint8 *dest, unsigned int len)
+{
+	size_t n;
+	(void)ctx;
+	if(clip_serve_cursor >= clip_serve_len) return 0;
+	n = clip_serve_len - clip_serve_cursor;
+	if(n > len) n = len;
+	memcpy(dest, clip_serve_buf + clip_serve_cursor, n);
+	clip_serve_cursor += n;
+	return (unsigned int)n;
+}
+
+static void
+clip_bridge_push(void *ctx, const Uint8 *src, unsigned int len)
+{
+	(void)ctx;
+	if(!clipboard_push_granted(VM_APP)) return;
+	clipboard_consume_push(VM_APP);
+	cocoa_clipboard_set((const char *)src, len);
+}
+
+static const UxnSnarfBridge clip_bridge = {
+	NULL, clip_bridge_push, clip_bridge_serve_open, clip_bridge_serve_read
+};
 static char romdir_buf[1024];
 
 static const char *
@@ -443,9 +505,11 @@ compose(void)
 {
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
 	int pulse = host_core_attention() > 0;
-	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
+	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && screen_pixels
+	    && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
 		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
-			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100], svm_pixels()[0], screen_reqdraw, screen_vector);
+			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100],
+			svm_pixels() ? svm_pixels()[0] : 0, screen_reqdraw, screen_vector);
 	if(aw > shell_w) shell_w = aw;
 	if(ah + (status_visible ? STATUS_H : 0) > shell_h) shell_h = ah + (status_visible ? STATUS_H : 0);
 	comp = realloc(comp, (size_t)shell_w * shell_h * sizeof(uint32_t));
@@ -519,9 +583,20 @@ st_resize(int width, int height)
 static void
 present(void)
 {
+	/* the composited surface (strip + app pane) changed size: a user
+	   resize re-derived the Screen device, or a zoom step landed. The
+	   texture must track the surface or the blit garbles (the texture
+	   was only ever sized at init). */
+	static int last_w, last_h, last_zoom;
+	if(shell_w != last_w || shell_h != last_h || zoom != last_zoom) {
+		if(ren->resize) ren->resize(shell_w, shell_h, zoom);
+		last_w = shell_w, last_h = shell_h, last_zoom = zoom;
+	}
 	ren->present(comp, shell_w, shell_h, zoom);
 	if(dump_file) {
 		dbglog("present shell=%dx%d screen=%dx%d", shell_w, shell_h, screen_width, screen_height);
+		/* rewrite in place: the dump is the LATEST composite, not a log */
+		rewind(dump_file);
 		fwrite(comp, sizeof(uint32_t), (size_t)shell_w * shell_h, dump_file);
 		fflush(dump_file);
 	}
@@ -530,12 +605,20 @@ present(void)
 
 /* --- input helpers, ported from upstream uxn2 --------------------------- */
 
-#define VM_APP 0
-#define VM_STATUS 1
+/* Every ROM input delivery expires the VM's outstanding clipboard
+   grants (§8.4: expiry at the next delivered input event). The
+   granting chords are host-consumed (never delivered), so no guard
+   is needed around the grant. */
+static void
+clip_input_expire(int vm)
+{
+	clipboard_input(vm);
+}
 
 static void
 controller_key_vm(int vm, Uint8 key)
 {
+	clip_input_expire(vm);
 	if(vm == VM_STATUS) svm_controller_key(key);
 	else controller_key(key);
 }
@@ -543,6 +626,7 @@ controller_key_vm(int vm, Uint8 key)
 static void
 controller_down_vm(int vm, Uint8 mask)
 {
+	clip_input_expire(vm);
 	if(vm == VM_STATUS) svm_controller_down(mask);
 	else controller_down(mask);
 }
@@ -564,6 +648,7 @@ mouse_pos_vm(int vm, Uint16 x, Uint16 y)
 static void
 mouse_down_vm(int vm, Uint8 mask)
 {
+	clip_input_expire(vm);
 	if(vm == VM_STATUS) svm_mouse_down(mask);
 	else mouse_down(mask);
 }
@@ -643,7 +728,7 @@ layout_vm(int width, int height)
 	int st_h = status_visible ? STATUS_H : 0;
 	if(screen_width != width || screen_height != height - st_h) {
 		screen_width = screen_height = 0;
-		screen_resize(width, height - st_h);
+		core_host_resize(width, height - st_h);
 	}
 	if(status_alive && (svm_width() != width || svm_height() != STATUS_H)) {
 		svm_resize(width, STATUS_H);
@@ -670,8 +755,6 @@ pump_events(void)
 		if(event.type == SDL_QUIT) return 0;
 		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_EXPOSED)
 			screen_reqdraw = 1, svm_wake();
-		else if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
-			cocoa_snarf_pull(snarf_path);
 		else if(event.type == SDL_DROPFILE && event.drop.file) {
 			char dropped[1024];
 			snprintf(dropped, sizeof dropped, "%s", event.drop.file);
@@ -720,19 +803,27 @@ pump_events(void)
 		} else if(event.type == SDL_KEYDOWN) {
 			SDL_Keymod mods = SDL_GetModState();
 			int key, ksym;
-			/* Volvelle host intercepts: Option+Esc returns to the launcher in
-			   full-shell mode, restarts the ROM in single-ROM mode; Alt+Space
+			/* Volvelle host intercepts: the platform-idiomatic modifier is Cmd
+			   on macOS (SPEC.md §1.3, SD41); the Alt spellings remain honored
+			   synonyms. Cmd/Alt+Esc returns to the launcher in full-shell
+			   mode, restarts the ROM in single-ROM mode; Cmd/Alt+Space
 			   toggles chrome + focus. Bare Esc reaches the ROM (HIG §5.2). */
-			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_ESCAPE) {
-				if(host_core_shell_mode()) host_core_back_to_launcher();
-				else host_core_restart(1);
-				continue;
+			if(((mods & (KMOD_ALT | KMOD_GUI))
+			    && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_SPACE
+			        || event.key.keysym.sym == SDLK_t))) {
+				int sym = event.key.keysym.sym;
+				if(sym == SDLK_ESCAPE) {
+					if(host_core_shell_mode()) host_core_back_to_launcher();
+					else host_core_restart(1);
+					continue;
+				}
+				if(sym == SDLK_SPACE) {
+					toggle_chrome();
+					continue;
+				}
+				/* fall through to the Alt+T / Cmd+T font-scale chord below */
 			}
-			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_SPACE) {
-				toggle_chrome();
-				continue;
-			}
-			if((mods & KMOD_ALT) && event.key.keysym.sym == SDLK_t) {
+			if((mods & (KMOD_ALT | KMOD_GUI)) && event.key.keysym.sym == SDLK_t) {
 				/* HIG §4.3: the Alt+T host chord cycles the Psion-style zoom
 				   step through sys/ui/font-scale; ROMs re-derive on the
 				   redraw cadence (ROMs with a single atlas keep working) */
@@ -758,6 +849,27 @@ pump_events(void)
 				screen_reqdraw = 1;
 				svm_wake();
 				continue;
+			}
+			/* the clipboard chords (§8.4): the platform-idiomatic modifier
+			   is Cmd on macOS (the ROM never sees Cmd as a controller
+			   modifier on desktop hosts) — Cmd+C/X/V are the host's copy/
+			   cut/paste gestures and grant one push/paste opportunity to
+			   the focused VM. They are host-consumed, never ROM input, so
+			   the grant is not itself an input event for the expiry rule. */
+			if((mods & KMOD_GUI)) {
+				int sym = event.key.keysym.sym;
+				if(sym == SDLK_c) {
+					clipboard_chord(focused_vm(), CLIPBOARD_COPY, host_now_ms());
+					continue;
+				}
+				if(sym == SDLK_x) {
+					clipboard_chord(focused_vm(), CLIPBOARD_CUT, host_now_ms());
+					continue;
+				}
+				if(sym == SDLK_v) {
+					clipboard_chord(focused_vm(), CLIPBOARD_PASTE, host_now_ms());
+					continue;
+				}
 			}
 			if((key = get_key(&event)) && (key < 0x20 || (mods & (KMOD_ALT | KMOD_CTRL))))
 				controller_key_vm(focused_vm(), key);
@@ -916,10 +1028,15 @@ rename_for_rom(int argc, char **argv)
 /* --- host_core platform hooks (pixel/OS seams) ------------------------- */
 
 static int hc_viewport_height(void) { return app_viewport_height(); }
-static void hc_viewport_reset(void) { screen_width = screen_height = 0; screen_resize(APP_W, app_viewport_height()); }
+static void hc_viewport_reset(void) { screen_width = screen_height = 0; core_host_resize(APP_W, app_viewport_height()); }
 static void hc_save(void) { save_frame(); }
 static void hc_restore(void) { restore_frame(); }
 static void hc_load_menu(const char *rom_path) { load_menu(rom_path); }
+static void hc_set_resizable(int resizable)
+{
+	if(ren->set_resizable) ren->set_resizable(resizable);
+}
+
 static void hc_boot_chrome(const char *ctx)
 {
 	{
@@ -937,7 +1054,7 @@ static void hc_boot_chrome(const char *ctx)
 
 static const struct HostCorePlatform hc_platform = {
 	hc_viewport_height, hc_viewport_reset, hc_save, hc_restore,
-	hc_load_menu, hc_boot_chrome
+	hc_load_menu, hc_boot_chrome, hc_set_resizable
 };
 
 int
@@ -980,6 +1097,26 @@ main(int argc, char **argv)
 		else break;
 	}
 	argstart = i;
+	/* the canonical fonts (§2.3): the source resolved here — BEFORE the
+	   chdir to the data root — the repo checkout runs from platform/macos,
+	   the bundle ships its own Resources/fonts */
+	{
+		static char fonts_src[1100];
+		if(bundle_mode && romdir_buf[0])
+			snprintf(fonts_src, sizeof fonts_src, "%s/../fonts", romdir_buf);
+		else if(access("../../fonts/atkinson.uf1", F_OK) == 0)
+			snprintf(fonts_src, sizeof fonts_src, "../../fonts");
+		else if(access("fonts/atkinson.uf1", F_OK) == 0)
+			snprintf(fonts_src, sizeof fonts_src, "fonts");
+		{
+			char abs[1200];
+			if(fonts_src[0] && realpath(fonts_src, abs))
+				snprintf(fonts_src, sizeof fonts_src, "%s", abs);
+			else
+				fonts_src[0] = 0;
+		}
+		g_fonts_src = fonts_src[0] ? fonts_src : NULL;
+	}
 	/* the data root (§2, SD31): --root wins; a bundle run falls back to
 	   the Application Support default (or VOLVELLE_ROOT); a plain run
 	   keeps the process cwd as before. Every launch mode anchors here
@@ -1113,6 +1250,9 @@ main(int argc, char **argv)
 			core_set_file_root(romdir);
 			host_graph_boot(romdir);
 		}
+		/* the policy gate must hold before the ROM boots: the boot vector
+		   and argv delivery may exec the transport (§2.7, SD33) */
+		host_core_policy_for(boot_rom, NULL, 0);
 		if(!system_boot(boot_rom, single_rom ? 0 : argc > argstart + 1)) {
 			fprintf(stderr, "volvelle-host: could not load %s\n", boot_rom);
 			return 2;
@@ -1142,19 +1282,39 @@ main(int argc, char **argv)
 	if(ren == &volvelle_renderer_sdl2) core_audio_init();
 #endif
 	dump_file = dump_path ? fopen(dump_path, "wb") : NULL;
+	/* the .snarf clipboard bridge (§8.4): the grants live in the
+	   clipboard module; the core calls back at the File-device seams */
+	clipboard_init();
+	core_set_snarf_bridge(&clip_bridge);
+	/* the test hook: a headless host cannot receive real Cmd chords, so
+	   the fixture grants one at boot (the same grant a delivered chord
+	   creates; the expiry rules apply unchanged) */
+	{
+		const char *clip = getenv("VOLVELLE_TEST_CLIPBOARD");
+		if(clip) {
+			if(!strcmp(clip, "copy")) clipboard_chord(VM_APP, CLIPBOARD_COPY, host_now_ms());
+			else if(!strcmp(clip, "cut")) clipboard_chord(VM_APP, CLIPBOARD_CUT, host_now_ms());
+			else if(!strcmp(clip, "paste")) clipboard_chord(VM_APP, CLIPBOARD_PASTE, host_now_ms());
+		}
+	}
 	/* the getURL Apple-event handler must register before any runloop
 	   pumping so launch-time deep links are caught too */
 	cocoa_init();
 	if(ren == &volvelle_renderer_sdl2) {
 		cocoa_set_hidden(hidden_window);
 		cocoa_install_delegate();
-		cocoa_snarf_pull(snarf_path); /* the clipboard arrives with the host */
 	}
 	/* the shared sys/ tree: the launcher sees it all (full policy) */
 	/* the chrome ROMs addressable by sys tree path (launcher.md §12) */
 	sys_tree_set_rom("launcher.rom", launcher_path);
 	if(status_path) sys_tree_set_rom("status.rom", status_path);
 	sys_tree_mount(".", ".", SYS_MOUNT_FULL);
+	/* the canonical fonts (§2.3): the source captured before the chdir */
+	if(g_fonts_src) {
+		int copied = sys_tree_fonts(g_fonts_src);
+		if(getenv("VOLVELLE_DEBUG"))
+			fprintf(stderr, "[fonts] source=%s copied=%d\n", g_fonts_src, copied);
+	}
 	/* SD31: the corpus runner kills with SIGTERM/SIGINT; the flag is
 	   observed by the main loop (never acted on inside the handler), so
 	   the shutdown runs the ordinary flush path — pending File writes
@@ -1167,9 +1327,52 @@ main(int argc, char **argv)
 		sigaction(SIGINT, &sa, NULL);
 	}
 	for(;;) {
+		/* the foreground ROM switched: the outgoing VM's clipboard grants
+		   expire (its next input event never comes from this host; §8.4).
+		   The first observed ctx is the boot, not a switch. */
+		{
+			static char last_ctx[64];
+			const char *ctx = host_core_ctx();
+			if(ctx && strcmp(ctx, last_ctx) != 0) {
+				if(last_ctx[0]) clipboard_focus_change(VM_APP, VM_APP);
+				snprintf(last_ctx, sizeof last_ctx, "%s", ctx);
+			}
+		}
+		/* the test hook (runtime env VOLVELLE_TEST_RESIZE=WxH): a
+		   synthetic window resize 120 loops in — the same event path a
+		   user drag takes */
+		{
+			const char *tr = getenv("VOLVELLE_TEST_RESIZE");
+			if(tr && ren == &volvelle_renderer_sdl2) {
+				static int loops2;
+				++loops2; if(loops2 > 120 && loops2 % 12 == 0) {
+					/* stepwise: 320x240 -> the target over 8 steps,
+					   the same event cadence a user drag produces */
+					int rw = 0, rh = 0, tw = 0, th = 0;
+					sscanf(tr, "%dx%d", &tw, &th);
+					{
+						int step = (loops2 - 120) / 12;
+						int denom = 8;
+						int done = 0;
+						(void)denom; (void)done;
+						if(step >= 8) { rw = tw; rh = th; }
+						else {
+							rw = 320 + (tw - 320) * step / 8;
+							rh = 240 + (th - 240) * step / 8;
+						}
+						extern SDL_Window *volvelle_sdl_window(void);
+						SDL_Window *win = volvelle_sdl_window();
+						if(win) SDL_SetWindowSize(win, rw, rh);
+						fprintf(stderr, "[test] resized to %dx%d screen=%dx%d count=%d cap=%d\n",
+						    rw, rh, screen_width, screen_height, ram[0x03], ram[0x24]);
+					}
+				}
+			}
+		}
 		if(ren == &volvelle_renderer_sdl2 && !pump_events()) {
 			quit_host(0);
 		}
+
 		if(sig_quit) quit_host(0);
 		pump_menu();
 		if(host_core_tick()) continue; /* a ctl/plumb dispatch booted a ROM */
@@ -1179,13 +1382,10 @@ main(int argc, char **argv)
 			frame_dirty = 0;
 			save_frame();
 		}
-		/* bridge work happens after the ROM's frame and before halt
-		   handling, so a draw-and-halt frame still syncs */
-		if(ren == &volvelle_renderer_sdl2) {
-			pump_opens();
-			pump_appearance();
-			cocoa_snarf_push(snarf_path);
-		}
+		/* the clipboard grant expiry runs on the host cadence (§8.4: the
+		   interval rule); pushes happen at the core bridge on gated
+		   writes, never on a polling pass */
+		clipboard_tick(host_now_ms());
 		if(st_dirty || app_dirty) {
 			compose();
 			present();

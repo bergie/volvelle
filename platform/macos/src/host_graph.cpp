@@ -3,6 +3,8 @@
  */
 #include "host_graph.h"
 
+#include <stdlib.h>
+
 #include "microflo/microflo.h"
 #include "microflo/graphloader.hpp"
 #include "microflo/component.hpp"

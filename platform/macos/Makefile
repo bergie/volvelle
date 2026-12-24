@@ -55,7 +55,7 @@ $(TRAMP_O): src/trampoline.c src/trampoline.h src/icongen.h src/rom_meta.h | $(B
 $(ICONGEN): src/icongen_cli.c src/icongen.h $(ICON_O) $(BR_O) | $(BIN)
 	$(CC) $(CFLAGS) -Isrc -framework Cocoa -o $@ src/icongen_cli.c $(ICON_O) $(BR_O) $(MANIFEST_O) src/rom_meta.c -lz
 
-LIB_TESTS := manifest menubar theme
+LIB_TESTS := manifest menubar theme context
 # platform-local conformance fixtures (parity-checked against uxn_test)
 LOCAL_TESTS := opcode file factotum resize
 # runner-only fixture (argv delivery); runs last with console args
@@ -89,7 +89,8 @@ MF_OBJS := \
 	$(BUILD)/mf_microflo.o \
 	$(BUILD)/mf_components.o \
 	$(BUILD)/mf_register.o \
-	$(BUILD)/mf_env.o
+	$(BUILD)/mf_env.o \
+	$(BUILD)/mf_graphloader.o
 RNS := ../../vendor/microReticulum
 RNS_INC := ../../vendor/MsgPack ../../vendor/ArxContainer ../../vendor/ArxTypeTraits ../../vendor/DebugLog ../../vendor/microStore/include
 RNS_CPP := $(shell find $(RNS) -name '*.cpp')
@@ -109,7 +110,7 @@ RRCP_LIB := $(BUILD)/librrcp.a
 DACAR_LIB := $(BUILD)/libdacar.a
 RRCP_CFLAGS := $(RNS_CFLAGS) -I$(RRCP)/src -I$(DACAR)/src
 CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -I../../vendor/rrcp/src -I../../vendor/dacar/src -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS
+CXXFLAGS ?= -O2 -std=c++17 -I$(MF)/src -I$(MF)/test_fbpspec -I$(AJ)/src -I$(VO) -Isrc -I$(RNS) $(addprefix -I,$(RNS_INC)) -I../../vendor/Crypto -I../../vendor/rrcp/src -I../../vendor/dacar/src -DUSTORE_USE_UNIVERSALFS -DUSTORE_USE_POSIXFS -DMICROFLO_MAX_COMPONENTS=96
 
 $(BUILD)/mf_%.o: $(MF)/src/microflo/%.cpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
@@ -168,7 +169,7 @@ $(RNS_LIB): $(RNS_CPP) $(RNS_C) | $(BUILD)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS)
+all: $(UXNASM) $(RUN) $(CLI) $(HOST) $(ICONGEN) $(MAC_ROMS) $(BUILD)/volvelle.chr $(BUILD)/volvelle-app.stamp
 
 $(BIN):
 	mkdir -p $(BIN)
@@ -256,8 +257,8 @@ $(BUILD)/deeplink.o: src/deeplink.c src/deeplink.h | $(BUILD)
 $(BUILD)/host_core.o: src/host_core.c src/host_core.h src/sys_tree.h src/context.h src/notify.h src/factotum.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(VO) -Isrc -c -o $@ src/host_core.c
 
-$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(BUILD)/mf_graphloader.o $(MF_OBJS) | $(BIN)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(BUILD)/mf_graphloader.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
+$(HOST): src/volvelle-host.c src/sys_tree.h src/sys_tree.c src/policy.h src/policy.c src/clipboard.h src/clipboard.c src/status_vm.c src/status_vm.h src/renderer_sdl2.c src/renderer_dummy.c src/renderer.h src/rom_meta.c src/rom_meta.h src/trampoline.h src/cocoa_bridge.h src/deeplink.h src/host_graph.h src/rns_host.h src/UDPInterface.h src/manifest.h src/rns_node.h src/factotum.h src/context.h src/notify.h src/mouse_map.h src/host_core.h $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(RNSNODE_O) $(FT_O) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) | $(BIN)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I$(VO) -Isrc -o $@ src/volvelle-host.c src/sys_tree.c src/policy.c src/clipboard.c src/status_vm.c src/renderer_sdl2.c src/renderer_dummy.c src/rom_meta.c $(MANIFEST_O) $(HG_O) $(RNSH_O) $(UDPI_O) $(BUILD)/fs_port_posix.o $(BUILD)/frame_state.o $(BUILD)/context.o $(BUILD)/notify.o $(BUILD)/mouse_map.o $(BUILD)/deeplink.o $(BUILD)/host_core.o $(BUILD)/clock_port_posix.o $(RNSNODE_O) $(FT_O) $(CORE_O) $(ST_O) $(BR_O) $(ICON_O) $(TRAMP_O) $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) -lc++ -lz $(SDL_LIBS)
 
 # assemble and run each corpus test in its own scratch working directory
 # (the File device root is the process working directory)
@@ -298,9 +299,18 @@ test: all
 	case "$$a" in *"ok 1 - args"*) echo "PASS cli-args";; *) echo "FAIL cli-args: got $$a"; exit 1;; esac; \
 	./build/bin/uxnasm test/roms/transport.test.tal $(BUILD)/transport.rom >/dev/null; \
 	python3 test/transport-echo.py > $(BUILD)/t/transport-port & tp=$$!; sleep 1; tpport=`head -1 $(BUILD)/t/transport-port`; \
-	tr=`timeout 20 ./build/bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 $(BUILD)/transport.rom "nc 127.0.0.1 $$tpport"`; \
+	mkdir -p $(BUILD)/t/transport/state; \
+	printf 'grant rom=%s cap=transport,transport-local\n' `shasum -a 256 $(BUILD)/transport.rom | awk '{print $$1}'` > $(BUILD)/t/transport/state/policy.conf; \
+	tr=`cd $(BUILD)/t/transport && timeout 60 ../../bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 ../../transport.rom "nc 127.0.0.1 $$tpport"`; \
 	case "$$tr" in *"ok 1 - roundtrip"*"ok 7 - resolve"*) echo "PASS transport";; *) echo "FAIL transport: got $$tr"; kill $$tp 2>/dev/null; exit 1;; esac; \
 	kill $$tp 2>/dev/null; wait 2>/dev/null; \
+	./build/bin/uxnasm test/roms/denial.test.tal $(BUILD)/denial.rom >/dev/null; \
+	mkdir -p $(BUILD)/t/denial; \
+	if (cd $(BUILD)/t/denial && ../../bin/volvelle-host --renderer dummy --no-rns --status none --restarts 0 ../../denial.rom); then \
+		echo "PASS denial"; \
+	else \
+		echo "FAIL denial"; exit 1; \
+	fi; \
 	mkdir -p $(BUILD)/t/rebooter; \
 	if (cd $(BUILD)/t/rebooter && rm -f restarts.txt && ../../bin/volvelle-host --renderer dummy --no-rns --restarts 2 ../../rebooter.rom && [ `wc -c < restarts.txt | tr -d ' '` -eq 3 ]); then \
 		echo "PASS host-restarts"; \
@@ -349,6 +359,18 @@ test: all
 		echo "PASS host-sd31-term"; \
 	else \
 		echo "FAIL host-sd31-term"; exit 1; \
+	fi; \
+	# §2.6 crash safety: a kill -9 mid-run leaves every completed write
+	# durable (each File write DEO2 flushes) and the boot state consistent;
+	# the relaunch appends cleanly with no torn lines
+	mkdir -p $(BUILD)/t/crash; \
+	if (cd $(BUILD)/t/crash && rm -f launched.txt hello.rom && cp ../../hello.rom hello.rom; \
+		$(CURDIR)/build/bin/volvelle-host --headless --no-rns --single-rom hello.rom --restarts -1 >/dev/null 2>&1 & p=$$!; sleep 3; kill -9 $$p 2>/dev/null; wait $$p 2>/dev/null; \
+		$(CURDIR)/build/bin/volvelle-host --headless --no-rns --single-rom hello.rom --restarts 0 >/dev/null 2>&1; \
+		test -s launched.txt && awk '!/^hello!$$/ {bad=1} END {exit bad}' launched.txt); then \
+		echo "PASS host-crash"; \
+	else \
+		echo "FAIL host-crash"; exit 1; \
 	fi
 
 # Volvelle.app bundle: the shell binary plus bundled system ROMs. The
@@ -358,13 +380,15 @@ test: all
 APP := build/Volvelle.app
 ROMDIRS := $(BUILD)/Volvelle.app/Contents/Resources/roms
 
-app: all $(APP)
+app: all $(BUILD)/volvelle-app.stamp
 
 # stamp the bundle version with the build time so Launch Services sees a
 # changed bundle on every build (icon caches key on it)
 VERSION_STAMP := $(shell date +%Y%m%d%H%M%S)
 
-$(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
+# the bundle rebuilds off a stamp: $(APP) is a directory, and make
+# does not notice content changes inside it (the stale-binary trap)
+$(BUILD)/volvelle-app.stamp: Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(ROMDIRS)
 	cp Info.plist $(APP)/Contents/Info.plist
@@ -373,14 +397,23 @@ $(APP): Info.plist $(HOST) $(CLI) $(MAC_ROMS) $(BUILD)/Volvelle.icns | $(BIN)
 	cp $(HOST) $(APP)/Contents/MacOS/volvelle-host
 	cp $(CLI) $(APP)/Contents/MacOS/volvelle-cli
 	cp $(MAC_ROMS) $(ROMDIRS)/
+	mkdir -p $(APP)/Contents/Resources/fonts
+	cp ../../fonts/atkinson*.uf* ../../fonts/ceva*.uf* $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/atkinson-8x16.tal ../../fonts/atkinson-mono-8x16.tal $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/atkinson-16x24.tal ../../fonts/atkinson-mono-16x24.tal $(APP)/Contents/Resources/fonts/
+	cp ../../fonts/ceva-16x16.tal ../../fonts/ceva-24x24.tal $(APP)/Contents/Resources/fonts/
 	cp ../../assets/volvelle-24x24.chr $(APP)/Contents/Resources/volvelle.chr
 	cp $(BUILD)/Volvelle.icns $(APP)/Contents/Resources/Volvelle.icns
 	@codesign --force --deep --sign - $(APP) 2>/dev/null || true
+	@touch $@
 	@echo "built $(APP)"
 
 # Apple-guideline icon: the HIG squircle with the volvelle glyph, colored
 # from ~/.theme when the user has one, else the HIG built-ins for the
 # current system appearance (icongen resolves the theme itself)
+$(BUILD)/volvelle.chr: ../../assets/volvelle-24x24.chr | $(BUILD)
+	cp $< $@
+
 $(BUILD)/Volvelle.icns: $(ICONGEN) ../../assets/volvelle-24x24.chr | $(BIN)
 	$(ICONGEN) --glyph ../../assets/volvelle-24x24.chr --icns $@
 
@@ -395,13 +428,18 @@ $(BUILD)/Volvelle.icns: $(ICONGEN) ../../assets/volvelle-24x24.chr | $(BIN)
 # (platform/web/noflo/spec, components.md §10). A component contract
 # change must keep both runners green.
 FBPSPEC := $(BIN)/fbpspec-cross
-$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
-	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+# the fbpspec runner embeds the compiler graph (upstream graphs/recparse2.fbp.json
+# generated to a translation unit by tools/recparse_graph_cpp.py)
+$(MF)/test_fbpspec/recparse_graph.cpp: $(MF)/tools/recparse2.fbp.json $(MF)/tools/recparse_graph_cpp.py
+	python3 $(MF)/tools/recparse_graph_cpp.py $(MF)/tools/recparse2.fbp.json $(MF)/test_fbpspec/recparse_graph.cpp
+
+$(FBPSPEC): $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/Runner.hpp $(MF)/test_fbpspec/RecCompiler.hpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -I$(MF)/tools -o $@ $(MF)/test_fbpspec/test_fbpspec.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(BUILD)/clock_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
 # The volvelle-owned component groups: same suite dialect, volvelle suites
 FBPSPEC_VOLVELLE := $(BIN)/fbpspec-volvelle
-$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
-	$(CXX) $(CXXFLAGS) -o $@ test/fbpspec-volvelle.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
+$(FBPSPEC_VOLVELLE): test/fbpspec-volvelle.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
+	$(CXX) $(CXXFLAGS) -I$(MF)/test_fbpspec -I$(MF)/tools -o $@ test/fbpspec-volvelle.cpp $(MF)/test_fbpspec/recparse_graph.cpp $(MF_OBJS) $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
 # Runner-specific storage/* conformance over a real POSIX working root
 # (the C++ mirror of platform/web/test/storage.test.mjs; the shared
@@ -460,8 +498,14 @@ $(MOUSE_MAP_NATIVE): test/mouse-map-native.cpp src/mouse_map.c src/mouse_map.h |
 
 DEEPLINK_NATIVE := $(BIN)/deeplink-native
 SD22_NATIVE := $(BIN)/sd22-native
+SD33_NATIVE := $(BIN)/sd33-native
 $(SD22_NATIVE): test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c src/sys_tree.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd22-native.cpp $(BUILD)/notify.o src/sys_tree.c
+$(SD33_NATIVE): test/sd33-native.cpp src/policy.c src/policy.h | $(BIN)
+	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/sd33-native.cpp src/policy.c
+CLIPBOARD_NATIVE := $(BIN)/clipboard-native
+$(CLIPBOARD_NATIVE): test/clipboard-native.cpp src/clipboard.c src/clipboard.h | $(BIN)
+	$(CXX) $(CXXFLAGS) -x c++ -x none -Isrc -o $@ test/clipboard-native.cpp src/clipboard.c
 $(DEEPLINK_NATIVE): test/deeplink-native.cpp src/deeplink.c src/deeplink.h | $(BIN)
 	$(CXX) $(CXXFLAGS) -x c++ -o $@ test/deeplink-native.cpp src/deeplink.c
 
@@ -469,7 +513,7 @@ MAILBOX_NATIVE := $(BIN)/mailbox-native
 $(MAILBOX_NATIVE): test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB) | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ test/mailbox-native.cpp $(MF_OBJS) $(BUILD)/fs_port_posix.o $(RRCP_LIB) $(DACAR_LIB) $(RNS_LIB) $(CRYPTO_LIB)
 
-cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
+cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_NATIVE) $(CONTEXT_NATIVE) $(NOTIFY_NATIVE) $(MOUSE_MAP_NATIVE) $(DEEPLINK_NATIVE) $(SD22_NATIVE) $(SD33_NATIVE) $(CLIPBOARD_NATIVE) $(MAILBOX_NATIVE) $(RNS_LOOPBACK) $(RRCP_SMOKE) $(RRCP_NATIVE) $(RRCP_SYNC_NATIVE) $(RRCP_PROVISION_NATIVE) mesh
 	$(FBPSPEC) ../../platform/web/noflo/spec
 	$(FBPSPEC_VOLVELLE) ../../components/suites
 	rm -rf $(BUILD)/t/kvroot $(BUILD)/t/mbroot && mkdir -p $(BUILD)/t/kvroot $(BUILD)/t/mbroot
@@ -486,7 +530,10 @@ cross: $(FBPSPEC) $(FBPSPEC_VOLVELLE) $(STORAGE_NATIVE) $(CLOCK_NATIVE) $(FRAME_
 	$(DEEPLINK_NATIVE)
 	rm -rf $(BUILD)/t/sd22root && mkdir -p $(BUILD)/t/sd22root
 	$(SD22_NATIVE)
-	( $(RNS_LOOPBACK) recv 2>/dev/null & p=$$!; sleep 1; $(RNS_LOOPBACK) send 2>/dev/null; wait $$p )
+	$(SD33_NATIVE)
+	rm -rf $(BUILD)/t/heard && mkdir -p $(BUILD)/t/heard
+	( cd $(BUILD)/t/heard && (VOLVELLE_RNS_ROOT=$(CURDIR)/$(BUILD)/t/heard/state $(CURDIR)/$(RNS_LOOPBACK) recv >/dev/null 2>&1 & p=$$!; sleep 1; $(CURDIR)/$(RNS_LOOPBACK) send 2>/dev/null; wait $$p ); \
+	  [ -f state/rns/heard.tsv ] && grep -q "volvelle-test-node" state/rns/heard.tsv && echo "announce intake: heard row landed" )
 	$(RRCP_SMOKE)
 	rm -rf $(BUILD)/t/rrcproot && mkdir -p $(BUILD)/t/rrcproot
 	$(RRCP_NATIVE) $(BUILD)/t/rrcproot

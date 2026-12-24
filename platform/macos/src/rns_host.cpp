@@ -18,7 +18,9 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <memory>
 #include <string>
+#include <vector>
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -120,6 +122,109 @@ static void addUdpLeg(int localPort, int remotePort)
 
 } // namespace
 
+/* --- announce intake (SPEC §5, comms.md §2.4) ---------------------------- */
+
+/* Passive intake: every announce the node hears updates the host's
+ * heard table (bounded LRU, DEFAULT 768 rows), persisted under the
+ * transport's state root (host-internal, staged + renamed). It writes
+ * no notification and never wakes a suspended VM. The owning comms
+ * bundle's ROM-visible contacts/heard.tsv feeds from here when that
+ * bundle exists; until then the table stays host-internal. */
+struct HeardRow {
+	std::string dest, name, pubkey;
+	long long lastHeard = 0;
+	int hops = -1;
+};
+static std::vector<HeardRow> heardTable;
+static char heardPath[512];
+static const size_t HEARD_CAP = 768;
+
+static void heardPersist(void)
+{
+	if (!heardPath[0]) return;
+	char tmp[560];
+	snprintf(tmp, sizeof tmp, "%s.tmp", heardPath);
+	FILE *f = fopen(tmp, "wb");
+	if (!f) return;
+	chmod(tmp, 0600);
+	for (const HeardRow &r : heardTable) {
+		fprintf(f, "%s\t%s\t%s\t%s\t%lld\t%s\theard\n",
+			r.dest.c_str(), "", r.name.c_str(), r.pubkey.c_str(),
+			r.lastHeard, r.hops >= 0 ? std::to_string(r.hops).c_str() : "");
+	}
+	fclose(f);
+	rename(tmp, heardPath);
+}
+
+extern "C" long long volvelle_rns_host_heard_rows(void)
+{
+	return (long long)heardTable.size();
+}
+
+static void hearAnnounce(const RNS::Bytes &destHash, const RNS::Identity &announced,
+			 const RNS::Bytes &appData, int hops)
+{
+	HeardRow row;
+	row.dest = destHash.toHex();
+	if (row.dest.empty()) return;
+	if (appData.size() > 0) {
+		// the announce's display name: printable ASCII/UTF-8, bounded
+		const uint8_t *d = appData.data();
+		size_t n = appData.size() < 64 ? appData.size() : 64;
+		for (size_t i = 0; i < n; i++)
+			if (d[i] >= 0x20 && d[i] != 0x7f) row.name += (char)d[i];
+	}
+	try {
+		row.pubkey = announced.get_public_key().toHex();
+	} catch (...) {
+	}
+	row.hops = hops;
+	struct timeval tv;
+	gettimeofday(&tv, 0);
+	row.lastHeard = (long long)tv.tv_sec;
+
+	// one row per (destination) — refresh last-heard in place, else
+	// append; the LRU cap evicts oldest-heard first
+	for (HeardRow &r : heardTable) {
+		if (r.dest == row.dest) {
+			r.lastHeard = row.lastHeard;
+			if (!row.name.empty()) r.name = row.name;
+			if (!row.pubkey.empty()) r.pubkey = row.pubkey;
+			if (row.hops >= 0) r.hops = row.hops;
+			heardPersist();
+			return;
+		}
+	}
+	heardTable.push_back(row);
+	if (heardTable.size() > HEARD_CAP) {
+		// oldest-heard eviction
+		size_t oldest = 0;
+		for (size_t i = 1; i < heardTable.size(); i++)
+			if (heardTable[i].lastHeard < heardTable[oldest].lastHeard) oldest = i;
+		heardTable.erase(heardTable.begin() + oldest);
+	}
+	heardPersist();
+}
+
+namespace {
+class HostAnnounceHandler : public RNS::AnnounceHandler {
+public:
+	// the classic callback: hop count unknown (the rich variant below
+	// carries the packet; the base's default dispatch lands here only
+	// when the richer overload is not taken)
+	void received_announce(const RNS::Bytes &destination_hash, const RNS::Identity &announced_identity,
+			       const RNS::Bytes &app_data) override {
+		hearAnnounce(destination_hash, announced_identity, app_data, -1);
+	}
+	void received_announce(const RNS::Bytes &destination_hash, const RNS::Identity &announced_identity,
+			       const RNS::Bytes &app_data, const RNS::Packet &packet) override {
+		hearAnnounce(destination_hash, announced_identity, app_data,
+			     (int)packet.hops());
+	}
+};
+} // namespace
+
+static std::shared_ptr<HostAnnounceHandler> announceHandler;
 extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char *storageRoot, const char *keyringRoot)
 {
 	if (hostRns.running) {
@@ -279,6 +384,17 @@ extern "C" int volvelle_rns_host_start(int localPort, int remotePort, const char
 		    RNS::Type::Destination::IN, RNS::Type::Destination::SINGLE,
 		    "volvelle", "fbp.runtime");
 		hostRns.destination.set_proof_strategy(RNS::Type::Destination::PROVE_ALL);
+		/* announce intake (§5): passive, host-internal heard table under
+		   the state root (not the keyring: it is cache, not key material) */
+		heardPath[0] = 0;
+		if (storageRoot && *storageRoot) {
+			char heardDir[512];
+			snprintf(heardDir, sizeof heardDir, "%s/rns", storageRoot);
+			mkdir(heardDir, 0700);
+			snprintf(heardPath, sizeof heardPath, "%s/heard.tsv", heardDir);
+		}
+		announceHandler = std::make_shared<HostAnnounceHandler>();
+		RNS::Transport::register_announce_handler(announceHandler);
 		hostRns.running = true;
 		return 0;
 	} catch (const std::exception &e) {
@@ -372,6 +488,17 @@ extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)
 	memcpy(out, hex.c_str(), hex.length() + 1);
 	return 0;
 }
+
+extern "C" int volvelle_rns_host_pubkey(char *out, size_t cap)
+{
+	if (!hostRns.running || !hostRns.identity) return -1;
+	const std::string hex = hostRns.identity.get_public_key().toHex();
+	if (hex.empty() || hex.length() + 1 > cap) return -1;
+	memcpy(out, hex.c_str(), hex.length() + 1);
+	return 0;
+}
+
+
 
 extern "C" void volvelle_rns_host_loop(void)
 {

@@ -1,3 +1,4 @@
+( SPDX-License-Identifier: EUPL-1.2 )
 ( AtkinsonHyperlegibleNext-Regular 8x16 1bpp glyph atlas (em=12, mode=mono) - do not edit; regenerate with scripts/ttf-to-atlas.py, then scripts/atkinson-8x16-overrides.py repairs the wide glyphs (docs/fonts.md) )
 
  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

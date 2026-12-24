@@ -322,6 +322,41 @@ cocoa_snarf_push(const char *path)
 	return 1;
 }
 
+/* The gated bridge (SPEC.md §8.4): the host never materializes
+   clipboard content into ROM-visible files and never pushes on file
+   change alone — the clipboard module's chord grants decide, and the
+   core's bridge callbacks carry the content. These accessors are the
+   pasteboard surface the callbacks use. */
+size_t
+cocoa_clipboard_get(char *out, size_t cap)
+{
+	NSPasteboard *pb;
+	NSString *content;
+	NSData *d;
+	size_t n;
+	pb = snarf_pasteboard();
+	content = [pb stringForType:NSPasteboardTypeString];
+	if(!content) return 0;
+	d = [content dataUsingEncoding:NSUTF8StringEncoding];
+	if(!d || d.length == 0) return 0;
+	n = d.length < cap ? (size_t)d.length : cap;
+	memcpy(out, d.bytes, n);
+	return n;
+}
+
+void
+cocoa_clipboard_set(const char *buf, size_t len)
+{
+	NSPasteboard *pb;
+	NSString *content;
+	if(!buf || len == 0) return;
+	pb = snarf_pasteboard();
+	content = [[NSString alloc] initWithBytes:buf length:len encoding:NSUTF8StringEncoding];
+	if(!content) return;
+	[pb clearContents];
+	[pb setString:content forType:NSPasteboardTypeString];
+}
+
 int
 cocoa_snarf_pull(const char *path)
 {
@@ -329,19 +364,15 @@ cocoa_snarf_pull(const char *path)
 	NSString *content;
 	static NSInteger last_change;
 	pb = snarf_pasteboard();
+	(void)path;
+	/* the pull side is gesture-gated (§8.4): the host never
+	   materializes clipboard content into ROM-visible files — the core
+	   bridge serves the session. The changeCount sampling stays for the
+	   bridge's own awareness; nothing is written to the ROM tree. */
 	if(pb.changeCount == last_change) return 0;
 	last_change = pb.changeCount;
 	content = [pb stringForType:NSPasteboardTypeString];
-	if(!content) return 0;
-	{
-		FILE *f = fopen(path, "wb");
-		NSData *d;
-		if(!f) return 0;
-		d = [content dataUsingEncoding:NSUTF8StringEncoding];
-		fwrite(d.bytes, 1, d.length, f);
-		fclose(f);
-	}
-	return 1;
+	return content != nil;
 }
 
 /* --- data root ------------------------------------------------------------ */

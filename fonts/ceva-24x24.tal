@@ -1,3 +1,4 @@
+( SPDX-License-Identifier: EUPL-1.2 )
 ( ceva-c2 24x24 1bpp glyph atlas (em=23, mode=ss, threshold=128) - do not edit; regenerate with scripts/ttf-to-atlas.py )
 
  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

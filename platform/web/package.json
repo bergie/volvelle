@@ -1,6 +1,7 @@
 {
 	"name": "@volvelle/web-host",
 	"version": "0.1.0",
+	"license": "EUPL-1.2",
 	"type": "module",
 	"private": true,
 	"description": "Volvelle browser host: PWA shell around a vendored Varvara runtime",

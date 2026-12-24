@@ -103,7 +103,8 @@ def ufx_bytes(atlas: bytes, nordic: dict[int, bytes], cell_w: int, cell_h: int, 
 def emit_tal(data: bytes, out_path: Path, comment: str) -> None:
     """Emit raw bytes as a .tal hex-data include (for assemblers like
     drifblim that cannot include binary files via ~)."""
-    lines = [f"( {comment} - do not edit; regenerate with scripts/ttf-to-atlas.py )", ""]
+    lines = ["( SPDX-License-Identifier: EUPL-1.2 )",
+             f"( {comment} - do not edit; regenerate with scripts/ttf-to-atlas.py )", ""]
     for i in range(0, len(data), 16):
         lines.append(" " + " ".join(f"{b:02x}" for b in data[i:i + 16]))
     out_path.write_text("\n".join(lines) + "\n")

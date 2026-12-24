@@ -34,3 +34,4 @@ platform/macos/sys/
 
 # runtime context store debris from host runs in the source dir
 platform/macos/.context/
+vendor/microflo/test_fbpspec/recparse_graph.cpp

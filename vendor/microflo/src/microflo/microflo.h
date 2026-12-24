@@ -160,9 +160,16 @@ public:
 
     MicroFlo::Error setIoValue(const uint8_t *buf, uint8_t len);
 
+    // Optional per-delivery tracing (settable by embedders; nullptr disables).
+    // Called once per edge delivery with source, target and the packet.
+    static void (*deliveryTrace)(const Component *src, MicroFlo::PortId srcPort,
+                                 const Component *tgt, MicroFlo::PortId tgtPort,
+                                 const Packet &pkg);
+
     void setNotificationHandler(NetworkNotificationHandler *handler);
 
     void runTick();
+    bool idle();
 
 private:
     void distributePacket(const Packet &packet, MicroFlo::PortId port);
@@ -203,12 +210,13 @@ public:
     virtual bool push(const Message &msg) = 0; // true on success. false on capacity exceeded
     virtual bool pop(Message &msg) = 0; // return true on success. false on no more messages *in current tick*
     virtual void clear() = 0; // should clear all
+    virtual bool empty() = 0; // true when both tick queues hold no messages
 };
 
 // Simple statically allocated, fixed size queue
 // Configure size using MICROFLO_MAX_MESSAGES
 class FixedMessageQueue : public MessageQueue {
-    typedef uint8_t MessageId;
+    typedef uint16_t MessageId;
 
     struct MessageRange {
         MessageRange()
@@ -223,6 +231,7 @@ class FixedMessageQueue : public MessageQueue {
 
 public:
     FixedMessageQueue()
+        : delivering(0)
     {
         maxMessages = MICROFLO_MAX_MESSAGES;
     }
@@ -231,11 +240,16 @@ public:
     virtual bool push(const Message &msg);
     virtual bool pop(Message &msg);
     virtual void clear();
+    virtual bool empty();
 private:
     MessageId maxMessages;
-    Message messages[MICROFLO_MAX_MESSAGES];
-    MessageRange current;
-    MessageRange previous;
+    // Double-buffered per tick: one queue delivers this tick's messages,
+    // the other accepts what components emit during the tick. newTick()
+    // swaps them, so a write index can never wrap over still-undelivered
+    // messages (each side only holds one tick's traffic).
+    Message messages[2][MICROFLO_MAX_MESSAGES];
+    MessageRange ranges[2];
+    uint8_t delivering;
 };
 
 

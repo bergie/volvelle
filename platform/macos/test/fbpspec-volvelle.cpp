@@ -98,7 +98,7 @@ int main(int argc, char **argv)
 		buf[len] = '\0';
 		JsonDocument doc;
 		if (!deserializeJson(doc, buf.data(), len)) {
-			runner.currentComponent_ = doc["component"] | (const char *)0;
+			runner.setSuiteComponent(doc["component"] | (const char *)0);
 		}
 		runner.runSuiteFile(suite.c_str());
 	}

@@ -495,6 +495,35 @@ system_deo_colorize(void)
 	screen_reqdraw = 1;
 }
 
+/* The host-authoritative resize (§1.2 E3): the host owns the pane and
+   pre-sizes the Screen so the ROM reads its true viewport. Unlike
+   screen_resize (the ROM's own request, which the host may clamp via
+   the resize callback), this MUST NOT re-enter the host's callback —
+   a host resize routed back through the clamp reverts the pane and
+   leaves the ROM on the old canvas while the window grows. */
+/* The render buffer grows with the Screen; capacity tracked so the
+   realloc is a no-op when nothing changed. screen_update's ROM path
+   and the host-authoritative resize both use it. */
+static int screen_pixel_capacity;
+
+static void
+screen_grow_pixels(void)
+{
+	int need = screen_width * screen_height * screen_zoom * screen_zoom;
+	if(need > screen_pixel_capacity) {
+		screen_pixel_capacity = need;
+		screen_pixels = realloc(screen_pixels, need * sizeof(unsigned int));
+	}
+}
+
+void
+core_host_resize(int width, int height)
+{
+	screen_resize(width, height);
+	screen_reqsize = 0; /* the host already applied it; no clamp round-trip */
+	screen_grow_pixels(); /* the buffer must track now: the ROM path was skipped */
+}
+
 void
 screen_resize(int width, int height)
 {
@@ -548,12 +577,7 @@ screen_update(void)
 	if(screen_vector)
 		uxn_eval(screen_vector);
 	if(screen_reqsize) {
-		static int pixel_capacity;
-		int need = screen_width * screen_height * screen_zoom * screen_zoom;
-		if(need > pixel_capacity) {
-			pixel_capacity = need;
-			screen_pixels = realloc(screen_pixels, need * sizeof(unsigned int));
-		}
+		screen_grow_pixels();
 		screen_reqsize = 0;
 		emu_resize();
 	}
@@ -1125,6 +1149,27 @@ core_set_synthetic_fs(const UxnSynthetic *syn)
 	file_syn = syn;
 }
 
+/* The .snarf clipboard bridge (§8.4): per-File-device serving state.
+   A serving session is keyed to the open that consumed a paste grant
+   and ends with the next name write, a direction switch, or EOF. */
+static const UxnSnarfBridge *snarf_bridge;
+static struct {
+	int serving;         /* a paste grant was consumed: reads serve */
+	unsigned int len, left;
+} snarf_serve[2];
+
+static int
+file_is_snarf(const UxnFile *u)
+{
+	return u->rel && strcmp(u->rel, ".snarf") == 0;
+}
+
+void
+core_set_snarf_bridge(const UxnSnarfBridge *bridge)
+{
+	snarf_bridge = bridge;
+}
+
 /* Per-instance File device root (app.md §5.1: every ROM sees only its own
    working root). Relative paths resolve against it; absolute paths pass
    through. Call before the ROM boots. */
@@ -1379,6 +1424,8 @@ static unsigned int
 file_init(unsigned int id, Uint16 addr)
 {
 	file_reset(id);
+	/* a serving read session ends at the next name write (§8.4) */
+	snarf_serve[id].serving = 0;
 	/* relative paths resolve against the instance root (app.md §5.1) */
 	if(ufs[id].alloc) {
 		free(ufs[id].alloc);
@@ -1448,6 +1495,17 @@ file_init(unsigned int id, Uint16 addr)
 		ufs[id].rejected = 1;
 		return 0;
 	}
+	/* the clipboard bridge seam (§8.4): a `.snarf` name write opens the
+	   read session when a paste grant is outstanding — consumed once,
+	   the whole session served; the bridge filters on the grant */
+	if(snarf_bridge && file_is_snarf(&ufs[id])) {
+		unsigned int granted = snarf_bridge->serve_open(snarf_bridge->ctx);
+		if(granted > 0) {
+			snarf_serve[id].serving = 1;
+			snarf_serve[id].len = granted;
+			snarf_serve[id].left = granted;
+		}
+	}
 	return 0;
 }
 
@@ -1461,6 +1519,18 @@ file_read(unsigned int id, Uint16 addr, unsigned int len)
 	if(ufs[id].synth) {
 		if(!file_syn) return 0;
 		return file_syn->read(file_syn->ctx, ufs[id].filepath, (Uint8 *)dest, len);
+	}
+	/* a serving session streams the served clipboard content for its own
+	   lifetime (the name write opened it; §8.4): EOF closes it */
+	if(snarf_serve[id].serving) {
+		if(!snarf_bridge) {
+			snarf_serve[id].serving = 0;
+			return 0;
+		}
+		n = snarf_bridge->serve_read(snarf_bridge->ctx, (Uint8 *)dest, len);
+		if(n == 0)
+			snarf_serve[id].serving = 0; /* EOF: the session ends (§8.4) */
+		return n;
 	}
 	if(addr + len > 0x10000)
 		length = 0x10000 - addr;
@@ -1487,6 +1557,15 @@ file_write(unsigned int id, Uint16 addr, unsigned int len, Uint8 flags)
 		if(!file_syn) return 0;
 		return file_syn->write(file_syn->ctx, ufs[id].filepath, &ram[addr], len, flags);
 	}
+	/* a direction switch ends a serving read session (§8.4) */
+	if(snarf_serve[id].serving)
+		snarf_serve[id].serving = 0;
+	/* the clipboard bridge seam (§8.4, SD27): a `.snarf` write with an
+	   outstanding push opportunity rides the bridge (the callback checks
+	   and consumes the grant); the ROM's own file write continues either
+	   way — local state is the ROM's persistence duty */
+	if(snarf_bridge && file_is_snarf(&ufs[id]) && !ufs[id].ro && !ufs[id].hidden)
+		snarf_bridge->push(snarf_bridge->ctx, &ram[addr], len);
 	if(addr + len > 0x10000)
 		len = 0x10000 - addr;
 	{
@@ -1523,6 +1602,9 @@ file_stat(unsigned int id, Uint16 addr, unsigned int len)
 		if(dir) return put_stat(&ram[addr], &length, len, 0, 0, 1);
 		return put_stat(&ram[addr], &length, len, size, 0, 0);
 	}
+	/* a serving session reports the served clipboard size (§8.4) */
+	if(snarf_serve[id].serving)
+		return put_stat(&ram[addr], &length, len, snarf_serve[id].len, 0, 0);
 	err = stat(ufs[id].filepath, &st);
 	dir = !err && S_ISDIR(st.st_mode);
 	return put_stat(&ram[addr], &length, len, err ? 0 : st.st_size, err, dir);

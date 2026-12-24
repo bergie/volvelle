@@ -12,6 +12,7 @@
 #include "core/uxn2_core.h"
 
 #include "status_vm.h"
+#include "core/instance.h"
 
 /*
 @|Status-vm wrappers ------------------------------------------------- */
@@ -35,7 +36,7 @@ svm_reboot(unsigned int soft)
 void
 svm_resize(int width, int height)
 {
-	screen_resize(width, height);
+	core_host_resize(width, height);
 }
 
 void

@@ -19,8 +19,6 @@
 #ifndef MICROFLO_COMPONENT_H
 #define MICROFLO_COMPONENT_H
 
-#include <stdio.h>
-#include <stdlib.h>
 #include "microflo.h"
 
 namespace MicroFlo {
@@ -59,6 +57,42 @@ struct ComponentMeta {
     const PortMeta *ports;   // inports first, then outports
 };
 
+// Subgraph components: a graph definition wired as a component (FBP 2.0
+// catalog kind "subgraph"). Definitions are registered at boot with their
+// FBP JSON; the exported-port metadata is parsed at registration (see
+// GraphLoader::registerSubgraph) and stored inline, so the registry,
+// graph validation and the catalog treat a subgraph like any other
+// component. The JSON is caller-owned (not copied): it must outlive the
+// registry, e.g. a static string or a buffer kept by the embedder.
+#ifndef MICROFLO_MAX_SUBGRAPHS
+#define MICROFLO_MAX_SUBGRAPHS 8
+#endif
+
+#ifndef MICROFLO_MAX_SUBGRAPH_PORTS
+#define MICROFLO_MAX_SUBGRAPH_PORTS 8
+#endif
+
+// One exported port of a subgraph: the public name and the child process
+// + port it is wired to within the subgraph's own graph
+struct SubgraphExport {
+    char name[MICROFLO_MAX_EXPORT_NAME + 1];
+    char node[MICROFLO_MAX_NODE_NAME + 1];
+    char port[MICROFLO_MAX_PORT_NAME + 1];
+    bool isOutport;
+};
+
+struct SubgraphDef {
+    char name[MICROFLO_MAX_COMPONENT_NAME + 1];
+    char description[64];
+    const char *json;      // caller-owned FBP JSON, not copied
+    uint16_t jsonLen;
+    PortMeta ports[2 * MICROFLO_MAX_SUBGRAPH_PORTS];   // inports first, then outports
+    SubgraphExport exports[MICROFLO_MAX_SUBGRAPH_PORTS]; // parallel to ports
+    uint8_t inPortCount;
+    uint8_t outPortCount;
+    ComponentMeta meta;    // name/ports point into this def
+};
+
 // Case-sensitive lookup per the shared contract: "flow/Gate" != "flow/gate"
 bool componentIdEquals(const char *a, const char *b);
 int componentIdLength(const char *id);
@@ -76,19 +110,35 @@ typedef Component *(*ComponentFactory)();
 
 class ComponentRegistry {
 public:
-    ComponentRegistry() : count_(0) {}
+    ComponentRegistry() : count_(0), subgraphCount_(0) {}
 
     // Registers a component. Returns false when the table is full or the
     // name is already taken (names are unique, case-sensitive).
     bool add(const MicroFlo::ComponentMeta *meta, ComponentFactory factory);
 
+    // Registers a subgraph definition: reserves a slot that the graph
+    // loader fills (registerSubgraph parses the graph JSON into it). The
+    // component is immediately findable by name; its metadata table
+    // (exported ports) becomes valid once the loader filled the slot.
+    MicroFlo::SubgraphDef *addSubgraph(const char *name);
+
+    // Rolls back the most recent addSubgraph reservation (a registration
+    // that failed mid-parse). Do not call with an empty table.
+    void removeLastSubgraph() { if (subgraphCount_ > 0) subgraphCount_--; }
+
     const MicroFlo::ComponentMeta *find(const char *name) const;
+
+    // Subgraph definition lookup, or 0. Case-sensitive, by component id.
+    const MicroFlo::SubgraphDef *findSubgraph(const char *name) const;
 
     int count() const { return count_; }
     const MicroFlo::ComponentMeta *at(int i) const { return i >= 0 && i < count_ ? entries_[i].meta : 0; }
     ComponentFactory factoryAt(int i) const { return i >= 0 && i < count_ ? entries_[i].factory : 0; }
 
-    void reset() { count_ = 0; }
+    int subgraphCount() const { return subgraphCount_; }
+    const MicroFlo::SubgraphDef *subgraphAt(int i) const { return i >= 0 && i < subgraphCount_ ? &subgraphs_[i] : 0; }
+
+    void reset() { count_ = 0; subgraphCount_ = 0; }
 
 private:
     struct Entry {
@@ -97,6 +147,8 @@ private:
     };
     Entry entries_[MICROFLO_MAX_COMPONENTS];
     int count_;
+    MicroFlo::SubgraphDef subgraphs_[MICROFLO_MAX_SUBGRAPHS];
+    int subgraphCount_;
 };
 
 // Base class carrying the component's metadata. Networks hold a registry
@@ -163,7 +215,7 @@ public:
             dispatchPending(waitsForLatches());
             return;
         }
-        /* Latch-gating (vendored patch): NoFlo-authored graphs rely on
+        /* Latch-gating (volvelle): NoFlo-authored graphs rely on
            the component firing only when its latch/config ports hold
            values. Opt-in via waitsForLatches(): a trigger arriving while
            a latch port is still empty stashes and dispatches when the
@@ -192,6 +244,19 @@ public:
     virtual unsigned waitsForLatches() const {
         return 0;
     }
+
+    // The latched value of a control port; defaultVal when never latched
+    Packet latched(MicroFlo::PortId port, const Packet &defaultVal = Packet()) const {
+        if (port < 0 || port >= IN_PORTS || !latched_[port]) {
+            return defaultVal;
+        }
+        return latches_[port];
+    }
+    bool hasLatched(MicroFlo::PortId port) const {
+        return port >= 0 && port < IN_PORTS && latched_[port];
+    }
+
+    virtual void onTrigger(Packet in, MicroFlo::PortId port) = 0;
 
 private:
     // Latch-gating state: stashed triggers awaiting the last latch
@@ -230,22 +295,6 @@ private:
         }
     }
 
-public:
-
-    // The latched value of a control port; defaultVal when never latched
-    Packet latched(MicroFlo::PortId port, const Packet &defaultVal = Packet()) const {
-        if (port < 0 || port >= IN_PORTS || !latched_[port]) {
-            return defaultVal;
-        }
-        return latches_[port];
-    }
-    bool hasLatched(MicroFlo::PortId port) const {
-        return port >= 0 && port < IN_PORTS && latched_[port];
-    }
-
-    virtual void onTrigger(Packet in, MicroFlo::PortId port) = 0;
-
-private:
     Packet latches_[IN_PORTS];
     bool latched_[IN_PORTS];
 };

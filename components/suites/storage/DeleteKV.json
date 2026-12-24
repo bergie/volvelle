@@ -1,6 +1,7 @@
 {
   "name": "storage/DeleteKV",
   "topic": "component",
+  "license": "EUPL-1.2",
   "component": "storage/DeleteKV",
   "cases": [
     {

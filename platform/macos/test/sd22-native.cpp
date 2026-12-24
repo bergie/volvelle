@@ -28,6 +28,11 @@ extern "C" int volvelle_rns_host_identity_hash(char *out, size_t cap)
 	if(cap > 0) out[0] = '\0';
 	return -1;
 }
+extern "C" int volvelle_rns_host_pubkey(char *out, size_t cap)
+{
+	if(cap > 0) out[0] = '\0';
+	return -1;
+}
 extern "C" int rrcp_node_spool_stat(char *out, size_t cap)
 {
 	if(cap > 0) out[0] = '\0';
@@ -114,8 +119,10 @@ main(void)
 	/* the shared tree is untouched by per-ROM mount creation */
 	assert(read_file("/tmp/sd22-root/sys/ctl") == "");
 
-	/* wire dispatch and consume per-ROM instances independently */
+	/* wire dispatch; writer A's root is the foreground (SD33: sensitive
+	   verbs flow from the foreground instance only) */
 	sys_tree_set_dispatch(exec_dispatch, plumb_dispatch, nullptr);
+	sys_tree_set_writer_root("/tmp/sd22-root/w1");
 
 	/* writer A: an exec, writer B: a plumb — both land, no lost slot */
 	FILE *f = fopen("/tmp/sd22-root/w1/sys/ctl", "w");
@@ -127,8 +134,11 @@ main(void)
 	fputs("exec sys/app/other.rom\n", f);
 	fclose(f);
 	assert(sys_tree_poll() == 1);
-	assert(execN == 2 && "both writers honored, none lost");
-	assert(execArg == "sys/app/other.rom");
+	/* the foreground writer's exec is honored... */
+	assert(execN == 1 && execArg == "sys/app/hello.rom");
+	/* ...and the background writer's exec is dropped with a log (SD33):
+	   the message slot was consumed, the command not applied */
+	assert(read_file("/tmp/sd22-root/w2/sys/ctl") != "exec sys/app/other.rom\n");
 
 	/* the shared chrome slot was not involved */
 	assert(read_file("/tmp/sd22-root/sys/ctl") == "");

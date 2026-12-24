@@ -30,6 +30,9 @@ struct HostCorePlatform {
 	void (*load_menu)(const char *rom_path);
 	/* per-app theme pump, window icon, dock icon after boot */
 	void (*boot_chrome)(const char *ctx);
+	/* resizability follows the ROM's platform declaration (§7.4):
+	   Volvelle ROMs accept window resizes, bare Varvara ROMs do not */
+	void (*set_resizable)(int resizable);
 };
 
 void host_core_set_platform(const struct HostCorePlatform *hooks);
@@ -46,6 +49,7 @@ void host_core_init(void);
 
 /* VM #2 lifecycle (in-place replacement, launcher.md §1.1). */
 void host_core_boot_vm2(const char *rom_path, const char *ctx);
+void host_core_policy_for(const char *rom_path, const char *ctx, int installed);
 void host_core_back_to_launcher(void);
 void host_core_restart(unsigned int soft);
 void host_core_deliver_args(void);

@@ -49,6 +49,13 @@ void sys_tree_refresh(void);
  * Returns 1 when a ctl/plumb dispatch changed the foreground ROM. */
 int sys_tree_poll(void);
 
+/* Materializes sys/fonts/ from the host's font source directory (the
+ * bundle's Resources/fonts or the repo checkout): the canonical UFX
+ * companions and the HIG-cell atlases, read-only to ROMs (§2.3). Called
+ * once at boot; missing files in the source degrade (not copied).
+ * Returns the count of files copied. */
+int sys_tree_fonts(const char *srcDir);
+
 /* Consumes per-ROM sys/buzz instances (§2.2, SD22) across every
  * mounted root, gated by the host-global alert mode (§5). Returns the
  * highest granted cadence, -1 when no request was pending. */

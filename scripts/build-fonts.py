@@ -38,6 +38,7 @@ def atlas_bytes(path: Path) -> list[str]:
 
 def main() -> int:
     out = [
+        "( SPDX-License-Identifier: EUPL-1.2 )",
         "( Volvelle font atlas bundle - do not edit; regenerate with",
         "  scripts/build-fonts.py. Labels: font-atlas / font-atlas-mono",
         "  (8x16 standard), font-atlas-8 / font-atlas-mono-8 (8x8 compact),",

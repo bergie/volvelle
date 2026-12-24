@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: EUPL-1.2
 // Assemble a Uxntal source with the vendored official uxnasm, compiled to WASM.
 // Usage: node tools/assemble.mjs <input.tal> <output.rom>
 
