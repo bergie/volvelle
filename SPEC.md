@@ -34,7 +34,7 @@ Specifications, the platform component set, and utility bundles use Kelvin versi
 - **Working directory (app root)**: the ROM's File-device root. The ROM reads and writes its plain-text state there.
 - **System tree (`sys/`)**: the host-synthesized virtual file tree mounted into a ROM's working directory, wholly or in policy-gated subtrees.
 - **Host graph**: the FBP network serving a ROM. It drains `spool/out/`, fills `spool/in/`, and runs adapters. The runtime fulfilling it is the platform's choice (§4).
-- **Bundle**: the installable unit: ROM, graphs, schemas, and manifest. It is pure data (`utility.md` §6.5).
+- **Bundle**: the installable unit: ROM, graphs, schemas, manifest, and documentation, with optional sources. It is pure data (`utility.md` §6.5, §6.9).
 - **Transport owner**: the host process holding exclusive access to shared hardware transports when several host processes coexist (§7.4).
 
 ## 1. The VM contract

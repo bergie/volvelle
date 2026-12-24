@@ -53,7 +53,7 @@ Follow this order. Keep the person's attention on the problem.
 ## 4 Glossary
 
 - **Utility**: one app, one repository. Ships as a bundle.
-- **Bundle**: the installable unit: ROM (`.tal` source and assembled `.rom`), graph JSON, schemas, manifest, README, CHANGELOG. Pure data: it installs without a reflash or build on the target. When transported as a single file, it is a deterministic ustar tar (`app.md` §7.9).
+- **Bundle**: the installable unit: assembled ROM with symbols, graphs (`.fbp` sources plus runtime artifacts, `file_formats.md` §4.4), schemas, signed manifest, README, CHANGELOG, and LICENSE. Pure data: it installs without a reflash or build on the target. Sources always live in the bundle's repository and MAY also travel in the tarball (§6.9). When transported as a single file, it is a deterministic ustar tar with one wrapper directory (`app.md` §7.9).
 - **ROM**: the Uxn/Varvara program that is the UI: screen, keyboard, UI state, per-view Acme command bars, `.snarf` clipboard, and direct plain-text file / Maildir I/O. No network or heavy transformation logic.
 - **Working directory (app root)**: the ROM's Varvara File device root. Holds app-owned plain-text files and Maildirs, `spool/`, `blobs/`, optional `factotum/`, and `.snarf`. Hosts also surface the user's single home `.theme` here, so ROMs load it by its literal name (`app.md` §5.2, `lib/theme.tal`).
 - **Spool (`spool/`)**: the RRCP-backed asynchronous job and notice queue (`spool/out/`, `spool/in/`, and read-only `spool/ctl`) bridging the ROM to local host graphs and remote companions (§7.6).
@@ -148,9 +148,10 @@ my-utility/
 │   ├── <utility-id>.rom   # assembled from src/*.tal by `make rom`
 │   └── <utility-id>.rom.sym
 ├── graphs/
-│   ├── host.json          # primary host graph (runs beside ROM on capable hosts & device)
-│   ├── device.json        # optional: constrained device graph forwarding heavy jobs
-│   └── companion.json     # optional: companion graph for heavy/remote adapters
+│   ├── host.fbp           # primary host graph, canonical source (file_formats.md §4.4)
+│   ├── host.json          # runtime artifact the host boots (until fbpc.rom, proposals.md P10)
+│   ├── device.*           # optional: constrained device graph forwarding heavy jobs (same pairing)
+│   └── companion.*        # optional: companion graph for heavy or remote adapters (same pairing)
 ├── schemas/               # JSON Schemas for spool messages and graph port contracts
 ├── test/
 │   ├── doubles/
@@ -186,9 +187,42 @@ my-utility/
 
 ### 6.8 README and AGENTS requirements
 
-The bundle is designed for disassembly: source, assembled ROM and symbols, graphs, schemas, the CHANGELOG, and this README ship together so a user can understand, repair, or extend the utility without its author online. Off-grid, there is no tech support.
+The bundle is designed for disassembly: the repository always carries source, assembled ROM and symbols, graphs, schemas, the CHANGELOG, and this README, so a user can understand, repair, or extend the utility without its author online. A tarball that also carries `src/` keeps that guarantee fully off-grid (§6.9). A tarball without sources names the bundle's repository in its README. Off-grid, there is no tech support.
 
-`README.md` MUST contain: problem statement, ROM category (information, manipulation, or communication, HIG §1.3), capability profile (standalone, Factotum, or host and companion adapters), run instructions (bare `uxnemu`, desktop/mobile, companion pairing), working directory layout, spool table, default per-view Acme command bars and key map, Factotum `needs=` line, Assumptions, Deviations, and Platform requests, target platform degree (`100K`), and vendoring instructions.
+`README.md` MUST contain: problem statement, ROM category (information, manipulation, or communication, HIG §1.3), capability profile (standalone, Factotum, or host and companion adapters), run instructions (bare `uxnemu`, desktop/mobile, companion pairing), working directory layout, spool table, default per-view Acme command bars and key map, Factotum `needs=` line, Assumptions, Deviations, and Platform requests, target platform degree (`100K`), vendoring instructions, and, when the release tarball omits `src/`, the bundle's repository (§6.9).
+
+### 6.9 Packaging: the bundle tarball
+
+When a bundle travels as one file (web download, USB sneakernet, mail attachment, rngit release artifact), it is a deterministic ustar tar (`app.md` §7.9). The archive holds exactly one wrapper directory, named `<utility-id>-<degree>K`. The release tool reads the degree from field `58` of the assembled ROM and builds the name from it. Nobody maintains the name by hand. The wrapper keeps extraction out of the current working directory. Extraction yields one directory whose contents are a subset of the repository layout (§6.5):
+
+```
+hello-128K/
+├── manifest               # signed bundle manifest, ndb attribute-value lines (factotum-like.md §2.2)
+├── README.md              # contents per §6.8
+├── CHANGELOG.md           # Keep a Changelog
+├── LICENSE                # EUPL-1.2 (A8)
+├── rom/
+│   ├── hello.rom          # assembled bytecode only, never appended bytes (app.md §7.9)
+│   └── hello.rom.sym      # assembler symbols
+├── graphs/
+│   ├── host.fbp           # canonical graph source (file_formats.md §4.4)
+│   ├── host.json          # runtime artifact the host boots (until fbpc.rom, proposals.md P10)
+│   ├── device.*           # optional: constrained device graph, same pairing
+│   └── companion.*        # optional: companion graph for heavy or remote adapters, same pairing
+├── schemas/               # JSON Schemas for spool messages and port contracts
+├── src/                   # optional: main.tal, screens/, lib/, adapters/, components/ (§6.5)
+├── Makefile               # optional: travels with src/
+├── vendor/                # optional: travels with src/, vendor/vendor.rec at minimum
+├── test/                  # optional: doubles/, fixtures/
+├── AGENTS.md              # optional
+└── SPEC_VERSION           # optional
+```
+
+- **Always present:** `manifest`, `README.md`, `CHANGELOG.md`, `LICENSE`, `rom/<utility-id>.rom`, `rom/<utility-id>.rom.sym`, a `graphs/` directory with the primary host graph in both forms, and `schemas/`.
+- **Optional:** `src/`, `Makefile`, `vendor/`, `test/`, `AGENTS.md`, and `SPEC_VERSION`. A tarball that carries `src/` MUST also carry `Makefile` and `vendor/vendor.rec`, so a rebuild stays pinned to the vendored toolchain (§6.3, §6.6).
+- **Never present:** `.git/`, build intermediates beyond the committed ROM pair, and host runtime state (`spool/`, `blobs/`, `.kv/`, `factotum/`). The bundle is data, never a captured working directory.
+- **Sources are optional in the tarball.** The repository always carries them (§6.5). A tarball without `src/` names the bundle's repository in its README, so a user can fetch the sources. A tarball with `src/` keeps the disassembly guarantee fully off-grid (§6.8).
+- Over RRCP the payloads MAY travel individually, hash-addressed and bound by the same manifest (`app.md` §7.9). The tarball is the sneakernet and rngit-release form.
 
 ## 7 Architecture
 
@@ -373,7 +407,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 
 - Encapsulated inside `host-link` (`0x02` capabilities, `0x47`/`0x49`/`0x4A` send, `0x48` status, `0x17` rejections, `0x20`-`0x29` read-only signatures/schemas, gaps `P1`-`P6`).
 
-## 12 Decided (D1-D27)
+## 12 Decided (D1-D28)
 
 | # | Decision |
 |---|---|
@@ -390,6 +424,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 | D25 | Graceful degradation ladder: every feature declares the host capability it needs (bare files, spool, factotum, sys tree, console transport). Absent capabilities remove or visibly disable features, never break, hang, or fake success, and standalone remains the product (`app.md` §7.5). |
 | D26 | User sovereignty: no sideloading concept and no store monopoly. ROMs are ordinary files runnable however they arrived. Any app-installer ROM is convenience, never a gate. Security policy protects the user from third parties, not the owner from their own machine (`factotum-like.md` §1). |
 | D27 | Deep links: one open-request contract (`path`, `cursor`, `page`, ROM-declared keys) delivered as stock-emulator argv, host-written `open` file, `sys/plumb` messages, or `volvelle://` URIs. The request is consumed at boot or wake, overriding state restoration once (`app.md` §7.6, `launcher.md` §2.8). |
+| D28 | Bundle packaging: the single-file tarball is a deterministic ustar tar with one wrapper directory `<utility-id>-<degree>K` (degree from ROM field `58`). Core payload: `manifest` (ndb), README, CHANGELOG, LICENSE, the `rom/` pair, `graphs/` (sources plus runtime artifacts), and `schemas/`. Sources are optional in the tarball, always present in the repository (`app.md` §7.9, `utility.md` §6.9). |
 
 ## 13 Assumptions (A1-A42)
 
@@ -414,3 +449,4 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] Suspend and relaunch restores the exact prior view from state. Corrupt state falls back to defaults. The escape hatch resets UI state without touching user data.
 - [ ] User-facing data uses plain text in standardized or pseudo-standard formats where they exist (§7.15). Bespoke formats are flat, self-describing, documented, and binary stays at the edges.
 - [ ] `SPEC_VERSION` (`100K`), `README.md`, and `vendor/vendor.rec` (exact pins, EUPL-1.2-compatible licenses) are complete.
+- [ ] The release tarball extracts to one `<utility-id>-<degree>K` directory with the §6.9 member list, and two builds from the same inputs produce byte-identical archives.
