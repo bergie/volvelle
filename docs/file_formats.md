@@ -38,7 +38,8 @@ All plain-text files conforming to this specification **MUST** adhere to the fol
 | Domain | Format | Extension(s) | MIME Type | Primary Role |
 | --- | --- | --- | --- | --- |
 | **Prose, Notes & Tasks** | Volvelle Markdown | `.md` | `text/markdown; charset=utf-8` | Notes, books, hypertext, `- [ ]` task checklists |
-| **Records, Configs & Spools** | Volvelle Recfiles | `.rec` | `text/x-recfile; charset=utf-8` | Configuration, manifests, contacts, events, RRCP/logbook spools |
+| **Records, Configs & Spools** | Volvelle Recfiles | `.rec` | `text/x-recfile; charset=utf-8` | Configuration, app manifests, contacts, calendar events, RRCP/logbook spools |
+| **Identity & Infrastructure Records** | Volvelle ndb | `.ndb` | `text/x-ndb; charset=utf-8` | Network peers, Reticulum destinations, RRCP spool mappings, `sys/` service bindings |
 | **Telemetry & Ledgers** | Headered TSV | `.tsv` | `text/tab-separated-values; charset=utf-8` | Dense sensor time-series, routing tables, tabular logs |
 | **Executable Graphs** | FBP DSL | `.fbp` | `text/x-fbp; charset=utf-8` | NoFlo and MicroFlo directed flow topologies (compiler tooling landing, `proposals.md` P10) |
 | **Double-Entry Accounting** | Volvelle Ledger | `.journal` | `text/x-ledger; charset=utf-8` | Financial budgets, fuel/water/battery resource accounting |
@@ -80,6 +81,7 @@ A minimal subset of GNU Recutils representing sequences of self-describing key-v
   * Multi-line `+ ` continuations and backslash (`\`) line wrapping from full GNU Recutils are **FORBIDDEN**. Each field **MUST** fit on a single physical line.
   * Field names **MUST** be descriptive words (`DeparturePort: Opua`, `ReticulumHash: 8f3a...`) rather than opaque abbreviations.
 * **Boundary Interoperability:** Configuration, manifests, spools, and logbooks are `.rec` natively (`utility.md`). Contact and calendar records convert to vCard 4.0 (`.vcf`) or iCalendar (`.ics`) only at external sync boundaries (`pim.md`).
+* **Sibling Format:** ndb (§4.9) shares the attribute-value shape for infrastructure records: network peers, routes, and service bindings. The choice rule between the two formats lives in `utility.md` §7.15.
 
 ### 4.3 Headered TSV (`.tsv`)
 
@@ -172,6 +174,18 @@ Line-oriented playlist format for offline podcast episodes, audiobooks, and audi
   * Entry metadata line: `#EXTINF:<duration_seconds>,<Title>`
   * Entry path line: Relative filesystem path (`podcasts/2026-12-05-episode.opus`) or local `/sys/` stream path.
 
+### 4.9 Volvelle ndb (`.ndb`)
+
+A minimal subset of the Plan 9 [ndb](https://9p.io/magic/man2html/6/ndb) attribute-value syntax for compact infrastructure records. It describes identity and routing: network peers, Reticulum destinations, RRCP spool mappings, `sys/` service bindings, and host and device topologies. Recfiles (§4.2) are the sibling format for application state and user content. The choice rule between the two formats lives in `utility.md` §7.15.
+
+* **Syntax Grammar:**
+  * **Comments:** Any line beginning with `#` (`0x23`) in column 0 is ignored.
+  * **Entries:** One entry per physical line. Continuation lines and multi-line entries are **FORBIDDEN**, as in §4.2.
+  * **Pairs:** An entry is a whitespace-separated sequence of `attribute=value` pairs. An attribute followed by bare values (`needs=ed25519:sign lxmf-paper:seal`) collects them until the next `attribute=` token or the end of the line.
+  * **Attributes:** Match `[A-Za-z][A-Za-z0-9_-]*`, as in §4.2. A leading `!` marks a secret attribute. Hosts strip secret attributes before they serve a file to a ROM (`factotum-like.md` §3.1).
+  * **Values:** Values contain no whitespace. Quoting is **FORBIDDEN**. Use the multi-value pair form for value lists.
+* **Semantics:** This format defines syntax only. The owning spec of each file defines entry semantics: the signed bundle manifest (`factotum-like.md` §2.2), host policy first-match rules (`factotum-like.md` §5.1), the `factotum/ctl` key listing (`factotum-like.md` §3.1), RNS interface configuration (`system-apps.md` §3.1), RRCP share indexes (`components.md`), and content sync slot state (`reader.md`). Worked examples are there, not here.
+
 ---
 
 ## 5. Binary Wire & Runtime Counterparts
@@ -194,7 +208,7 @@ To prevent build-toolchain decay and ensure Volvelle remains compilable and insp
 ### 6.1 Shared Portable Core (Native Hosts)
 
 * **Language:** Standard **ISO C99 / C11** with zero external third-party library dependencies beyond the host OS libc/POSIX layer.
-* **Scope:** Uxn CPU/Varvara device emulation, Reticulum packet framing, RRCP spool management, and `.rec`/`.tsv`/`.pgm` parsers.
+* **Scope:** Uxn CPU/Varvara device emulation, Reticulum packet framing, RRCP spool management, and `.rec`/`.ndb`/`.tsv`/`.pgm` parsers.
 * **Build Requirement:** Must compile cleanly via a standard `Makefile` using `gcc`, `clang`, or `tcc` without CMake, Meson, Cargo, or network package fetches.
 
 ### 6.2 Platform Shell Targets
