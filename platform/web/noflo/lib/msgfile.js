@@ -104,6 +104,7 @@ function parseSection(section, into) {
 		const sep = line.indexOf(':')
 		if (sep === -1) return `expected key: value, got ${JSON.stringify(line)}`
 		if (sep === 0) return `empty key in ${JSON.stringify(line)}`
+		if (line[sep + 1] !== ' ') return `expected key: value, got ${JSON.stringify(line)}`
 		const key = line.slice(0, sep)
 		if (key in into) return `duplicate key ${key}`
 		into[key] = line.slice(sep + 2).trimStart()

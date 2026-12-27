@@ -182,6 +182,21 @@ test('msgfile round trips continuation lines and rows', () => {
 	assert.deepStrictEqual(parsed.value.body.rows, [['a', 'b']])
 })
 
+test('msgfile rejects field lines without the key: value space separator', () => {
+	// a missing separator would otherwise be accepted with the value's
+	// first character silently dropped (slice(sep + 2))
+	for (const line of ['id:00000001', 'id :00000001', 'id:']) {
+		const bytes = encoder.encode(`schema: test\n\n${line}\n--end--\n`)
+		const parsed = parseMsgFile(bytes, 'test')
+		assert.ok(!parsed.ok, line)
+		assert.match(/** @type {{ reason: string }} */ (parsed).reason, /expected key: value/)
+	}
+	// an empty value rides the separator: `key: ` parses as ''
+	const empty = parseMsgFile(encoder.encode('schema: test\n\nnote: \n--end--\n'), 'test')
+	assert.ok(empty.ok)
+	assert.equal(/** @type {{ value: { body: Record<string, string> } }} */ (empty).value.body.note, '')
+})
+
 test('mailbox/ReadBlob streams chunks and completes', async () => {
 	const fs = new MemoryFs()
 	const loader = envLoader({ fs })
