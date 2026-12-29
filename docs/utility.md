@@ -14,7 +14,7 @@ Specifications, the Volvelle platform component set, and utility bundles use **[
 
 Related context documents, to load alongside this one:
 
-- `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`320x240`, pure keyboard, no trackball), smartphone, and laptop, PalmOS/Psion EPOC/Plan 9 Acme UI conventions, per-view user-editable Acme command bars, the host-level `.snarf` clipboard, typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`), metadata (`56`, `57`, `58`, `83`, `a0`), plain-text storage rules, and its testing checklist.
+- `app.md`: Uxn/Varvara App Guidelines: Small Screens, Keyboard-First (`100K`). **Authoritative for everything inside the ROM**: progressive enhancement across T-Deck Max (`240x320`, pure keyboard, no trackball), smartphone, and laptop, PalmOS/Psion EPOC/Plan 9 Acme UI conventions, per-view user-editable Acme command bars, the host-level `.snarf` clipboard, typography (`Atkinson Hyperlegible Mono`, `Atkinson Hyperlegible Next`, `Ceva`), metadata (`56`, `57`, `58`, `83`, `a0`), plain-text storage rules, and its testing checklist.
 - `varvara.md`: Varvara device reference (`79K`) in the Volvelle agent context library (`~/.pi/agent/context/`), synthesized from the wiki spec for offline use (canonical spec: [wiki.xxiivv.com/site/varvara](https://wiki.xxiivv.com/site/varvara.html)).
 - `factotum-like.md`: The Factotum Spec, the Varvara Factotum & Multi-Principal Capability Specification (`100K` / A35).
 - `components.md`: The Platform Component Set & RRCP Spool Specification (`100K`): audited platform component set, exact platform port types, RRCP spool components, Factotum components, and Reticulum verb components.
@@ -35,7 +35,7 @@ Choose the most conservative option that is consistent with the stack, graceful 
 Follow this order. Keep the person's attention on the problem.
 
 1. **Restate the problem** in two or three sentences, in the person's terms.
-2. **Inventory I/O and offline behavior**: what files, accounts, local devices, public APIs, Reticulum peers, or Signal K data must the utility touch? What works standalone in bare `uxnemu`, what requires `factotum/`, and what goes through `spool/`? What needs a direct Console stream (`app.md` §7.3), only for latency-sensitive classes like real-time chat? List what the person must see and do across Compact (`320x240`), Regular (smartphone), and Large (laptop) screens.
+2. **Inventory I/O and offline behavior**: what files, accounts, local devices, public APIs, Reticulum peers, or Signal K data must the utility touch? What works standalone in bare `uxnemu`, what requires `factotum/`, and what goes through `spool/`? What needs a direct Console stream (`app.md` §7.3), only for latency-sensitive classes like real-time chat? List what the person must see and do across Compact (`240x320`), Regular (smartphone), and Large (laptop) screens.
 3. **Identify required host capabilities (§8)**: state in one line what capabilities the host must supply. Example: "Requires local file, IMAP/SMTP, and Winlink/Pat adapters on desktop or phone, or RRCP forwarding to a companion from T-Deck. It degrades to an offline multi-account Maildir reader standalone".
 4. **Ask at most three questions**, all about the problem (inputs, outputs, accounts, edge cases). If the answer can be assumed safely, assume and state it.
 5. **Design before code.** Write down, in the README or a design note:
@@ -78,7 +78,7 @@ Follow this order. Keep the person's attention on the problem.
 8. **No mode flags** on components or in the ROM. Layout and pointer affordances derive dynamically from `Screen/width`, `Screen/height`, and observed input (`app.md` §3.4).
 9. **All external effects go through adapters.** Logic components never touch OS files outside configured roots, network, storage, or Reticulum directly.
 10. **Portable ROM only:** standard Varvara devices (`79K`), no reserved devices, and no process spawning. The Console transport request (`app.md` §7.3) is the one sanctioned direct-network surface: a request the host fulfills (natively on Volvelle VMs, `launcher.md` §1.4), never a process model the ROM may assume. No absolute paths appear anywhere in a bundle, not even built from untrusted data. Host services are reached through relative working-directory paths: the bundle's own data files, `spool/`, `blobs/`, `factotum/`, and the host-synthesized, policy-gated `sys/` system tree (for example `sys/plumb` and `sys/ui/font-scale`, `launcher.md` §2). System ROMs and utilities differ in mount breadth and policy, never in path form.
-11. **Small screen first:** `320x240` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`app.md` §3.4).
+11. **Small screen first:** `240x320` pure keyboard is the floor, progressively enhancing to smartphone and laptop (`app.md` §3.4).
 12. **Time displays** are local ship/device time with no zone specifier, or UTC with a `Z` suffix. Dates are `YYYY-MM-DD`.
 13. **Secrets** (private keys, claim codes, passwords, API tokens) are never logged, never written into working directories, `.snarf`, or `spool/`, and never placed in persistent URLs. The one exception: a one-time claim code typed into the ROM travels in a single `spool/out/` job deleted on read (§10 Pairing).
 14. **No keys and no cryptography in the ROM or graphs.** Signing, verification, sealing, unsealing, and capability attenuation go through Factotum (§7.14), gated by provenance. This boundary is also the platform's crypto-agility story: the suite lives in the host Factotum and can change, while ROMs, graphs, and the VM stay frozen. Post-quantum or hybrid variants arrive as new registry protos (`factotum-like.md` §4).
@@ -97,12 +97,12 @@ Follow this order. Keep the person's attention on the problem.
 | Types | JSON Schemas for spool payloads, and platform port types (Bang/Bool/Int/Str/Bytes, `components.md` §1) for graph ports | MUST. See §6.4. |
 | Build | Assemble the ROM, and vendor dependencies | MUST. See §6.3. No other build step. |
 | Dependencies | Vendored, minimal | MUST. See §6.6. |
-| Targets | Varvara `79K` hosts at `320x240` and up (bare or Volvelle-hosted), and the FBP host runtime per platform (`platform_*.md`) | See §6.2, §9. |
+| Targets | Varvara `79K` hosts at `240x320` and up (bare or Volvelle-hosted), and the FBP host runtime per platform (`platform_*.md`) | See §6.2, §9. |
 
 ### 6.2 Platform baseline (A20, A11)
 
 - **ROM:** target Varvara `79K` (metadata field `56` = `004f`) and Volvelle platform `100K` (metadata field `57` = `0064`). Use only standard devices. MUST boot cleanly on a bare Varvara emulator (`uxnemu`, `uxn11`) as well as Volvelle hosts. It degrades gracefully when `spool/ctl` or `factotum/` are absent.
-- **Primary device:** LilyGO T-Deck Max (`320x240`, pure hardware keyboard, no trackball). Smartphone and laptop/desktop screens progressively enhance layout and pointer affordances (`app.md` §3.4).
+- **Primary device:** LilyGO T-Deck Max (`240x320`, pure hardware keyboard, no trackball). Smartphone and laptop/desktop screens progressively enhance layout and pointer affordances (`app.md` §3.4).
 - **Host side:** the platform's FBP host runtime. It is a platform dependency that bundles never vendor, install, or interact with. Browser host shells use **[Baseline](https://web.dev/baseline)** web platform features only.
 
 ### 6.3 Build: assemble and vendor only
@@ -252,7 +252,7 @@ hello-128K/
 ### 7.2 UI layer: the ROM
 
 MUST follow `app.md` (`100K`):
-- Progressive enhancement across Compact (`320x240`, pure keyboard, no trackball), Regular (smartphone), and Large (laptop/desktop) tiers.
+- Progressive enhancement across Compact (`240x320`, pure keyboard, no trackball), Regular (smartphone), and Large (laptop/desktop) tiers.
 - Chrome discipline: no persistent header, tag line, or footer. The per-view Acme command bar is summoned with `:`, and status feedback is transient toasts plus the `status.rom` strip (resident and shown by default on Volvelle hosts, hidden only while toggled, and absent entirely on bare Varvara and per-app PWAs, HIG §2.2).
 - Per-view user-editable Acme command bars (`ui-tagline`) and the host-level 4096-byte `.snarf` clipboard (`ui-header`, `ui-list`, `ui-buffer`, `ui-modal`).
 - Typography using the shared font atlases (`fonts/atkinson-*.tal`) and canonical `.uf1`/`.uf2`/`.uf3` companions with width-table text wrapping where provided.
@@ -444,7 +444,7 @@ When `spool/ctl` is absent, the ROM runs standalone and labels `spool/out/` jobs
 - [ ] `make check` passes: schemas validate, graphs type-check against the platform port contracts, and no Node/npm is needed anywhere in the build.
 - [ ] `make test` passes (schemas, graphs with doubles, spool/Maildir conformance, `.rom` reproducibility, standalone `uxncli`/`uxnemu` run).
 - [ ] Metadata registers as first reset instruction with Varvara `79K` (`56`), Volvelle `100K` (`57`), the utility bundle degree (`58`), the four identity strings, and 24x24 icon (`83`). The signed manifest's `version=` line matches field `58` of the assembled ROM.
-- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`320x240` keyboard-only, no persistent app chrome), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
+- [ ] ROM passes `app.md` (`100K`) checklist: Compact (`240x320` keyboard-only, no persistent app chrome), Regular (smartphone), Large (laptop), `:`-summoned per-view Acme command bars, host-level 4096-byte `.snarf` clipboard, shared font atlases, and dirty-region redraws.
 - [ ] Working directory obeys single-writer rules and isolates multi-account subtrees (`<root>/<account-id>/`).
 - [ ] No keys, credentials, or secrets appear in logs, working directories, `.snarf`, `spool/`, or committed files.
 - [ ] Suspend and relaunch restores the exact prior view from state. Corrupt state falls back to defaults. The escape hatch resets UI state without touching user data.

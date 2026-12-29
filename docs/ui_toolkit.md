@@ -8,7 +8,7 @@
 
 ## 1. Overview & Design Goals
 
-The toolkit serves the platform's primary constraints (a 64 KB ROM address space with no dead-code elimination, a 320×240 reflective e-ink primary display, and dual keyboard/touchscreen input) under four design rules:
+The toolkit serves the platform's primary constraints (a 64 KB ROM address space with no dead-code elimination, a 240×320 portrait reflective e-ink primary display, and dual keyboard/touchscreen input) under four design rules:
 
 1. **Strict 64 KB Address Space:** `drifblim` has no dead-code elimination, so every included module costs its full size forever. Each widget and concern lives in its own `.tal` file. A ROM includes only what it uses via `~lib/ui/all.tal` or per-widget includes.
 2. **Responsive Sizing Without a Constraint Solver:** Layout is a deterministic single pass over a static descriptor table: grid rows and columns with viewport fitting, integer font-zoom steps (HIG §4.2), and a sibling-band clamp for lists. No dynamic allocation, no layout caching, no reflow loops.

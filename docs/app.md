@@ -7,7 +7,7 @@
 These guidelines describe how to write Varvara ROMs that:
 
 1. **Operate standalone-first** over plain-text files and Maildirs in any stock Varvara emulator (`uxnemu`, `uxn11`). **Progressively enhance** when a Volvelle host (`spool/`, `factotum/`) is present.
-2. Fit and remain fully usable on a **320x240** screen with a **pure hardware keyboard** and **no trackball or pointer** (the LilyGO T-Deck Max).
+2. Fit and remain fully usable on a **240x320 portrait** screen with a **pure hardware keyboard** and **no trackball or pointer** (the LilyGO T-Deck Max).
 3. **Progressively enhance** across smartphones (touch and optional keyboard) and laptops and desktops (tiled multi-column layouts and pointer) with the exact same ROM binary.
 4. Behave like a cohesive system inspired by **PalmOS**, **Psion EPOC**, and [Plan 9 Acme](https://9p.io/magic/man2html/1/acme) (per-view editable tag lines, universal `.snarf` clipboard, themes, metadata, and Atkinson/Ceva typography).
 
@@ -18,7 +18,7 @@ These guidelines describe how to write Varvara ROMs that:
 
 ## 2. Core principles
 
-- **320x240 is the floor, not the default.** Design the compact pure-keyboard layout first, then scale up.
+- **240x320 is the floor, not the default.** Design the compact pure-keyboard layout first, then scale up.
 - **Content grows, pixels do not.** On bigger screens show more rows, columns, or tiled panes. Never scale sprites or fonts inside the ROM. Integer pixel zoom is the host emulator's job.
 - **Keyboard complete, pointer optional.** Every action MUST be reachable from the keyboard without a mouse or touchscreen. Touch and mouse affordances appear progressively only after real pointer input is observed.
 - **Never hardcode dimensions.** Derive layout dynamically from `Screen/width` and `Screen/height`.
@@ -35,7 +35,7 @@ These guidelines describe how to write Varvara ROMs that:
 
 ### 3.1 Grid
 
-At 320x240 you have **40 x 15** cells with the standard 8x16 font, or **40 x 30** with the 8x8 compact zoom step (HIG §4.2 is the canonical metrics table). Plan compact layouts in exact cell coordinates so chrome, tag lines, and lists align cleanly across tiers.
+At 240x320 you have **30 x 20** cells with the standard 8x16 font, or **30 x 40** with the 8x8 compact zoom step (HIG §4.2 is the canonical metrics table). Plan compact layouts in exact cell coordinates so chrome, tag lines, and lists align cleanly across tiers.
 
 ### 3.2 Requesting and reading the size
 
@@ -53,7 +53,7 @@ Adapt at runtime from `Screen/width`, `Screen/height`, and observed `Mouse` even
 
 | Tier | Target & Condition | Inspiration & Behaviour |
 | --- | --- | --- |
-| **Compact** | **T-Deck Max** (`width <= 400` and `height <= 320`, for example `320x240`) | **PalmOS style:** One full-screen pane at a time. Content owns the whole canvas, with no persistent header, tag line, or footer (chrome discipline, HIG §2.2). `:` summons the per-view command bar, and `?` the shortcut overlay. 100% keyboard-driven (no trackball, no pointer affordances). |
+| **Compact** | **T-Deck Max** (`width <= 400` and `height <= 320`, for example `240x320`) | **PalmOS style:** One full-screen pane at a time. Content owns the whole canvas, with no persistent header, tag line, or footer (chrome discipline, HIG §2.2). `:` summons the per-view command bar, and `?` the shortcut overlay. 100% keyboard-driven (no trackball, no pointer affordances). |
 | **Regular** | **Smartphone** (everything between Compact and Large, for example portrait `360-430` wide or `800×480`) | **Psion EPOC style:** Single-pane stack navigation with more visible rows and an optional bottom softkey bar (`New  Reply  Sync  Menu`) once touch input is detected. Landscape viewports below the Large threshold stay single-pane. |
 | **Large** | **Laptop or Desktop** (`width >= 800` and `height >= 600`, per HIG §2.1) | **Plan 9 Acme style:** Multi-column tiled layout (account and folder tree, list, and reader or editor open simultaneously). Each pane carries its own persistent editable and executable 1-row Acme tag line and 1-cell scrollbar track. Full pointer and keyboard support. |
 
@@ -94,7 +94,7 @@ Inspired by **Plan 9 Acme**, every view owns a 1-row editable command bar. On Co
 - **Keyboard execution:** Pressing `:` (or `Ctrl+T` on desktop or PWA) summons the command bar with focus on the editable right side. The user moves the cursor onto a verb (or selects a multi-word phrase like `ReqGrib 96h`) and presses `Enter`. The ROM then executes that verb against the current view or selection, dismisses the bar, and returns focus to the content pane. Typed characters append arguments directly (for example `Filter from:mark` and then `Enter`). `Esc` dismisses the bar without executing.
 - **Pointer execution (Regular/Large):** A tap or middle-click on any word in the tag line executes that verb immediately.
 - **Persistence:** Each view initializes its tag line from ROM defaults. Users may edit and customize each view's tag line, and changes persist per view in `prefs.tsv` when saved.
-- **Overflow:** On 40-column screens, long tag lines scroll horizontally with a `>` overflow glyph at column 39.
+- **Overflow:** On 30-column screens, long tag lines scroll horizontally with a `>` overflow glyph at column 29.
 - **Editors.** In a modal text editor the command bar doubles as the `:` ex line. It exposes the view's Acme verbs (`Put` `Undo` `Search` `Plumb`) and ex commands in one surface, and `Esc` returns to the buffer (exit INSERT mode to NORMAL first, HIG §5.2). A full-screen editor may render the bar persistently. That is HIG §2.2's single exception, since the bar is a command surface, not a title. The editor's own spec defines its grammar. The platform contract here covers the bar's summons, execution, and `.snarf` integration.
 
 ### 4.3 Host-level plaintext clipboard (`.snarf`)
@@ -129,9 +129,9 @@ The primary target has an e-ink panel: free-form scrolling means continuous part
 
 Volvelle utilities share a pre-rasterized font family. Uxntal tile atlases live under `fonts/`, and ROMs include them selectively (`~include`) to stay well within Varvara's 64 KB address space. A canonical UFX companion family (`.uf1`/`.uf2`/`.uf3`, both Atkinson faces) also lives under `fonts/` for hosts that composite text themselves:
 
-| Font | Role | Compact (`320x240`) | Regular (`Smartphone`) | Large (`Laptop`) |
+| Font | Role | Compact (`240x320`) | Regular (`Smartphone`) | Large (`Laptop`) |
 | --- | --- | --- | --- | --- |
-| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x16` (40x15). Zoom steps `8x8` (40x30) and `16x24` (20x10) per HIG §4.2 | `8x16` | `8x16` |
+| **Atkinson Hyperlegible Mono** | Status bars, Acme tag lines, `.tsv` tabular columns, Reticulum hashes, hex IDs, logs | `8x16` (30x20). Zoom steps `8x8` (30x40) and `16x24` (15x13) per HIG §4.2 | `8x16` | `8x16` |
 | **Atkinson Hyperlegible Next** | Reading prose, email and LXMF message bodies, notes, modal copy | `8x16` proportional (width-table wrap) | `8x16` | `8x16` or `16x24` |
 | **Ceva** (c-base display) | Splash/boot screens, empty-state titles, section banners, launcher headers | `16x16` (1-line display banners only) | `16x16` | `16x16` |
 
@@ -284,7 +284,7 @@ Some applications have a natural terminal form, especially the text-centric mana
 
 ## 9. Testing checklist
 
-- [ ] `320x240` Compact tier: 100% keyboard-driven, no mouse, no trackball assumed, no persistent header/tag line (chrome hidden until invoked), dirty-row redraws verified
+- [ ] `240x320` Compact tier: 100% keyboard-driven, no mouse, no trackball assumed, no persistent header/tag line (chrome hidden until invoked), dirty-row redraws verified
 - [ ] Regular tier (smartphone portrait & landscape, touch softkeys) and Large tier (laptop tiled Acme columns + pointer)
 - [ ] Resizing while running recomputes layout cleanly
 - [ ] Monochrome / two-tone legibility with and without `.theme`

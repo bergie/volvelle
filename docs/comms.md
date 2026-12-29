@@ -145,7 +145,7 @@ Plain-text / Markdown body...
      * the user explicitly triggers `Sync WL2K` from `mail.rom` (writing a `0`-grade (flash) control job, `schema: mail/winlink-sync`, with optional preferred RMS callsign/frequency).
      * executes `pat connect varahf` against the selected or nearest reachable RMS gateway (ranked via Signal K `navigation.position`).
 
-### 3.4 `mail.rom` UI (320×240 e-ink)
+### 3.4 `mail.rom` UI (240×320 e-ink)
 * **Account filter tabs (`Alt+1`-`Alt+4` menu bindings, `app.md` §4.1):** `[All]` `[Pers]` `[Work]` `[WL2K]`. Printable digits keep type-to-filtering the list (HIG §5.3).
 * **Two-line list density:**
   * Line 1: unread dot + resolved contact name + account tag (`[P]`, `[W]`, `[WL]`) + compact timestamp.
@@ -240,7 +240,7 @@ Media handling is governed at shore ingestion time using `volvelle:media` attrib
          volvelle:media="alt-only" />
 ```
 
-1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 320 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `A` (priority) grade over metered links, while optionally queueing full-resolution originals at `W` (bulk) for broadband sync.
+1. **`dither-2bit` (or `dither-1bit`):** shore worker downscales images to 240 px width, applies Atkinson/threshold dithering to the 4-color Varvara palette (`.icn`/`.chr`), and ships them at `A` (priority) grade over metered links, while optionally queueing full-resolution originals at `W` (bulk) for broadband sync.
 2. **`defer-bulk`:** skips e-ink conversion and holds original color images in shore custody under RRCP `bulk` priority until unmetered broadband is active. Until then, `read.rom` renders a framed `alt`-text placeholder (`[Deferred: 420 KB, queued for broadband]`).
 3. **`alt-only`:** strips decorative images completely, extracting `alt` text and `<img>` `title` captions (vital for webcomics like *xkcd*) into clean Markdown blockquotes.
 

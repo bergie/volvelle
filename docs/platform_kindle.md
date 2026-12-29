@@ -112,7 +112,7 @@ Each phase is independently bootable and smoketested (KUAL-booklet boot, moving 
 
 * **Dirty-row partial refresh quality:** `app.md`'s paginate-don't-scroll discipline and HIG §2.2's refresh hygiene assume a page flip is one bounded redraw. Does the EPDC partial-update path keep text crisp across flips, or ghost/fade in a way that forces the full-refresh counter lower than the reference DEFAULT (32)?
 * **Latency:** touch tap, then vector, then dirty-region flush. Is pointer feedback (hitbox inversion, tap zones) fast enough on the fast waveform to feel like the stock reader's page turns? And PagePress vs. touch as the primary pagination input.
-* **Cadence:** the 40 × 15 standard grid and 8×8 Compact step at 300 ppi. Check the legibility of the shipped Atkinson cuts on real e-ink (the letterforms were drawn for this class of panel, but only the device confirms it).
+* **Cadence:** the 30 × 20 standard grid and 8×8 Compact step at 300 ppi. Check the legibility of the shipped Atkinson cuts on real e-ink (the letterforms were drawn for this class of panel, but only the device confirms it).
 * **Suspend honesty:** does the §7.1 zero-power floor hold in practice (VM suspended between events, panel at zero draw), or does the panel's own idle behavior (sleep screens, dimming) need host intervention that changes the refresh accounting?
 * **Fallback waveform strategy:** if partial-refresh quality disappoints (the known risk on 2021+ MTK panels), the recorded fallback is full-frame refreshes at the pagination cadence only (one clean refresh per page turn, and pointer feedback via inversion-only between turns), a per-generation platform table row and never a ROM-visible change.
 

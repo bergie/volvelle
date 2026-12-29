@@ -2,7 +2,7 @@
 
 * **Version:** `100K` (Kelvin versioning, initial baseline specification, counting down toward `0K`)
 * **License:** CC0 1.0 Universal (Public Domain)
-* **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `320×240` 1-bit e-ink, and Web and Desktop PWA shells)
+* **Target Runtime:** Volvelle Dual-VM Uxn/Varvara Host (ESP32-S3 / LilyGO T-Deck Max `240×320` portrait 1-bit e-ink, and Web and Desktop PWA shells)
 * **System Typography:** canonical UFX companions under `sys/fonts/` in the system tree: `atkinson.uf1` / `atkinson-mono.uf1` (`8×8`, hand-tuned cut: cap 7, x-height 5), `atkinson.uf2` / `atkinson-mono.uf2` (`16×16`, em 15), `atkinson.uf3` / `atkinson-mono.uf3` (`24×24`, em 24), proportional width tables, drawn at pen origin. Display companions are `ceva.uf2` (`16×16`, em 14) and `ceva.uf3` (`24×24`, em 23), plus the HIG-cell atlases from `fonts/` (`atkinson-8x16.tal`, `atkinson-mono-8x16.tal`, `atkinson-16x24.tal`, `ceva-16x16.tal`, half-major tile layout).
 
 ---
@@ -74,11 +74,11 @@ The `sys/fs/mv` semantics (`src<TAB>dst` scoped to the writer's mounted root(s),
 
 ### 3.1 Geometry & Visual Layout (`W × 16`)
 
-`status.rom` occupies `y: 0..15` using the `atkinson-mono-8x16` atlas (`fonts/atkinson-mono-8x16.tal`, 8×16 glyph cells, 40 columns at `W = 320`). The strip is resident and shown by default. `Alt+Space` or `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered. `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1.
+`status.rom` occupies `y: 0..15` using the `atkinson-mono-8x16` atlas (`fonts/atkinson-mono-8x16.tal`, 8×16 glyph cells, 30 columns at `W = 240`). The strip is resident and shown by default. `Alt+Space` or `Softkey 2` (hold) toggles it (HIG §5.2). No home button is rendered. `Softkey 1` (hold), or `Alt+Esc` on web hosts, returns to `launcher.rom`. Zones are fixed columns per HIG §6.1.
 
 ```text
-0123456789012345678901234567890123456789
-09:42   L+W   u2 d1   mail        84%
+0123456789012345678901234567890
+09:42  L+W  u2 d1  mail    84%
 
 ```
 
@@ -100,16 +100,16 @@ The `sys/fs/mv` semantics (`src<TAB>dst` scoped to the writer's mounted root(s),
 * **NET (`L+W`):** Opens the transient `W × 24` quick strip at `y: 16..39` (the SPL strip pattern, temporarily clipping the top 24px of VM #2). It holds one glyph toggle per radio (Wi-Fi, Bluetooth, LoRa, Cellular), reading live state from `sys/radio/state` and writing `sys/radio/ctl` directly, plus a `[NET]` entry that writes `exec sys/app/net/net.rom` for full management (bearer priority, credentials, RNS interface configuration, `system-apps.md` §3).
 * **SPL (`↑2↓1`):** Toggles a transient `W × 24` quick-action strip at `y: 16..39` (temporarily clipping the top 24px of VM #2):
 ```text
-+----------------------------------------+
-| [FLUSH SPOOL]  [LORA: ON]  [OPEN QUEUE]|
-+----------------------------------------+
++----------------------------+
+| [FLUSH] [LORA:ON] [QUEUE]  |
++----------------------------+
 
 ```
 
 
-* `[FLUSH SPOOL]` writes `flush` to `sys/rrcp/spool/ctl` and closes the strip.
-* `[LORA: ON/RX]` toggles `sys/radio/ctl` between `active` and `rxonly`.
-* `[OPEN QUEUE]` writes `exec sys/app/spool/spool.rom` to `sys/ctl`.
+* `[FLUSH]` writes `flush` to `sys/rrcp/spool/ctl` and closes the strip.
+* `[LORA:ON]` (renders `[LORA:RX]` in rx-only) toggles `sys/radio/ctl` between `active` and `rxonly`.
+* `[QUEUE]` writes `exec sys/app/spool/spool.rom` to `sys/ctl`.
 
 
 * **CTX (`mail`):** Writes `home` to `sys/ctl` (returns to `launcher.rom`).
@@ -135,24 +135,24 @@ The `sys/fs/mv` semantics (`src<TAB>dst` scoped to the writer's mounted root(s),
 
 ### 4.1 Geometry & Screen Layout (`W × (H - 16)`)
 
-On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `status.rom`:
+On `240×320` hardware, `launcher.rom` renders in the `240×304` pane below `status.rom`:
 
 ```text
-+--------------------------------------+
-| > re_                              A | <- Row 0 (y: 0..19): Filter bar
-| ---------------------------------- C |    (visible when filter non-empty)
-| [>] read        [ widget.pbm 160x16 ] F | <- App Row 1 (selected)
-|     relay      [ widget.pbm 160x16 ] G | <- App Row 2
-|                                    K |
-|                                    L | <- Right rail (x: W-16..W-1):
-|                                    M |    Dynamic initial letters of
-|                                    N |    installed apps
-|                                    P |
-|                                    R | <- Active initial letter inverted
-|                                    S |
-|                                    T |
-|                                    W |
-+--------------------------------------+
++----------------------------+
+| > re_                    A | <- Row 0 (y: 0..19): Filter bar
+|  ------------------------ C |    (visible when filter non-empty)
+| [>] read [ widget 96x16 ]F | <- App Row 1 (selected)
+|     relay[ widget 96x16 ]G | <- App Row 2
+|                          K |
+|                          L | <- Right rail (x: W-16..W-1):
+|                          M |    Dynamic initial letters of
+|                          N |    installed apps
+|                          P |
+|                          R | <- Active initial letter inverted
+|                          S |
+|                          T |
+|                          W |
++----------------------------+
 
 ```
 
@@ -178,7 +178,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 
 
 * **Directional Navigation:**
-* `Up` and `Down` (`Alt+K` or `Alt+J` on T-Deck Max) move the row cursor up and down, scrolling the viewport window (`8` visible rows of `24px` height on `320×224`).
+* `Up` and `Down` (`Alt+K` or `Alt+J` on T-Deck Max) move the row cursor up and down, scrolling the viewport window (`11` visible rows of `24px` height on `240×304`).
 * `Right` (`Alt+L`) focuses the selected row's widget (if interactive) or expands a role folder (`sys/app/<slug>/group.txt`).
 
 
@@ -190,7 +190,7 @@ On `320×240` hardware, `launcher.rom` renders in the `320×224` pane below `sta
 
 ### 4.4 Netpbm (`P4`) Inline Widget Protocol
 
-Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` on `320px` width, and `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
+Each app row allocates a `96×16` pixel slot on its right half (`x: 120..215` on `240px` width, and `x: W - 184 .. W - 25` on wider screens) for live telemetry rendered by either the app's `.rom` or its background `.fbp` graph.
 
 1. **File Format:** Raw binary [Netpbm](https://en.wikipedia.org/wiki/Netpbm) PBM (`P4`) at `sys/app/<slug>/widget.pbm`. The header, constraints (`width <= 160` multiple of 8, `height <= 16`), MSB-first packed rows, and the compiled-artifact rule are normative in `SPEC.md` §2.3 (`sys/app/<slug>/` row, where the canonical source is ASCII Netpbm, `file_formats.md` §4.7 and §5).
 
@@ -211,33 +211,35 @@ Each app row allocates a `160×16` pixel slot on its right half (`x: 136..295` o
 
 Because bistable e-ink holds its image at `0 mW` during deep sleep, `lock.rom` serves simultaneously as a persistent almanac/luggage card, an ambient status board, and the Factotum authentication gate.
 
-### 5.1 Full-Screen Layout (`W × H`, `320×240` Baseline)
+### 5.1 Full-Screen Layout (`W × H`, `240×320` Baseline)
 
 Rendered once upon lock/sleep entry with a clean full e-ink refresh:
 
 ```text
-+--------------------------------------+
-| [24x24]  VOLVELLE          LILLE O   | <- Header: volvelle-icn-24 + Ceva
-|          2026-11-29  FORENOON WATCH  |    + sys/clock/now date & watch
-+--------------------------------------+
-|                                      |
-|      [ E6B / Notched-C Graphic ]     | <- Concentric dial (interactive
-|      RNS: 4a8f..91c2  MMSI 211692440 |    on touch / static in sleep)
-|                                      |
-+--------------------------------------+
-| SPOOL: 4 queued (A:2 G:0 W:1)        | <- sys/rrcp/spool/stat summary
-| LAST:  mail "Arrived Opua" 08:12     | <- Optional sys/state/last_note
-+--------------------------------------+
-| [ passphrase or align rings ]        | <- Factotum unlock prompt
-+--------------------------------------+
++----------------------------+
+| [24x24]  VOLVELLE  LILLE O | <- Header: volvelle-icn-24 + Ceva
+| 2026-11-29  FORENOON WATCH |    + sys/clock/now date & watch
++----------------------------+
+|                            |
+| [ E6B / Notched-C Graphic ]| <- Concentric dial (interactive
+|                            |    on touch / static in sleep)
+| RNS: 4a8f..91c2            |
+| MMSI 211692440             |
+|                            |
++----------------------------+
+|SPOOL 4 queued (A:2 G:0 W:1)| <- sys/rrcp/spool/stat summary
+| LAST: "Arrived Opua" 08:12 | <- Optional sys/state/last_note
++----------------------------+
+|[ passphrase / rings ]      | <- Factotum unlock prompt
++----------------------------+
 
 ```
 
 * **Header (`y: 0..39`):** Blits the `24×24` 1-bit `volvelle-icn-24` emblem at `(8, 8)`, renders `VOLVELLE` in the display face (Ceva, `fonts/ceva-16x16.tal` or the `ceva.uf2`/`ceva.uf3` companions, HIG §4.1), renders the vessel and node callsign from `sys/config/identity.txt` (c_lang spelling, since Ceva is ASCII-only, so a vessel named `lille ø` renders as `LILLE OE` here), and renders `date` + `watch` from `sys/clock/now`.
-* **Center Dial & Identity (`y: 44..163`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
-* **Spool & Bulletin Strip (`y: 168..207`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (host-written, read-only: the newest notification title, `notifications.md` §3, or an app-set bulletin such as anchor watch status).
+* **Center Dial & Identity (`y: 44..243`):** Displays the node's public Reticulum destination hash and MMSI/owner contact line so a found device is identifiable even with a depleted battery.
+* **Spool & Bulletin Strip (`y: 248..287`):** Displays `summary` from `sys/rrcp/spool/stat` and an optional single-line status note from `sys/state/last_note` (host-written, read-only: the newest notification title, `notifications.md` §3, or an app-set bulletin such as anchor watch status).
 * **Context Broadsheet (`sys/context` present):** The host synthesizes a Dacar-redacted context projection at lock time, while the session is still warm (`context.md` §4.1), and `lock.rom` renders it into the card: a route horizon (current to destination grid, `DTG`/`ETA`, passage phase, for example `MAKING WAY, LANDFALL ~14:20`), a barometric pressure sparkline, and priority spool headers. The projection contains exactly what the panel renders. It is on-screen pre-authentication by design, so encrypting it would protect nothing the panel does not already show. The host regenerates it at every lock. The broadsheet answers the next likely question on the sleeping frame (HIG §1.3): when it already holds the answer, the device is never woken to ask it.
-* **Unlock Prompt (`y: 212..239`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
+* **Unlock Prompt (`y: 292..319`):** Minimal passphrase input mask (`****`) or ring alignment indicator.
 
 ### 5.2 Two-Mode Factotum Unlock
 

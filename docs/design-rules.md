@@ -13,7 +13,7 @@ Chapter mapping: **§2** applies to every category. **§3-§5** are the per-cate
 
 ## 2. Shared craft (all categories)
 
-* **Grid subdivision, not coordinates** ([Josef Müller-Brockmann](https://en.wikipedia.org/wiki/Josef_M%C3%BCller-Brockmann)). A view MUST be expressible as whole-cell subdivisions of the read-back viewport. Panes, columns, gutters, and margins are cell counts, never arbitrary pixel positions, and internal gutters are multiples of `8 px` (HIG §2.2 refresh alignment, §4.2 cell metrics, `app.md` §3.1). DEFAULT: derive a small division tree at reset (`40 × 15` at Compact Standard) and place every element inside it. Asymmetric balance (weighting content over chrome) is allowed, but arbitrary placement is not.
+* **Grid subdivision, not coordinates** ([Josef Müller-Brockmann](https://en.wikipedia.org/wiki/Josef_M%C3%BCller-Brockmann)). A view MUST be expressible as whole-cell subdivisions of the read-back viewport. Panes, columns, gutters, and margins are cell counts, never arbitrary pixel positions, and internal gutters are multiples of `8 px` (HIG §2.2 refresh alignment, §4.2 cell metrics, `app.md` §3.1). DEFAULT: derive a small division tree at reset (`30 × 20` at Compact Standard) and place every element inside it. Asymmetric balance (weighting content over chrome) is allowed, but arbitrary placement is not.
 * **One alignment axis** (Robin Williams, CRAP). All left edges in a view share one column, and likewise right edges where right-aligned metadata exists. A view MAY carry at most one deliberate alignment exception, and it must mean something (the composer's own turns, §5). If reading a layout makes the eye zigzag across three or more x-positions, the layout is wrong.
 * **Proximity before enclosure** ([Gestalt principles of grouping](https://en.wikipedia.org/wiki/Principles_of_grouping)). Related things sit closer together than unrelated things. Groups separate by **≥ 1 blank cell** at the active font step (`8`/`16`/`24 px`). Draw a frame only when the boundary itself carries meaning: a modal separates itself from context (app.md §5.3 `ui-modal`), while a list row does not, because selection inversion is the separator (HIG §3, §7.2). DEFAULT: when tempted to draw a box, try whitespace first.
 * **Emphasis budget: one per view** ([Butterick](https://practicaltypography.com/bold-or-italic.html)). Each view spends exactly one emphasis mechanism, drawn from the platform's fixed vocabulary: **video inversion means selection/focus**, **dotted underline means editable**, **dotted border means selector** (HIG §7.2), **bold means header**, and **solid fill is reserved for active selection and primary focus** (HIG §2.5). Mechanisms MUST NOT be stacked (inverted *and* bold), and MUST NOT be repurposed. Inversion never decorates. If everything is emphasized, nothing is, and a view that needs no emphasis spends none.
@@ -72,7 +72,7 @@ The checklist above judges screens in isolation, and one scenario audits the **s
 - [ ] No transition blocks on network I/O or a modal (HIG §1). Deferred network work appears as visible states (`[ QUEUED ]`, `[ DEFERRED ]`), never silence (`utility.md` §7.6, §7.12)
 - [ ] Every intermediate artifact is plain text in its Maildir, inspectable and diffable without Volvelle (`utility.md`)
 - [ ] The workflow is fully exercisable offline, and the only network steps are spool deliveries
-- [ ] Each ROM's views along the flow pass the screen checklist above at `40 × 15`
+- [ ] Each ROM's views along the flow pass the screen checklist above at `30 × 20`
 
 ## 7. Sources
 

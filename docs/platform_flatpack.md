@@ -51,8 +51,8 @@ finish-args:
 
 ### Launch Modes
 
-* **Full shell (`volvelle-host`)**. Boots `launcher.rom` beneath the `320×16` `status.rom` bar. `Alt+Esc` returns from an active app to `launcher.rom`.
-* **Single-ROM mode (`volvelle-host --app <path-or-id>`)**. Boots the specified ROM directly with working directory mapped to the data root's `apps/<id>/`, compositing `status.rom` (`320×16`) above the `320×224` app viewport.
+* **Full shell (`volvelle-host`)**. Boots `launcher.rom` beneath the `240×16` `status.rom` bar. `Alt+Esc` returns from an active app to `launcher.rom`.
+* **Single-ROM mode (`volvelle-host --app <path-or-id>`)**. Boots the specified ROM directly with working directory mapped to the data root's `apps/<id>/`, compositing `status.rom` (`240×16`) above the `240×304` app viewport.
 * Restarts the ROM when it halts (`System/state` written) instead of opening `launcher.rom`.
 * **Alt+Esc** restarts the ROM, and bare `Esc` is always delivered to the ROM.
 * Fulfills the Console transport request natively (`app.md` §7.3, host contract `launcher.md` §1.4). `volvelle-host` parses the request grammar itself (BSD sockets, never `/bin/sh`), and device-attachment verbs (USB-serial, BLE) go through the flock-elected transport owner. A ROM's direct stream therefore never contends with the RNS stack for the same hardware, and connect/close/error map onto the `0x15`/`0x16` status bytes.

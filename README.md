@@ -32,7 +32,7 @@ The architectural contract is in [docs/](docs/). [utility.md](docs/utility.md) a
 
 ### T-Deck Max
 
-The T-Deck Max is an e-ink smartphone powered by an ESP32-S3. It has a hardware keyboard. It provides multiple networking options, from LoRa and Wi-Fi to cellular. This is the primary target platform for Volvelle. The primary difference from a normal Varvara computer is the 320x240 e-ink screen.
+The T-Deck Max is an e-ink smartphone powered by an ESP32-S3. It has a hardware keyboard. It provides multiple networking options, from LoRa and Wi-Fi to cellular. This is the primary target platform for Volvelle. The primary difference from a normal Varvara computer is the 240x320 portrait e-ink screen.
 
 ### Desktop and mobile
 

@@ -26,7 +26,7 @@ Single-ROM APKs remain available for distributing an individual ROM as a standal
 When `BuildConfig.SINGLE_ROM_MODE` is enabled (`assets/app.rom` present):
 
 - Boots `assets/app.rom` directly with working directory mapped to `<filesDir>/apps/<id>/`.
-- Renders the `320×16` `status.rom` bar above the `320×224` app viewport on a single `SurfaceView` (forwarding touch coordinates and hardware/soft keyboard events).
+- Renders the `240×16` `status.rom` bar above the `240×304` app viewport on a single `SurfaceView` (forwarding touch coordinates and hardware/soft keyboard events).
 - Restarts the ROM when it halts (`System/state` written) instead of returning to a launcher.
 - **Alt+Esc** (or Android system Back gesture when configured) restarts the ROM rather than returning to a launcher.
 - Ignores the `launch` app-switching contract unless dispatching an explicit `volvelle://` Android `Intent`.
@@ -58,7 +58,7 @@ src/main/
 AndroidManifest.xml         Intent filters, USB OTG & BLE permissions, documentLaunchMode
 assets/
 app.rom                   the assembled ROM (copy mode)
-status.rom                shared 320x16 status bar ROM
+status.rom                shared 240x16 status bar ROM
 app.fbp.json              optional MicroFlo sidecar graph manifest
 cpp/                        vendored CMakeLists.txt + libuxn/MicroFlo/MicroReticulum (copy mode)
 java/org/volvelle/host/     thin SDLActivity + USB/BLE/SAF JNI bridge

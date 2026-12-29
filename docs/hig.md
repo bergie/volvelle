@@ -34,7 +34,7 @@ Every ROM has exactly **one clear use case**. Mega-ROMs bundling several workflo
 
 * ROMs cooperate through the **filesystem** (plain-text files and Maildirs under each ROM's working directory) and through **RRCP spools**, never through shared in-process state or private APIs.
 * Cross-workflow jumps dispatch through `sys/plumb` (a reader plumbs a phone number to `phone.rom`, and an editor plumbs a path to `edit.rom`), and long-running work is delegated to host FBP graphs via spool jobs.
-* Rationale: the `64 KB` Uxn address space and static-allocation discipline (§7) favor small ROMs. Permacomputing repairability favors independently replaceable parts. A single-purpose view stays legible on a `40 × 15` grid.
+* Rationale: the `64 KB` Uxn address space and static-allocation discipline (§7) favor small ROMs. Permacomputing repairability favors independently replaceable parts. A single-purpose view stays legible on a `30 × 20` grid.
 * A proposed feature that introduces a second mental model gets a **second ROM**, wired by spool and plumb, never a tab, mode flag, or mega-menu inside an existing ROM.
 
 ### 1.3 Category First: Information, Manipulation, or Communication
@@ -72,7 +72,7 @@ ROMs must never hardcode absolute pixel coordinates for layout. Instead, ROMs qu
 
 | Tier | Reference Hardware | Condition & Resolution | Character Grid (Standard `8×16`) | Layout Strategy |
 | --- | --- | --- | --- | --- |
-| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `width ≤ 400 and height ≤ 320` (for example `320 × 240` px) | `40 × 15` cells | Single-pane full-screen view. No persistent app chrome, and the Acme command bar is `:`-summoned (`app.md` §4.2). |
+| **Compact (Baseline)** | LilyGO T-Deck Max (`GDEQ031T10` e-ink) | `width ≤ 400 and height ≤ 320` (for example `240 × 320` px portrait) | `30 × 20` cells | Single-pane full-screen view. No persistent app chrome, and the Acme command bar is `:`-summoned (`app.md` §4.2). |
 | **Regular (portrait hardware)** | Mobile Web PWA | portrait (`height > width`), `width` `360-430` px | `45 × 40`+ cells | Single-pane vertical list/reader with persistent touch softkey strip. |
 | **Regular** | everything between Compact and Large | falls out of the two conditions above | scales with the viewport | Single-pane stack navigation. Optional bottom softkey bar once touch is detected. |
 | **Large (Laptop / Desktop)** | Laptop / Desktop PWA or `uxnemu` | `width ≥ 800 and height ≥ 600` px | `≥ 100 × 37` cells | Master-detail split pane (`List` left, `Detail/Editor` right). Foreground ROM gets `H − 16` pixels when the `status.rom` strip is shown. |
@@ -127,7 +127,7 @@ Solarpunk as a visual philosophy is not art-nouveau decoration. It is how a 1-bi
 * **Field-stationery typography:** the screen is typeset like a nautical almanac or a field notebook, with bold headers, tabular figures for numbers, and quiet metadata, not a terminal of ASCII box-drawing. Compose frames and rules with the `lib/ui/` graphical primitives (§7.7), never `+---+` literals.
 * **Calm instrumentation:** telemetry shows direction, level, and rhythm (`↑2 queued`, `84%`, `LoRa · quiet`), styled after barographs and tide tables. Urgency glyphs and inverted alerts are reserved for genuine alert levels (`notifications.md` §4). Chrome never inflates urgency to hijack attention.
 * **The volvelle motif:** concentric rings, tick marks, and compass-rose geometry (the rotating paper dial the platform is named after) are the signature zero-power identity. Use them in lock/boot/sleep screens and empty states. `launcher.md` §5.1's center dial is the canonical instance.
-* **Convivial density:** a `40 × 15` grid should feel like a calm pocket notebook. Density is earned by the content (a real index may be dense), never by chrome. Let paper space do the work.
+* **Convivial density:** a `30 × 20` grid should feel like a calm pocket notebook. Density is earned by the content (a real index may be dense), never by chrome. Let paper space do the work.
 * **Decisive feedback:** on e-ink, beauty is clean state transitions: crisp partial refreshes, exact inverse-video selection, zero-latency key response. §2.2's refresh discipline is the aesthetic as much as the power hygiene.
 
 ---
@@ -166,12 +166,12 @@ The shipped fonts cover ASCII `0x20-0x7e` plus the **Volvelle Nordic set**: `Ä 
 
 These are the **only** sanctioned text cell sizes on the platform. Nail them down now. Retrofitting font metrics across a growing ROM fleet is prohibitively expensive.
 
-| Scale Step | Cell (`W × H` px) | Glyph Source | Grid at `320×240` | Status |
+| Scale Step | Cell (`W × H` px) | Glyph Source | Grid at `240×320` | Status |
 | --- | --- | --- | --- | --- |
-| **`0` Compact** | `8 × 8` | Hand-tuned Atkinson cut (cap 7, x-height 5, `scripts/atkinson-8x8.py`) | `40 × 30` | shipped |
-| **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `40 × 15` | shipped |
-| **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `20 × 10` | shipped |
-| **Display (fixed, not a zoom step)** | `16 × 16` | `fonts/ceva-16x16.tal` | `20 × 15` | shipped |
+| **`0` Compact** | `8 × 8` | Hand-tuned Atkinson cut (cap 7, x-height 5, `scripts/atkinson-8x8.py`) | `30 × 40` | shipped |
+| **`1` Standard (Default)** | `8 × 16` | Atkinson cut at em 12, threshold 128 | `30 × 20` | shipped |
+| **`2` Large** | `16 × 24` | Atkinson cut at em 18 (16 px glyphs need 2 bytes per row) | `15 × 13` | shipped |
+| **Display (fixed, not a zoom step)** | `16 × 16` | `fonts/ceva-16x16.tal` | `15 × 20` | shipped |
 
 * **Cell-derived layout:** ROMs plan layouts in these cell coordinates and derive row/column counts from `Screen/width` and `Screen/height` read-backs, never from hardcoded pixel arithmetic.
 * **Grid alignment:** Line heights and row pitches stay multiples of `8 px` so headers, tag lines, and list rows align cleanly across all steps.
@@ -181,11 +181,11 @@ These are the **only** sanctioned text cell sizes on the platform. Nail them dow
 
 Every text-bearing ROM supports dynamic font scaling triggered by the host `Alt+T` chord (which updates `sys/ui/font-scale` and sends a resize/redraw signal):
 
-| Scale Step | Compact Grid (`320×240`) | Intended Use Case |
+| Scale Step | Compact Grid (`240×320`) | Intended Use Case |
 | --- | --- | --- |
-| **`0` (Compact)** | `40 × 30` cells | Dense tables, logs, stationary desk use. |
-| **`1` (Standard, Default)** | `40 × 15` cells | General navigation, messaging, editing. |
-| **`2` (Large)** | `20 × 10` cells | High-motion environments (underway at sea, walking) or low light. |
+| **`0` (Compact)** | `30 × 40` cells | Dense tables, logs, stationary desk use. |
+| **`1` (Standard, Default)** | `30 × 20` cells | General navigation, messaging, editing. |
+| **`2` (Large)** | `15 × 13` cells | High-motion environments (underway at sea, walking) or low light. |
 
 ROMs that ship multiple atlases switch and re-layout on the signal. ROMs that ship only the Standard atlas keep working unchanged (the other steps are simply unavailable). Zoom must never be a breaking dependency.
 
@@ -253,30 +253,30 @@ Bare `Esc` is **never intercepted**: it is always delivered to the focused VM as
 ### 5.4 Pointer & Touch Parity
 
 * Every interactive `lib/ui/` widget supports both keyboard focus and pointer/touch activation (`Mouse/state`).
-* **Minimum Touch Target:** `24 × 24` px on touch-capable displays (or full row height `≥ 16 px` across full screen width on Compact `320×240`).
+* **Minimum Touch Target:** `24 × 24` px on touch-capable displays (or full row height `≥ 16 px` across full screen width on Compact `240×320`).
 * **Tap vs. Long-Press:** Movement `≤ 6 px` and duration `< 400 ms` (`24` frames) registers as primary tap (`Select/Activate`). Duration `≥ 400 ms` with no drag opens the context menu (`Copy Paste Clear Plumb`), giving touch parity with the `Ctrl` chords. A long-press menu is never the sole carrier of a command: every context-menu item must also appear in the ROM's manifest menu (§7.8), Palm's rule that no command lives only in a hidden gesture. Any vertical drag beyond `6 px` locks to scrolling. In paginated views (`app.md` §4.4), a completed vertical drag flips one page instead.
 
 ---
 
-## 6. System Bars & Canonical ROM Wireframes (`40 × 15` Grid)
+## 6. System Bars & Canonical ROM Wireframes (`30 × 20` Grid)
 
-All wireframes below illustrate the Compact `320 × 240` px viewport at Standard (`8 × 16` px) scale (`40` columns × `15` rows). Inverse-video selection bars are shown as `[ > ... < ]`. In menu-bar wireframes, the capital letter inside a word marks its `Alt+<letter>` binding (in `cAll`, the capital marks `Alt+A`). Wireframes are schematic **text sketches for specification purposes only**. The display is a pixel-addressed 1-bit surface (§2.3), and implementations may render any zone graphically (icons, pills, bars) provided the same information survives two-tone legibility (§3). List rows and titles truncate with an ellipsis (`…`) when they outgrow their column. Never wrap them, and never crowd the right-aligned columns (Palm's truncation rule).
+All wireframes below illustrate the Compact `240 × 320` px portrait viewport at Standard (`8 × 16` px) scale (`30` columns × `20` rows). Inverse-video selection bars are shown as `[ > ... < ]`. In menu-bar wireframes, the capital letter inside a word marks its `Alt+<letter>` binding (in `cAll`, the capital marks `Alt+A`). Wireframes are schematic **text sketches for specification purposes only**. The display is a pixel-addressed 1-bit surface (§2.3), and implementations may render any zone graphically (icons, pills, bars) provided the same information survives two-tone legibility (§3). List rows and titles truncate with an ellipsis (`…`) when they outgrow their column. Never wrap them, and never crowd the right-aligned columns (Palm's truncation rule).
 
 ### 6.1 `status.rom` (`W × 16` Top Strip)
 
 The resident system telemetry strip: a `W × 16` viewport at the top of the screen in the dual-VM host. `Alt+Space` or `Softkey 2` (hold) toggles its visibility (§5.2), and peripheral alerts (`GPIO7` ring indicator, unread spool arrival) raise it automatically. Occupies `y: 0..15` (`Row 0`):
 
 ```text
-0123456789012345678901234567890123456789
-09:42   L+W   u2 d1   mail        84%
+0123456789012345678901234567890
+09:42  L+W  u2 d1  mail    84%
 
 ```
 
 * **Cols `0..4` (`HH:MM`):** 24-hour local time from `sys/clock` (never displays seconds). It renders `--:--` while no clock source is established (`sys/clock/now` `source:none`, SPEC §2.3 clock honesty).
-* **Cols `7..11` (`NET`):** Active interfaces from `sys/radio`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off). The `+` suffix denotes an active RX/TX packet burst.
-* **Cols `14..21` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
-* **Cols `24..33` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
-* **Cols `35..39` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
+* **Cols `7..9` (`NET`):** Active interfaces from `sys/radio`: `L` (LoRa), `W` (Wi-Fi), `C` (Cellular), `A` (Airplane/LoRa-only), `-` (Off). The `+` suffix denotes an active RX/TX packet burst.
+* **Cols `12..16` (`SPL`):** Outbound (`uN`, drawn as `↑N`) and inbound unread (`dN`, drawn as `↓N`) packet counts from `sys/rrcp/spool`, or `SYNC` during active transfer. Hosts or fonts without arrow glyphs fall back to `u`/`d`.
+* **Cols `19..23` (`CTX`):** Active ROM slug (`mail`, `phone`) or transient alert (`CALL`, `SMS!`).
+* **Cols `27..29` (`BAT`):** Battery percentage (`84%`) or `CHG` / `USB` from `sys/power` (renders in inverted video when `≤ 15%`).
 * **Graphical rendering:** Any zone may render as a 1-bit graphic of the same footprint. The wireframe's text tokens define the minimum information, not the pixels (§2.3). Preferred renderings: `NET` draws one glyph per radio (Wi-Fi arcs, Bluetooth rune, LoRa wave, cellular signal bars, and the airplane glyph whenever `airplane:on`) plus a filled mesh dot with peer count for RNS. `SPL` draws the up/down arrows or an inverted unread pill. `BAT` draws a segmented battery pill (inverted under `15%`). Single-letter identifiers (`L`, `W`, `u`, `d`) are the floor, never the goal. Glyphs come from the shared pictograph atlas (§2.3) and obey two-tone legibility (§3). The strip reads as calm instrumentation (§2.5): direction, level, rhythm, with inverted alerts only where the alert level warrants them (`notifications.md` §4).
 * **Announce stamping:** the mesh dot is filled **only when the node is actually discoverable**. While the RNS node is mining its announce proof-of-reach stamp (`announce:stamping` in `sys/rns/state`, `launcher.md` §2.2), it renders hollow with a sweeping arc: the radios are up, but announces are withheld and peers cannot see the node. Text fallback appends `S` to the NET token (`L+WS`). The state is informational, never an alert color or inversion (§2.5).
 
@@ -285,19 +285,26 @@ The resident system telemetry strip: a `W × 16` viewport at the top of the scre
 Boot target and `Softkey 1`-hold / `Alt+Esc` destination. A vertical app list populated from the host's installed-app registry with instant type-to-filter input. The launcher renders **no title bar of its own**. The top strip belongs to `status.rom`. The launcher carries a static hint bar on the last grid row:
 
 ```text
-0123456789012345678901234567890123456789
-[ LXMF Mail                        3 ]
-  Phone                            1
+0123456789012345678901234567890
+[ LXMF Mail                3 ]
+  Phone                    1
   Edit
   Logbook
-  Spool                            2
+  Spool                    2
   Settings
 
 
 
 
 
-----------------------------------------
+
+
+
+
+
+
+
+------------------------------
  type  enter open  esc exit
 
 ```
@@ -306,20 +313,20 @@ Boot target and `Softkey 1`-hold / `Alt+Esc` destination. A vertical app list po
 * Typing `[a-z0-9-]` immediately filters the list (`> lx` narrows to `LXMF Mail`). `Backspace` pops a character. `Esc` clears the filter and returns to the default view. On an empty filter it stays put: EPOC's cardinal rule is that `Esc` cancels and never quits the application, so leaving the launcher is an explicit act (launching a ROM, warm lock, or on bare-Varvara hosts the host's own controls). The interim M1 web contract's Esc-exit is a labeled fallback, `launcher.md` §4.2.1.
 * `Up` and `Down` (`Alt+K/J`) move the inverted selection row. `Enter` launches the highlighted ROM in `< 50 ms`. With zero matches, `Enter` plumbs the filter text to `sys/plumb` instead.
 * `Button B` plumbs the selected app id. Right-aligned badge counts reflect live Maildir/RRCP spool activity without opening the app (M1 web host: badge column reserved, unpopulated).
-* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided. On system-tree hosts each row may additionally render a `160×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `launcher.md` §4).
+* Rows render the app's `24×24` metadata icon (field `0x83`, §8) beside the title where provided. On system-tree hosts each row may additionally render a `96×16` Netpbm `widget.pbm` telemetry slot and the right-edge alphabet wave rail (see `launcher.md` §4).
 
 ### 6.3 `phone.rom` (Cellular Voice & SMS Client)
 
 Single-purpose interface over the `sys/radio/cell` state files and the `sms` RRCP spool route. Opens directly into recent threads/calls with type-to-dial or type-to-filter ready on the first keystroke.
 
 ```text
-0123456789012345678901234567890123456789
-[ +64 21 555 0192  "Berth 14 free" 1 ]
-  Harbourmaster     12m ago
-  +64 9 430 1200    "Parts ready"
-  +49 170 555 8812  Yesterday
+0123456789012345678901234567890
+[ +64 21 555 0192  "Berth… 1 ]
+  Harbourmaster    12m ago
+  +64 9 430 1200   "Parts r…
+  +49 170 555 8812 Yesterday
 
-----------------------------------------
+------------------------------
 > +64215550192_
  Call Sms Read Plumb
 
@@ -336,18 +343,18 @@ Single-purpose interface over the `sys/radio/cell` state files and the `sms` RRC
 Activated on idle timeout, `Softkey 3` (hold), or `sys/ctl` `sleep`, before e-ink deep sleep. Uses **c-base Ceva** display glyphs for the clock and serves as the Factotum authentication gate (`launcher.md` §5). Unlock with a keyboard passphrase (echoed as `*`) or, on touch hosts, by aligning the concentric volvelle rings. Ring alignment is a **screen relock only**: it writes to `sys/factotum/ctl` and succeeds only while the session key is still resident in PSRAM. Once keys are zeroed (warm lock, deep sleep), only the passphrase unlock is accepted (`launcher.md` §5.2). A failed unlock flashes an inverted `[invalid key]` bar.
 
 ```text
-0123456789012345678901234567890123456789
+0123456789012345678901234567890
 
 
             09:42
-        SUN 29 NOV 2026
-----------------------------------------
-  RADIO   LoRa:ON  WiFi:OFF  Cell:STBY
-  ANN     stamping ~6m
-  SPOOL   2 queued   4 unread
-  POWER   84% (3.98V)
-----------------------------------------
-  [ passphrase or align rings ]
+       SUN 29 NOV 2026
+------------------------------
+  RADIO  L:ON W:OFF C:STBY
+  ANN    stamping ~6m
+  SPOOL  2 queued  4 unread
+  POWER  84% (3.98V)
+------------------------------
+ [ passphrase / align rings ]
 
 ```
 

@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0 (Specification) / EUPL-1.2 (Reference Implementations)
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (`contacts`, `cal`, `tasks`), FBP sidecar graphs (runtime per platform), JSON Schemas
-* **Target Systems:** LilyGO T-Deck Max (ESP32-S3, `320×240` e-ink, pure hardware keyboard with no trackball, HIG), desktop/mobile hosts (PWAs, `platform_*.md`), and POSIX host nodes (boat/laptop/phone running the sidecar graphs)
+* **Target Systems:** LilyGO T-Deck Max (ESP32-S3, `240×320` e-ink, pure hardware keyboard with no trackball, HIG), desktop/mobile hosts (PWAs, `platform_*.md`), and POSIX host nodes (boat/laptop/phone running the sidecar graphs)
 
 ## 1. Overview & Design Principles
 
@@ -365,7 +365,7 @@ When two disconnected nodes mutate the same file concurrently, RRCP materializes
 
 ## 8. Uxn ROM Contracts (`contacts.rom`, `cal.rom`, `tasks.rom`)
 
-All three ROMs target the Volvelle Varvara profile (`app.md`): `320×240` e-ink with the HIG §3 palette, pure hardware keyboard, no trackball, standard devices only, working-directory file access, and the §7.5 capability ladder. Standalone means full local browsing and editing, and sidecar features (free/busy projection, Obsidian sync, DAV) appear when a host graph runs.
+All three ROMs target the Volvelle Varvara profile (`app.md`): `240×320` e-ink with the HIG §3 palette, pure hardware keyboard, no trackball, standard devices only, working-directory file access, and the §7.5 capability ladder. Standalone means full local browsing and editing, and sidecar features (free/busy projection, Obsidian sync, DAV) appear when a host graph runs.
 
 ### 8.1 Shared parser library (`lib/dirtext.tal`)
 
