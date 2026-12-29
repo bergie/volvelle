@@ -187,6 +187,9 @@
 		;menubar/di LDA INC ;menubar/di STA
 		!&draw-loop
 	&draw-done
+		( the ORAk keeps a category copy for the miss path; the taken
+		  path carries it through the draw, so the exit drops it )
+		POP2
 	JMP2r
 
 @menubar/hit ( x* y* -- i* )
