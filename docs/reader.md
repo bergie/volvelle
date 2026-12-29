@@ -3,7 +3,7 @@
 * **Version:** `100K` (Kelvin versioning, counting down toward `0K`)
 * **License:** CC0-1.0
 * **Profile:** Volvelle utility bundle per `utility.md` (`100K`): Uxn/Varvara ROMs (UI), FBP host graphs (runtime per platform, ingest + adapters), RRCP spool jobs (deferred fetch), and JSON Schemas (`schemas/`)
-* **Supported Hosts:** LilyGO T-Deck Max (`240×320` portrait 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5), and the terminal session (`uxncli`, §5.9, the `$PAGER` / `less` front-end)
+* **Supported Hosts:** LilyGO T-Deck Max (`240×320` portrait 1-bit e-ink), Android (single-ROM APK / full shell, `platform_android.md`), Linux desktop (`platform_flatpack.md`), macOS desktop (`platform_macos.md`), browser PWA (`platform_web.md`), Obsidian (projection host, collection-ROM leaves, `platform_obsidian.md`), bare `uxnemu`/`uxn11` (standalone, `app.md` §7.5), and the terminal session (`uxncli`, §5.9, the `$PAGER` / `less` front-end)
 
 ## 1. Architectural Overview
 
