@@ -8,8 +8,8 @@
 ( changes. Each wake re-reads the host-written status.txt (key:value )
 ( lines, e.g. `ctx:launcher`) and the Datetime device, then redraws. )
 ( )
-( Zones (40 cols at W=320): time HH:MM at cols 0..4, net at 7..11, spool )
-( at 14..21, context at 24..33, battery at 35..39. Only data the host )
+( Zones (30 cols at W=240): time HH:MM at cols 0..4, net at 7..9, spool )
+( at 12..16, context at 19..23, battery at 27..29. Only data the host )
 ( provides is drawn; absent zones stay blank paper. )
 ( M1: web hosts provide only ctx:; net/spool/power arrive with the system-tree host. )
 
@@ -149,7 +149,7 @@ JMP2r
 @redraw ( -> )
 	fill-paper
 	;time-buf #0000 draw-str
-	;ctx-buf #0018 draw-str
+	;ctx-buf #0013 draw-str
 JMP2r
 
 @fill-paper ( -> )

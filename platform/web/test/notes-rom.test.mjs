@@ -39,10 +39,10 @@ const bootNotes = async (fs) => {
   emu.uxn = uxn
   // the host sizes the screen before vectors fire; without this the
   // menubar draw loops forever on a zero width
-  emu.uxn.dev[0x22] = 320 >> 8
-  emu.uxn.dev[0x23] = 320 & 0xff
-  emu.uxn.dev[0x24] = 240 >> 8
-  emu.uxn.dev[0x25] = 240 & 0xff
+  emu.uxn.dev[0x22] = 240 >> 8
+  emu.uxn.dev[0x23] = 240 & 0xff
+  emu.uxn.dev[0x24] = 320 >> 8
+  emu.uxn.dev[0x25] = 320 & 0xff
   uxn.load(rom)
   uxn.eval(0x100)
   return { emu, uxn }

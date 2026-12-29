@@ -60,7 +60,7 @@
 	#05 #20 ui/row-px POP2
 	#00 ;tap-check JSR2
 
-	( drawing: header fill + text + list-ish fill, on a 320x240 screen )
+	( drawing: header fill + text + list-ish fill, on a 240x320 screen )
 	;tap-mark JSR2
 	#00 #00 #01 #28 #01 draw/fill-cell
 	#00 ;tap-check JSR2

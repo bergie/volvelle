@@ -175,8 +175,8 @@ async function testSmokeRom() {
 
   // reset vector
   uxn.eval(0x100)
-  check('screen width request honored and echoed', emu.width === 320)
-  check('screen height request honored and echoed', emu.height === 240)
+  check('screen width request honored and echoed', emu.width === 240)
+  check('screen height request honored and echoed', emu.height === 320)
   check('screen vector registered', (uxn.dev[0x20] << 8 | uxn.dev[0x21]) !== 0)
   check('controller vector registered', (uxn.dev[0x80] << 8 | uxn.dev[0x81]) !== 0)
 

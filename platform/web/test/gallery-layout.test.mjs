@@ -181,7 +181,7 @@ function checkChromeIntact(tag, baseline, buttonTap = false) {
 
 // --- scale/viewport matrix ---------------------------------------------------
 const viewports = [
-  [320, 240],
+  [240, 320],
   [508, 374],
   [1016, 749],
 ]

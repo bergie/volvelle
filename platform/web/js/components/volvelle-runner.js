@@ -99,8 +99,8 @@ export class VolvelleRunner extends HTMLElement {
     // split mode, the full viewport otherwise. The ROM is told this size
     // and lays out for it.
     const area = this.screenArea
-    const w = area?.clientWidth || 320
-    const h = area?.clientHeight || 240
+    const w = area?.clientWidth || 240
+    const h = area?.clientHeight || 320
     return this.chrome
       ? { w, h: Math.max(8, h - 16) }
       : { w, h }
@@ -108,7 +108,7 @@ export class VolvelleRunner extends HTMLElement {
 
   stripSize() {
     // the strip pane: W×16, full width
-    return { w: this.screenArea?.clientWidth || 320, h: 16 }
+    return { w: this.screenArea?.clientWidth || 240, h: 16 }
   }
 
   async startEmu(emu, romBytes, canvas, size = null) {

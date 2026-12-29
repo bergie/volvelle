@@ -87,7 +87,7 @@ main(int argc, char **argv)
 	}
 
 	/* saves are atomic: a stale .tmp leftover never lands as state */
-	assert(frame_state_save(root.c_str(), "atomic", 5, 5, 320, 240));
+	assert(frame_state_save(root.c_str(), "atomic", 5, 5, 240, 320));
 	{
 		char path[512];
 		snprintf(path, sizeof path, "%s/state/atomic.json.tmp", root.c_str());

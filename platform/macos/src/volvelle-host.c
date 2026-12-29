@@ -1357,8 +1357,8 @@ main(int argc, char **argv)
 						(void)denom; (void)done;
 						if(step >= 8) { rw = tw; rh = th; }
 						else {
-							rw = 320 + (tw - 320) * step / 8;
-							rh = 240 + (th - 240) * step / 8;
+							rw = SHELL_W + (tw - SHELL_W) * step / 8;
+							rh = SHELL_H + (th - SHELL_H) * step / 8;
 						}
 						extern SDL_Window *volvelle_sdl_window(void);
 						SDL_Window *win = volvelle_sdl_window();
