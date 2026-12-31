@@ -706,3 +706,66 @@ Motivation: a sidecar record's `author:` and the work URI's author part need the
 **Host convergence (the bridge's half, upstream decision).** The Obsidian bridge materializes `sys/config/identity.txt` from its `author` setting (one small write at settings-change time) and keeps deriving its own records from the same value it always used. After that, both writers read one identity source, the ids converge on real vaults with no ROM-side guessing, and the bridge's private setting stops being an identity authority. This half lives in the bridge's own repository and follows its upstream process; nothing in the platform waits on it.
 
 Scope guard: no new identity file (the callsign surface exists), no keys or key material anywhere near `identity.txt` (the existing boundary, restated not weakened), no second identity concept alongside the §5 install identity (the callsign is the principal's *name*, the RNS identity stays the node's), no display-vs-slug ambiguity in records (records carry the slug, always), no ROM-side editing of `identity.txt` (system apps write it, utility ROMs read), and no behavioral change for hosts that already materialize `works.tsv`. The plugin/bridge change is upstream's own decision and is recorded here only as the convergence path.
+
+---
+
+## P35, Annotation vouches: signed marginalia, public by vouch
+
+*Owning specifications: `docs/reader.md` (a new §11.10 Vouch records & verification, plus rules added to §11.1, §11.4, and §11.9), with `docs/file_formats.md` §4.2 (the two-descriptor sidecar), `docs/comms.md` (ingress verification), `docs/utility.md` §7.6 (the `reader/vouch` spool schema), `docs/factotum-like.md` §4.1 (signing & verification sessions), and `docs/pim.md` §2 (trust scopes) as dependencies. Status: proposed, unimplemented, and nothing depends on this text yet. Source: `tmp-vouch.md` (draft 1.0), reconciled with §11 and the contracts above.*
+
+Terms this proposal defines. A **vouch** is a signed recfile record that attests one annotation record or another vouch. The **voucher** is the Reticulum identity that signs a vouch. A **vouch chain** (isnad) is a set of vouches that target other vouches and form a verifiable chain of custody. **Public by vouch** is the policy that an annotation is eligible for replication only when a valid local vouch references it.
+
+Motivation: §11 gives every document a plain-text marginalia layer and pins sharing to explicit export (§11.9). Two gaps remain. A received sidecar's `author:` is an unverified handle (§11.1), so attribution dies at the first hop. And a sidecar file syncs whole, so private margin notes either travel with public highlights or do not sync at all. The rule this proposal pins: **a vouch is a detached, immutable signature over one §11.4 record. A record with a valid local vouch is public and eligible for RRCP replication. A record without one stays local. A vouch never mutates the target record** (§11's immutable-source model).
+
+### Vouch records: custody coupled to the payload (new §11.10 on adoption)
+
+* A vouch lives in the same sidecar file as its target record, appended after the annotation records. The sidecar file is the custody unit: durable locally, relocated with its document by one `reason: relocate` job (§11.6), and transferable as one artifact over every bearer (rrcp-sync, §11.9 export, sneakernet). Vouch and payload cannot drift apart across a transfer, and no parallel tree needs pairing logic.
+* Grammar: the file carries a second `%rec: Vouch` descriptor after the annotation records, then one record per vouch, append-only. `file_formats.md` §4.2 gains the two-descriptor definition (additive: a `%rec:` line starts a new record set). `reader.md` §11.4 gains the parser rule: a record whose `id:` carries the `v-` prefix is a vouch record, and annotation parsers skip it (the P18 tolerance rule applied to record types). The timing argument: the platform has few sidecar parsers today (read.rom, the host merge, the Obsidian bridge), so the grammar change costs one skip rule per parser now, and grows with every parser added later. The source draft's separate vouch tree is rejected: it couples custody to a second file and reintroduces pairing.
+* Writer rules: ROMs write annotation records. The host writes vouch records and reanchor rewrites, always atomically (temp + rename, the §11.6 pattern). In the shared layer the host stays the single writer: it appends a user-requested vouch to a received sidecar through the same job. §11.1 gains this one sanctioned host-side write to user-layer sidecars, beside reanchor.
+* Chains: a vouch of a vouch (`target:` carries `v-`) appends in the same file after its target vouch when the chain root lives there. A target living in another file (an id merged across layers, §11.1) resolves by id at verification time. Multiple vouchers for one annotation are sibling vouch records in the same file, so a branching isnad is the natural shape. Deleting an annotation record deletes its dependent vouches in the same file. Custody without payload is meaningless.
+* Record schema:
+
+| Field | Req | Meaning |
+|---|---|---|
+| `id` | ✓ | Deterministic id: `v-` + `fnv1a64(target + "\0" + target_hash + "\0" + voucher + "\0" + vouched_at)` (the §11.3 derivation pattern), so merges stay idempotent by id (§11.1) |
+| `target` | ✓ | `id` of the target record (`h-` or `v-`) |
+| `target_hash` | ✓ | Multihash digest of the canonical target (§ below), lowercase hex |
+| `voucher` | ✓ | The signer's RNS identity hash as 32 lowercase hex characters. Opaque per the §7 rule of `factotum-like.md`: no algorithm ID, no URI scheme. The host resolves it to a public key |
+| `vouched_at` | ✓ | ISO-8601 timestamp with local offset or `Z` (the §11.4 `created:` form) |
+| `sig` | ✓ | `ed25519:<128 lowercase hex>` |
+
+* The host writes at most one live vouch per `(target, voucher)` pair. A re-vouch replaces the record (new `vouched_at`, new signature). Deleting a vouch revokes public eligibility locally. Copies already replicated stay outside local control: the signature remains valid, and that is stated, not hidden.
+
+### Canonicalization & Multihash (host-side)
+
+* The canonical form of a target record is the machine form of its fields. The host selects the record's fields, drops empty values, sorts them in ascending ASCII order by field name, keeps repeated fields in file order, and emits each as `<key>:<value>\n` in UTF-8. Volvelle recfiles forbid continuations (`file_formats.md` §4.2), so the source draft's `+`-unfolding rule is dropped.
+* For an Annotation target the host also drops the device-local fields `doc_hash`, `offset`, and `section`. These are the §11.4 local fast-path cache and the §11.6 reanchor rewrite surface, and they differ per file edition. The vouch binds the portable identity (work URI, `id`, `anchor`, `body`, and the other portable fields), which is the §11.2-§11.3 philosophy. A reanchor rewrite therefore never invalidates a vouch.
+* For a Vouch target the host drops only `sig`.
+* `target_hash` is a [Multihash](https://multiformats.io/multihash/) value: the varint code and digest length prepend the raw digest, encoded as lowercase hex. Registered digests: SHA-256 (`12 20`, the provenance-ledger digest family) and BLAKE2b-256 (`b2 20`). The multihash prefix is this proposal's algorithm ID and follows the format-agility rule of `factotum-like.md` §7. All hashing is host-side. No cryptographic machinery enters the 64 KiB ROM (§11.3).
+
+### Signing & verification
+
+* The signing payload is UTF-8 bytes in the exact form `volvelle-vouch-v1\n<target>\n<target_hash>\n<voucher>\n<vouched_at>\n`, signed over the message itself. That is `proto=ed25519` `mode=raw` (`factotum-like.md` §4.1, the Reticulum and git-style message mode).
+* The source draft's `/sys/factotum/sign` path is rejected. Factotum exposes only the session protocol (`factotum-like.md` §3): `clone`, `start proto=ed25519 role=sign mode=raw`, payload to `data`, 64-byte signature from `data`. Host graphs reach Factotum through the `factotum/*` components (`utility.md` §7.14). No registry change: `ed25519` exists.
+* Flow: the reader's annotation card (§11.8) gains a `Vouch` action. It writes one `schema: reader/vouch` job to `spool/out/` (`utility.md` §7.6) naming the sidecar path and record id. The host graph canonicalizes, hashes, signs, and appends the vouch atomically (temp + rename). The job is idempotent by the deterministic id. Zero crypto in ROM, per the zero-idle UI ROM rule (`comms.md` §1.1).
+* A vouch is valid only when all checks pass:
+  1. **Target resolution.** A local record with that `id` exists (user or shared layer).
+  2. **Digest match.** The recomputed canonical Multihash equals `target_hash`.
+  3. **Signature match.** `proto=ed25519 role=verify mode=raw` verifies `sig` over the reconstructed payload with the public key resolved host-side from `voucher` (contacts `RnsIdentity`, the `heard.tsv` pubkey column, or known destinations, the §4.3 resolution precedent). The identity hash is not the public key. Resolution is a host duty.
+  4. **Trust evaluation.** The voucher is the local principal, a direct trust anchor, or reachable through a valid vouch chain within a configured depth limit (default 3). The policy surface is the §2 trust scopes of `pim.md` and Factotum policy (`factotum-like.md` §5.1).
+* Honesty rule: a vouch that fails or lacks verification renders marked unverified, never trusted and never silently dropped (the §7.5 grammar). An edited record stops verifying (its canonical hash changed) until the user re-vouches.
+
+### Propagation: public by vouch
+
+* **Outbound.** The §11.9 export filter gains the public-by-vouch rule for every replication bearer (rrcp-sync, mail and chat share, sneakernet share): the outbound artifact is a sidecar-shaped projection holding the same header record, only the vouched records, and their complete vouch chains. Because the projection uses the sidecar grammar, it is itself a valid sidecar and lands on the receiving host without transformation. Unvouched records never leave the device: they are omitted, not stripped after the fact. The existing private-link strip (`sys/notes/…`, `fetch:`) stays for vouched records. The projection is host-materialized and rebuilt on change, like every other projection (`utility.md` §7.6), so no copy of a vouched record becomes a second authority at rest.
+* **Inbound.** The comms ingress verifies every received vouch before merge (`comms.md` §1.1: verification is host work). A verified delivery merges whole into `sys/annotations/shared/<handle>/` (§11.1): the received file already couples records and chains, so landing is a file move, not a pairing step. Failed verification holds the delivery in a visible quarantine state, with a notification per the observable-states rule. The source draft's `/spool/rrcp/out/`, `/spool/rrcp/in/`, and `/notes/feed/` paths are dropped: replication rides the existing content-sync classes (`reader.md` §9.5), and marginalia are not feed items.
+* A verified vouch upgrades attribution: a shared record that carries a valid vouch renders its `author:` as verified (the §11.1 typography carries the state through the index and card, legibly without color per HIG §3).
+
+### Publication bridge (static web, host-side)
+
+* The §11.9 exporter family gains a web target: a host worker renders each vouched annotation as an IndieWeb h-entry micro-post (`u-bookmark-of` or `u-in-reply-to` for the work URI, the anchor as a blockquote, the body as commentary).
+* Verification stays independent of the web host: the site publishes the outbound projection (records plus chains) beside each post as a plain-text artifact and links it from the post. One artifact, the `.rec` file, is the verification source. The source draft's JSON-LD dual encoding is dropped: plain text is the platform's verification surface.
+
+Scope guard: a vouch never mutates an annotation record, and the §11.4 annotation fields stay as they are. The sidecar grammar gains one record type and one skip rule, and nothing else: no separate vouch tree, no new file type, no new file format. No new Factotum proto (raw-mode Ed25519 exists). No new URI scheme (`voucher` is opaque hex, `factotum-like.md` §7). No record-level RRCP envelope or wire change (the outbound artifact is a projection). No ROM-side crypto or hash machinery. No trust on receipt: unverifiable vouches render marked. No global trust registry and no blockchain anchoring (the P33 refusal applies: the signature and the chain are the trust model). No new spool schema beyond `reader/vouch`. Re-vouch replaces, never accumulates (one live vouch per target and voucher).
+
+Adoption (one atomic commit): `reader.md` gains §11.10, the §11.1 host-vouch-write rule, the §11.4 `v-` skip rule, and the §11.9 public-by-vouch rule; `file_formats.md` §4.2 gains the two-descriptor clause; `comms.md` gains the inbound-verification clause; `utility.md` §7.6 gains the `reader/vouch` schema row; the conformance corpus gains canonicalization golden vectors and a sign-verify vector through the Factotum session (SPEC.md §10 mapping); `read.rom` gains the `Vouch` action and the verified-state rendering with TAP smoketests. The platform deltas gain nothing: sync behavior is unchanged host behavior.
