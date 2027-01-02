@@ -62,10 +62,10 @@
 #include "host_core.h"
 #include <mach-o/dyld.h>
 
-#define SHELL_W 320
-#define SHELL_H 240
+#define SHELL_W 240
+#define SHELL_H 320
 #define STATUS_H 16
-#define APP_W 320
+#define APP_W 240
 #define APP_H (SHELL_H - STATUS_H)
 
 static const volvelle_renderer *ren;
@@ -506,9 +506,9 @@ compose(void)
 	int y, x, aw = screen_width, ah = screen_height, sw = svm_width();
 	int pulse = host_core_attention() > 0;
 	if(getenv("VOLVELLE_DEBUG") && (app_dirty || st_dirty) && screen_pixels
-	    && (aw != shell_w || ah > 240 || screen_pixels[0] == 0))
-		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[320*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
-			aw, ah, sw, screen_pixels[0], screen_pixels[320 * 100],
+	    && (aw != shell_w || ah > APP_H || screen_pixels[0] == 0))
+		dbglog("compose aw=%d ah=%d sw=%d app[0]=%08x app[%d*100]=%08x st[0]=%08x reqdraw=%d vec=%d",
+			aw, ah, sw, screen_pixels[0], APP_W, screen_pixels[APP_W * 100],
 			svm_pixels() ? svm_pixels()[0] : 0, screen_reqdraw, screen_vector);
 	if(aw > shell_w) shell_w = aw;
 	if(ah + (status_visible ? STATUS_H : 0) > shell_h) shell_h = ah + (status_visible ? STATUS_H : 0);
