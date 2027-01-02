@@ -6,11 +6,12 @@
  *
  * Runs the upstream wiki opctest ROM ('54K . Opcode Tester',
  * wiki.xxiivv.com/etc/opctest.tal.txt) through the shell's full vector
- * discipline — including the 79K entry-pointer snapshot/restore and the
- * System/wst|rst port view the wrapper supplies over the pre-79K vendored
- * core — and asserts byte-identical Console output against stock uxncli
- * (Varvara 79K, 2026-12-07), which executed the same ROM as the golden
- * pipeline (drifloon + uxncli).
+ * discipline — including the 78K entry-pointer snapshot/restore the
+ * wrapper supplies over the pre-79K vendored core (under 78K the
+ * System/wst|rst ports no longer read or write the stack pointers, so
+ * there is no port view to supply) — and asserts byte-identical Console
+ * output against stock uxncli (Varvara 79K, 2026-12-07), which executed
+ * the same ROM as the golden pipeline (drifloon + uxncli).
  *
  * Known upstream gap (see vendor/uxn5/VENDOR.md): the vendored core's
  * program counter crosses the 16-bit boundary into bank 1 instead of

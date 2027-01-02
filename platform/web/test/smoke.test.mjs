@@ -145,7 +145,7 @@ async function testSmokeRom() {
   const { parseMetadata, displayName } = await import(join(webDir, 'js/rom-meta.js'))
   const meta = parseMetadata(rom)
   check('rom metadata parses', meta && displayName(meta) === 'Smoke')
-  check('rom declares Varvara 80K', meta.fields[0x56] === 0x50)
+  check('rom declares Varvara 78K', meta.fields[0x56] === 0x4e)
   check('rom declares Volvelle 100K', meta.fields[0x57] === 0x64)
 
   const events = []

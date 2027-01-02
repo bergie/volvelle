@@ -213,7 +213,7 @@ JMP2r
 	"2025-11-29 0a
 	"Pinned 20 "system 20 "telemetry 20 "strip 00
 	02 ( fields )
-	56 0050 ( Varvara 80K )
+	56 004e ( Varvara 78K )
 	57 0064 ( Volvelle platform 100K )
 
 @mono-font

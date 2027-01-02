@@ -90,6 +90,6 @@
 	"2025-11-28 0a
 	"Smoke 20 "ROM 20 "verifying 20 "the 20 "Volvelle 20 "browser 20 "host 00
 	03 ( fields )
-	56 0050 ( Varvara 80K )
+	56 004e ( Varvara 78K )
 	57 0064 ( Volvelle platform 100K )
 	83 =appicon ( 24x24 2bpp chr icon )

@@ -88,6 +88,6 @@ If a settings screen needs a live service, that service's ROM owns it. `settings
 
 ## 7. Packaging, Kelvin & absence
 
-* System apps ship inside the platform: sources in the platform repo, assembled into `sys/app/<slug>/<slug>.rom`, metadata per HIG §8.1 (Varvara `79K` in field `56`, platform degree in field `57`), widgets per the `widget.pbm` protocol where useful.
+* System apps ship inside the platform: sources in the platform repo, assembled into `sys/app/<slug>/<slug>.rom`, metadata per HIG §8.1 (Varvara `78K` in field `56`, platform degree in field `57`), widgets per the `widget.pbm` protocol where useful.
 * They **cool together with the platform** at `100K`. They are platform surface, not `128K` utilities, and not independently versioned.
 * Adding a system app is a platform-layer decision (a change to the closed set above), not an install. Anything else belongs in `apps/<id>/` as a utility bundle.

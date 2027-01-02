@@ -28,11 +28,6 @@ export class Volvelle {
     this.file2 = new FileDevice(this, 0xb0, this.fs)
     this.uxn = null
     this.onHalt = null
-    // The System/wst|rst port view (Varvara 79K): what DEI on ports 0x04/0x05
-    // reports — frozen at the vector-entry depth for the whole vector, and
-    // never the live in-vector depth (see platform_web.md, vendored uxn5 note).
-    this.wstPort = 0
-    this.rstPort = 0
   }
 
   async init() {
@@ -48,7 +43,7 @@ export class Volvelle {
       this.uxn = new Uxn(this)
       await this.uxn.init()
     }
-    // Stock Varvara 79K vector discipline: the core runs each vector on an
+    // Stock Varvara 78K vector discipline: the core runs each vector on an
     // internal copy of the stack pointers and restores them at BRK, so no
     // stack byte survives a vector and vectors are stack-balanced by
     // construction. The vendored uxn5 core predates 79K (its BRK leaves the
@@ -62,8 +57,6 @@ export class Volvelle {
       const vanilla = typeof this.uxn.wst.ptr === "number"
       const wst = this.ptrOf(this.uxn.wst)
       const rst = this.ptrOf(this.uxn.rst)
-      this.wstPort = wst
-      this.rstPort = rst
       try {
         return rawEval(addr)
       } finally {
@@ -71,8 +64,6 @@ export class Volvelle {
           this.uxn.wst.ptr = wst
           this.uxn.rst.ptr = rst
         }
-        this.wstPort = wst
-        this.rstPort = rst
       }
     }
     this.console.init()
@@ -87,7 +78,7 @@ export class Volvelle {
     return typeof stack.ptr === "number" ? stack.ptr : stack.ptr()
   }
 
-  // Run a vector under the stock 79K discipline (the eval wrapper installed
+  // Run a vector under the stock 78K discipline (the eval wrapper installed
   // in init restores the entry stack pointers at exit — a vector cannot pass
   // state to the next one through the stacks, and a leaky draw or handler
   // cannot wrap the stacks over live ROM state).
@@ -104,10 +95,9 @@ export class Volvelle {
   }
 
   dei(port) {
-    // System/wst|rst: the 79K port view, not device-memory echo (stock DEI
-    // reports the vector-entry depth; write-only echo is not guaranteed).
-    if (port === 0x04) return this.wstPort & 0xff
-    if (port === 0x05) return this.rstPort & 0xff
+    // System/wst|rst (0x04/0x05) are dead ports under 78K: no stack-pointer
+    // read or write. DEI falls through to the device-page byte (always 0
+    // unless a ROM wrote it), and DEO below writes only that byte.
     switch (port & 0xf0) {
       case 0xc0: return this.datetime.dei(port) & 0xff
       case 0x20: return this.screen.dei(port) & 0xff
@@ -117,10 +107,6 @@ export class Volvelle {
 
   deo(port, val) {
     this.uxn.dev[port] = val
-    // Stock 79K: a rewind DEO to System/wst|rst updates the port view only
-    // — never the live stacks (which the eval wrapper restores at exit).
-    if (port === 0x04) this.wstPort = val
-    if (port === 0x05) this.rstPort = val
     switch (port & 0xf0) {
       case 0x00: this.system.deo(port); break
       case 0x10: this.console.deo(port); break

@@ -11,7 +11,7 @@ Browsers have no cross-app shared filesystem, so, like Android, the web supports
 
 Both setups run on the same backend machinery: the vendored Varvara runtime ([uxn5](https://git.sr.ht/~rabbits/uxn5) core + device set), the Volvelle File device over [OPFS](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API), and the shared `volvelle-app` / `volvelle-runner` web components. The only difference is what the page boots and whether a launcher exists. The vendored console device extends upstream uxn5 (output-only upstream) with the Console transport request contract (`app.md` §7.3, host contract `launcher.md` §1.4). The runtime fulfills `nc <host> <port>` itself (a binary WebSocket to the resolved endpoint, no OS process), mapping open/close/error onto the `0x15`/`0x16` status bytes. Reaching plain-TCP endpoints needs a ws↔tcp proxy in the path.
 
-**Vendored uxn5 and Varvara 79K.** The vendored core is upstream uxn5 at `4f097f3` (2026-11-11, the latest upstream as of 2026-12-08). It predates the Varvara 79K core rework, and upstream uxn5 has no 79K sync yet (see `vendor/uxn5/VENDOR.md`). The shell wrapper (`js/volvelle-emu.js`) supplies the 79K behaviors the core lacks, for both the JS and WASM cores. Vectors run under the stock entry-pointer snapshot/restore discipline (a vector cannot pass state through the stacks, and a leaky handler cannot wrap the stacks over ROM state). `DEI` on `System/wst`/`rst` (0x04/0x05) reports the 79K port view (the vector-entry depth, frozen for the whole vector), and a rewind `DEO` updates only that view, never the live stacks. Re-syncing uxn5 when upstream ports the 79K core is a vendoring decision (`utility.md` §6.6).
+**Vendored uxn5 and Varvara 78K.** The vendored core is upstream uxn5 at `4f097f3` (2026-11-11, the latest upstream as of 2026-12-08). It predates the Varvara 78K core rework, and upstream uxn5 has no 78K sync yet (see `vendor/uxn5/VENDOR.md`). The shell wrapper (`js/volvelle-emu.js`) supplies the 78K behaviors the core lacks, for both the JS and WASM cores. Vectors run under the stock entry-pointer snapshot/restore discipline (a vector cannot pass state through the stacks, and a leaky handler cannot wrap the stacks over ROM state). The stack-pointer ports `System/wst`/`rst` (0x04/0x05) do not exist as readable or writable registers under 78K: `DEI` returns the device-page byte and a `DEO` writes only that byte, with no stack effect either way. Re-syncing uxn5 when upstream ports the 78K core is a vendoring decision (`utility.md` §6.6).
 
 ## What the generator produces
 
@@ -51,7 +51,7 @@ The generator reads display metadata from the ROM's metadata block, so a single 
 	"2025-11-28 00
 	"Thermal 20 "tape 20 "calculator 00
 	03
-	56 004f  ( Varvara 79K )
+	56 004e  ( Varvara 78K )
 	57 0064  ( Volvelle platform 100K )
 	83 =appicon ( 24x24 2-tone icon )
 ```

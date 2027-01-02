@@ -49,8 +49,10 @@ Uint8 *ram, dev[0x100];
 static Uint8 ptr[2], stk[2][0x100];
 /* live stack depths, refreshed at every DEI/DEO dispatch (after the
    instruction consumed its operands): ptr[] itself only commits at BRK
-   (upstream behavior the device page and System/wst DEI rely on), but
-   the host harness needs the in-flight depths */
+   (upstream device-page behavior), but the host harness needs the
+   in-flight depths. Under Varvara 78K the 0x04/0x05 ports no longer
+   read or write the stack pointers, so nothing outside the harness
+   consumes them */
 static Uint8 core_live_ptr[2];
 unsigned int uxn_eval(Uint16 pc);
 static int console_vector, controller_vector, mouse_vector;
@@ -211,10 +213,6 @@ system_deo_expansion(void)
 
 /* clang-format off */
 
-static Uint8 system_dei_wst(void) { return ptr[0]; }
-static Uint8 system_dei_rst(void) { return ptr[1]; }
-static void system_deo_wst(void) { ptr[0] = dev[4]; }
-static void system_deo_rst(void) { ptr[1] = dev[5]; }
 static void system_deo_meta(void) { system_meta_addr = peek2(&dev[0x06]); }
 static void system_deo_print(void) { system_print("WST", 0), system_print("RST", 1); }
 
@@ -1687,8 +1685,8 @@ static Uint8 datetime_dei_dst(void) { datetime_update(); return datetime_t->tm_i
 @|Core -------------------------------------------------------------- */
 
 static const dei_handler dei_handlers[256] = {
-	[0x04] = system_dei_wst,
-	[0x05] = system_dei_rst,
+	/* System/wst|rst (0x04/0x05) are dead ports under Varvara 78K: no
+	   stack-pointer read or write; DEI falls through to the device page */
 	[0x15] = console_dei_live,
 	[0x16] = console_dei_code,
 	[0x28] = screen_dei_rx,
@@ -1712,8 +1710,7 @@ static const dei_handler dei_handlers[256] = {
 
 static const deo_handler deo_handlers[256] = {
 	[0x03] = system_deo_expansion,
-	[0x04] = system_deo_wst,
-	[0x05] = system_deo_rst,
+	/* 0x04/0x05: dead ports under Varvara 78K, DEO writes the device page only */
 	[0x07] = system_deo_meta, /* DEO2 to port 0x06 dispatches to the high byte */
 	[0x09] = system_deo_colorize,
 	[0x0b] = system_deo_colorize,

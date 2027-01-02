@@ -12,7 +12,7 @@ BRK
 @meta 00
 	"Test 0a "tester 0a "2026-11-29 0a "Fixture 00
 	02
-	56 0050
+	56 004e
 	a0 =manifest/dat
 
 @manifest/dat

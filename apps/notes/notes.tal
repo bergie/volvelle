@@ -326,7 +326,7 @@ JMP2r
 	"2026-12-03 0a
 	"Plain-text 20 "logbook 20 "with 20 "spool 20 "sync 00
 	05 ( fields )
-	56 0050 ( Varvara 80K )
+	56 004e ( Varvara 78K )
 	57 0064 ( Volvelle platform 100K )
 	58 0080 ( utility bundle degree, 128K )
 	83 =appicon ( 24x24 2-tone icon )
